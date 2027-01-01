@@ -33,13 +33,16 @@ environment and is never written to a file in a repository.
 
 ## Honesty rules
 
-- Every persona is labelled AI-generated on its profiles and site, and the
-  platform's AI-content label is switched on at upload.
-- She never claims to have tested, used or lived something. "I read the fine
-  print" is true; "I tested nine" is not.
+- The platform's AI-content label is switched on at every upload. What the
+  persona's own site and profiles say about her is the owner's decision,
+  recorded in the persona file.
+- She never claims to have tested or used a named product. "I read the fine
+  print" is true; "I tested nine" is not. Her life story comes from the
+  biography in the persona file and nowhere else.
 - A fact about a product comes from that vendor's own page, read today.
-- A piece that names the product its team makes says so out loud and on screen.
-  While a persona is in its audience phase the product is not named at all.
+- A piece that names the product its team makes needs a disclosure. If the
+  owner adds it in post, hand the piece over saying it has none yet. While a
+  persona is in its audience phase the product is not named at all.
 - A blocked page or a robot check is a stop: use another source.
 
 ## Steps
@@ -78,10 +81,35 @@ environment and is never written to a file in a repository.
    plan go to the assets repository; record the piece with
    `gtm influencer piece.upsert` and leave approval and posting to a person.
 
+## The site and its posts
+
+A persona's blog is a static folder: `index.html`, `about.html`, `posts/`,
+`thumbs/`, `videos/`. One header on every page holds her photo, a wordmark and
+the social icons. Posts carry no date, byline or source list: a source is a
+link on the sentence it supports, and a post's video sits at the end.
+
+- **Search first.** Collect what people type with the free autocomplete
+  endpoint and read page one for each query. Small sites win long questions
+  ("in simple terms", "for non-programmers", "for me"), not head terms. Each
+  post answers one query: keyword-first title under 60 characters, a
+  140 to 160 character description, the answer in the first paragraph,
+  question headings, links to related posts, and a `faq` section of real
+  questions. Say that volumes are judged, not measured, unless a paid tool ran.
+- **Thumbnails.** `FAL_KEY=... python3 yt_thumbs.py scenes.json likeness.png
+  out` draws the host reacting in front of an over-the-top scene and sets two
+  lines of text on it; the same image is the link preview. Look at every one.
+- **Metadata.** `python3 seo.py site https://domain "Site name" Author` stamps
+  canonical links, Open Graph and card tags, article, FAQ and breadcrumb data,
+  and writes the sitemap, robots file, feed and favicon. Run it after any
+  change to a title, and again with the new address when the site moves.
+- **Publish.** `wrangler deploy` from the persona's folder; the domain is two
+  `custom_domain` routes in `wrangler.jsonc`. Fetch the home page, a post, the
+  sitemap and a thumbnail from the live address before saying it is up.
+
 ## A new persona
 
 Generate one likeness and two or three variants in other rooms from it
 (`nano-banana-pro/edit` with the first as reference), write the persona file
-(voice, intro, sign-off, pillars, never-mention list, disclosure), build the
-site and link page, draft each profile, then `gtm influencer persona.upsert`.
+(voice, intro, sign-off, pillars, biography, never-mention list), build the
+site, draft each profile, then `gtm influencer persona.upsert`.
 People create the accounts.
