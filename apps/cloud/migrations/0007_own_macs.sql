@@ -1,0 +1,1 @@
+ALTER TABLE api_keys ADD COLUMN own_mac INTEGER NOT NULL DEFAULT 0 CHECK (own_mac IN (0, 1));

@@ -1,0 +1,89 @@
+---
+path: /blog/book-a-doctor-without-calling
+week: 2
+search: how to book a doctor appointment without calling
+title: Book or move a doctor's appointment without calling
+description: Five doors to try before the phone, the words if it has to be the phone, and how to move an appointment without feeling guilty about it.
+h1: Moving the dentist should not need a pep talk.
+lead: You have to tell them two days before. It is now three days before. You have been thinking about this call for a week, and it takes one minute.
+card: Five doors to try before the phone, and the words if all five are locked.
+next: /blog/what-to-say, /blog/i-hate-phone-calls, /blog/why-adhd-makes-phone-calls-hard, /blog/will-they-hang-up
+updated: 2026-12-31
+---
+
+::: short
+Try these in order: the link in the reminder they sent you, the patient portal, the button on their website, an email. If only the phone is left, bring your name, the old time and two new times. It works for doctors, dentists, vets and hairdressers. Somebody else may make the call for you, too.
+:::
+
+## Five doors before the phone
+
+1. **The reminder.** Look at the text or email about your appointment. There is often a link in it, or "reply C to change". You have been ignoring it, because it looks like every other message.
+2. **The portal.** Many doctors have a website where you sign in and see your own papers. In 2024, {{portal}} of Americans used one. Some let you pick a time. Others only take a request, and somebody answers later.
+3. **Their website, or their entry on the map.** Look for "book" or "new patients". You can do it at night, in your socks.
+4. **A booking site.** Good when you look for a *new* dentist and don't care which one.
+5. **An email.** Two lines are enough: "I can't come on Tuesday, January 12 at 3. Do you have something the week after, in the morning?" Somebody will answer when it suits them. That is the beauty of it.
+
+No AI is needed for any of these. Yes, we know what we sell.
+
+## Why it so often ends on the phone anyway
+
+Not your fault. In a poll from July 2025, {{mgma}} of medical practices said that fewer than a quarter of their patients book by themselves online. In another survey {{onepoll}} of patients had started online, and then they were sent to the phone to finish. The company behind that second one sells booking software, so take it with a little salt. But everybody has been there.
+
+## If it has to be a call
+
+Put this next to you before you dial:
+
+- your name, your date of birth, and whether you have been there before
+- the reason, in one sentence
+- **two or three times that work.** "Any time" sounds easy and makes them read you the whole calendar.
+- your insurance card, if it is your first visit
+- for a vet: the name of the animal, and what it is. "Kevin" is not always clear.
+
+::: script
+You: Hi, this is Ann Miller. I need to move my appointment on Tuesday at 3. Do you have something next week, after 10 in the morning?
+They: We're full. The next free one is in three weeks.
+You: I'll take it. And if somebody cancels before that, could you call me?
+They: Sure. So that's the 26th at 11.
+You: Tuesday the 26th at 11. Thank you. Bye.
+:::
+
+Say the new time back to them. That one sentence saves you from standing in front of a closed door in your good teeth.
+
+For a first visit, change the beginning: "Hi, I'd like to come in as a new patient. It's about my knee. What is the first time you have?" Then ask what you should bring.
+
+## Let somebody else call
+
+Nobody says that it has to be your mouth. A friend can do it. They need your name, your date of birth and your times, and they should be allowed to say yes on the spot. An office may still want to talk to you, above all when it is about your health.
+
+An AI can ask for a time as well. Here is an example of how that sounds:
+
+::: call Move my dentist to next week. Not before 10.
+0:00 Front desk: Miller Dental, how can I help?
+0:03 Bluebox: {{first-words}} She can't come on Tuesday at 3. Do you have a time next week, after 10?
+0:13 Front desk: Oh. Okay. Wednesday at 9?
+0:16 Bluebox: That's too early for her. Do you have something after 10?
+0:21 Front desk: Thursday at 10:30.
+0:23 Bluebox: Thursday at 10:30, for Ann Miller. Thank you, goodbye.
+= Moved. Thursday at 10:30.
+== They offered 9. It remembered that you are not a morning person.
+% An example. Ann and the dentist are made up.
+:::
+
+Will a front desk talk to an AI? In one test vets and dentists were the most patient of all{{^sf-test}}. [The rest of that test was less nice](/blog/will-they-hang-up).
+
+**Keep your health out of it.** An AI does not need to know what is wrong with you, what the doctor said, your date of birth or your insurance number. If the office wants one of these, that is the moment for your own voice. [Which calls stay yours](/blog/calls-to-make-yourself).
+
+## Questions
+
+::: faq
+Q: How late can I still move it?
+A: That is up to the office. Many want to know a day or two before, and some charge a fee after that. The rule stands in the reminder, or on the form you signed without reading.
+Q: Is it rude to move it again?
+A: Not coming is rude. Moving is a phone call.
+Q: What if they say no?
+A: Ask to be on the list for when somebody cancels. Somebody always does.
+Q: Why do so many offices still use the phone?
+A: Because most patients do. In the same poll only a few offices said that most of their patients book online{{^mgma}}.
+:::
+
+::: bluebox

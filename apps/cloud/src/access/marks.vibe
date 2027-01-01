@@ -1,17 +1,49 @@
 // spec/cloud/money.md, "Story: Pay first, then use / A hold or a debt comes back with the person"
 import type { D1Database } from "@cloudflare/workers-types"
-import { sha256Hex } from "@bluebox/core"
+import { FREE_CALL_HEADER, sha256Hex } from "@bluebox/core"
 import { followsThePerson, rememberedDays, staysRemembered } from "../../gen/cloud__money.ts"
 import { many, one, sql, together } from "../db.vibe"
+import { eachOnItsOwn } from "../each.vibe"
 import type { Refused } from "../http.vibe"
 import { tellOwner } from "../money/attention.vibe"
-import { DAY_SECONDS, dayOf, readWallet, setWallet } from "../money/wallet.vibe"
-
-const FIRST_RUN_OF_THE_DAY = 300
+import { DAY_SECONDS, dayOf, readWallet, setWallet, walletFrom } from "../money/wallet.vibe"
 
 export effect function markOf(db: D1Database, email: string): string!! {
   const key = try one<{ readonly value: string }>(db, "SELECT value FROM mark_key WHERE id = 1")
   return sha256Hex(`${key?.value ?? ""}:${email}`)
+}
+
+// spec/cloud/free.md, "Story: Try one real call before I pay / One free call belongs to one email address and one Mac, and only a call that reached somebody uses it up"
+export interface WhoTries {
+  readonly accountId: string
+  readonly mailMark: string
+  readonly macMark: string
+}
+
+const MAC_PRINT = /^[0-9a-f]{64}$/
+
+export function macIn(request: Request): string | undefined {
+  const given = request.headers.get(FREE_CALL_HEADER)?.trim() ?? ""
+  return MAC_PRINT.test(given) ? given : undefined
+}
+
+export function mailboxOf(email: string): string {
+  const at = email.lastIndexOf("@")
+  return `${email.slice(0, at).replace(/\+.*/, "").replaceAll(".", "")}${email.slice(at)}`
+}
+
+export effect function marksOf(db: D1Database, accountId: string, mac: string | undefined): WhoTries!! {
+  const row = try one<{ readonly email: string | null; readonly key: string }>(
+    db,
+    "SELECT email, (SELECT value FROM mark_key WHERE id = 1) AS key FROM accounts WHERE id = ?",
+    accountId,
+  )
+  const key = row?.key ?? ""
+  return {
+    accountId,
+    mailMark: sha256Hex(`${key}:mailbox:${mailboxOf(row?.email ?? accountId)}`),
+    macMark: mac === undefined ? "" : sha256Hex(`${key}:mac:${mac}`),
+  }
 }
 
 export effect function bringBackAHold(db: D1Database, openAccount: string, mark: string, now: number): void!Refused {
@@ -47,17 +79,21 @@ export effect function passAHoldOn(db: D1Database, closedAccount: string, now: n
 }
 
 export effect function forgetOldMarks(db: D1Database, now: number): void!! {
-  if (now % DAY_SECONDS >= FIRST_RUN_OF_THE_DAY) {
-    return
-  }
-  const old = try many<{ readonly id: string; readonly closedAt: number }>(
+  const old = try many<{ readonly id: string; readonly closedAt: number; readonly state: string | null; readonly seq: number | null }>(
     db,
-    "SELECT id, closed_at AS closedAt FROM accounts WHERE email_mark IS NOT NULL AND closed_at <= ?",
+    `SELECT accounts.id, accounts.closed_at AS closedAt, wallets.state, wallets.seq
+     FROM accounts LEFT JOIN wallets ON wallets.account_id = accounts.id
+     WHERE accounts.email_mark IS NOT NULL AND accounts.closed_at <= ?`,
     now - (rememberedDays - 1) * DAY_SECONDS,
   )
-  for (const { id, closedAt } of old) {
-    if (!staysRemembered(dayOf(closedAt), dayOf(now), followsThePerson(try readWallet(db, id)))) {
-      try together(db, [sql(db, "UPDATE accounts SET email_mark = NULL WHERE id = ?", id)])
-    }
-  }
+  try eachOnItsOwn(
+    old,
+    "An old account was not forgotten",
+    effect ({ id, closedAt, state, seq }) => {
+      const { wallet } = try walletFrom(state === null || seq === null ? null : { state, seq }, id)
+      if (!staysRemembered(dayOf(closedAt), dayOf(now), followsThePerson(wallet))) {
+        try together(db, [sql(db, "UPDATE accounts SET email_mark = NULL WHERE id = ?", id)])
+      }
+    },
+  )
 }

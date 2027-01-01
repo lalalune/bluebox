@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>Bluebox</string>
+  <key>CFBundleIconFile</key>
+  <string>Bluebox</string>
+  <key>CFBundleIdentifier</key>
+  <string>@ID@.mac</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Bluebox</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@BUILD@</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.4</string>
+  <key>LSMultipleInstancesProhibited</key>
+  <true/>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Bluebox looks up a number in your contacts when you search for a name.</string>
+  <key>NSContactsUsageDescription</key>
+  <string>Bluebox looks up a number in your contacts when you search for a name. It only reads them.</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Bluebox speaks into your phone calls where your microphone would be. In a call it does not listen to your real microphone.</string>
+</dict>
+</plist>

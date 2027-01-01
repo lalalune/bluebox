@@ -1,4 +1,4 @@
-// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import "../src/main.css";
@@ -39,47 +39,25 @@ describe("Console browser", () => {
     return { container, root };
   }
 
-  test('the front page offers a start, and every page wears the same plain header with no menu bar (spec/console/index.md, "Story: Start calling as myself from any page")', async () => {
+  test("the page for developers opens nine AI apps with safe links, and no page throws", async () => {
     const pageErrors: unknown[] = [];
     const onError = (event: ErrorEvent) => pageErrors.push(event.error ?? event.message);
     window.addEventListener("error", onError);
     cleanups.push(() => window.removeEventListener("error", onError));
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(Response.json({ mode: "disconnected" })));
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ mode: "disconnected" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
-
-    const front = mountRoot();
-    front.root.render(<App initialPath="/" />);
+    const { container, root } = mountRoot();
+    root.render(<App initialPath="/developers" />);
     await vi.waitFor(() => {
       expect(front.container.querySelector("h1")?.textContent).toBe("Never make a phone call again.");
     });
-    const starts = Array.from(front.container.querySelectorAll<HTMLAnchorElement>('a[data-quint="startsAt"]'));
-    expect(starts.length).toBeGreaterThan(1);
-    for (const start of starts) {
-      expect(start.dataset.story).toBe('spec/console/index.md, "Story: Start calling as myself from any page"');
-      expect(start.getAttribute("href")).toBe("/console");
-      expect(start.getBoundingClientRect().width).toBeGreaterThan(0);
+    for (const link of container.querySelectorAll<HTMLAnchorElement>('a[aria-label*="with bluebox skill"]')) {
+      const href = link.getAttribute("href") ?? "";
+      expect(href.length).toBeGreaterThan(0);
+      expect(href.toLowerCase().startsWith("javascript:")).toBe(false);
     }
-    const { container, root } = mountRoot();
-    root.render(<App initialPath="/terms" />);
-    await vi.waitFor(() => {
-      expect(container.querySelector('a[aria-label="bluebox Home"]')).not.toBeNull();
-    });
-    const header = container.querySelector("header");
-    expect(Array.from(header?.querySelectorAll("a") ?? [], (link) => link.getAttribute("href"))).toEqual(["/"]);
-    expect(Array.from(container.querySelectorAll("footer a"), (link) => link.getAttribute("href"))).toEqual(
-      expect.arrayContaining(["/blog", "/#pricing"]),
-    );
-    expect(container.querySelector('[role="menubar"]')).toBeNull();
-    expect(container.querySelector("dialog")).toBeNull();
-    for (const text of [front.container.textContent, container.textContent]) {
-      expect(text).not.toMatch(/github|open source/i);
-    }
-    expect(getComputedStyle(header ?? document.body).fontFamily).not.toMatch(/Chicago|Geneva/);
+    expect(container.querySelector("#agents")).not.toBeNull();
+    expect(container.querySelector('a[href="#agents"]')?.textContent).toBe("Connect an AI app");
     expect(pageErrors).toEqual([]);
   });
 
@@ -180,7 +158,7 @@ describe("Console browser", () => {
     });
 
     findButton(container, "Enable…").click();
-    const setupDialog = container.querySelector<HTMLDialogElement>('dialog[data-sys="setup-dialog"]');
+    const setupDialog = container.querySelector<HTMLDialogElement>('dialog[data-look="guide"]');
     await vi.waitFor(() => {
       expect(setupDialog?.matches(":modal")).toBe(true);
     });

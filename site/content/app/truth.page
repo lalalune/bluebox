@@ -1,0 +1,11 @@
+---
+path: /truth
+title: The truth about Bluebox: what it is and what it can't do
+description: It is an AI and says so in the first sentence. It needs an iPhone and a newer Mac. It does not take calls. Everything it can't do yet, on one page.
+h1: The truth. All of it.
+card: What it says, what it needs, and what it can't do yet.
+next: 
+updated: 2026-12-31
+---
+
+It is an AI, and it says so first: "{{first-words}}" It needs an iPhone and a Mac with an Apple chip. It speaks in a ready voice, or in a copy of your own. When you press Go, it calls, and nothing else is asked. Cartesia hears and speaks for it, Cerebras thinks, and Cloudflare is the spare for hearing and thinking. It makes no recording. It is not open yet. It starts in the US only, and in English only. It does not pick up when somebody calls you. Waiting on hold, phone menus, voicemail and long goodbyes are not proven in a real call yet, so we don't promise them.

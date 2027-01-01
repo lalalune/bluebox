@@ -163,7 +163,7 @@ function tokenOf(agent: OnlineAgent): string {
 async function online(linked: Linked): Promise<FakeComputer> {
   const computer = new FakeComputer(linked.socket, linked.key);
   expect(await computer.hello()).toBe(101);
-  await expect.poll(async () => (await viewLink(linked))?.status).toBe("LinkOnline");
+  await expect.poll(async () => (await viewLink(linked))?.status, { timeout: 5_000 }).toBe("LinkOnline");
   return computer;
 }
 

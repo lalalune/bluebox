@@ -1,0 +1,85 @@
+---
+path: /blog/how-deaf-people-make-phone-calls
+week: 1
+search: how do deaf people make phone calls
+title: How deaf people make phone calls: relay, captions, RTT
+description: Relay by 711, video relay, captioned phones and text that shows every letter. What each one is for in the US, what it costs, and who has to pick up.
+h1: How deaf people make phone calls. And why you must not hang up.
+lead: Two kinds of people read this page. Some need to make a call. The others pick up, hear an operator, and think that somebody wants to sell them solar panels. The second kind first: please stay on the line.
+card: Four free ways to call without hearing, and one rule for whoever picks up.
+next: /for/deaf-and-hard-of-hearing, /blog/book-a-doctor-without-calling, /blog/what-to-say, /blog/phone-calls-in-english
+updated: 2026-12-31
+---
+
+::: short
+In the US there are relay services, and they are free for the person who needs them. Somebody in the middle turns your typing or signing into speech, and speech back into text or signs. If you speak yourself, a captioned phone shows you what the other person says. Which one fits depends on whether you sign, type or speak.
+:::
+
+## Which one is for you
+
+| You | Use | How it works |
+| --- | --- | --- |
+| Type | Text relay, number 711 | An operator reads your words out loud and types the answer |
+| Sign | Video relay | An interpreter on the screen signs and speaks |
+| Speak, but don't hear well | A captioned phone | You hear what you can and read the rest |
+| Hear, but people don't understand your speech | Speech-to-speech relay, number 711 | An operator repeats your words |
+
+## Text relay: 711
+
+You dial 711 and reach an operator. You type, the operator says it. The other person talks, the operator types it for you. The US Department of Justice calls it a free service for the whole country{{^ada-relay}}.
+
+It was made for a machine called TTY, a kind of typewriter with a telephone in it. The American institute NIDCD says that these have {{nidcd}}. Today almost anything with keys will do. Relay runs {{nad}}, and it also reaches 911.
+
+## Video relay
+
+If your language is American Sign Language, then typing English is typing in a second language. With video relay you sign to an interpreter on the screen, who speaks to the other person and signs the answer back. You register once, and you get your own ten-digit number. It costs you nothing. It is paid from {{crs-vrs}}.
+
+It is not the same as an interpreter by video at the doctor's. That is a different service, and somebody else has to order it.
+
+## Text that shows every letter
+
+RTT is built into many phones, and {{apple-rtt}} without a second device. Every letter appears on the other side as you type it. Nobody has to wait for you to press Send. Apple says that not every phone company and not every country supports it, so ask yours first.
+
+## Captioned phones
+
+Many people who lost their hearing later speak for themselves and only miss the other half. A captioned phone shows that half as text. There are special telephones for it, and there are apps. The service costs you nothing. In the US it is {{asha-cts}}, so they will ask you to confirm it.
+
+## When your speech is the hard part
+
+Relay is also for people who are hard to understand on the phone, for example after a stroke, with Parkinson's, or with a stutter. You talk, and a trained operator repeats what you said. {{md-sts}} explains it well on its page: you call 711, ask for "speech to speech", and say how much help you want. It can be every word, or only when you ask.
+
+## If you are the one who picks up
+
+You will hear somebody say that this is a relay call. There will be pauses. It is not a sales call. It is a customer, and somebody is typing.
+
+In the US, offices and businesses that serve the public have to accept these calls, and {{ada-relay}}. That is from the Department of Justice.
+
+::: script
+They: Hello, this is a relay operator. A person is calling you and is typing.
+You: Thanks, I'm here. Go ahead.
+:::
+
+Talk to the person, not to the operator. Say "when would you like to come?" and not "ask her when she would like to come". Then wait. That is the whole training.
+
+## Outside the US
+
+Other countries have their own services. In Britain it is {{relay-uk}}: an app, an assistant who speaks your words, no cost for the service and the normal price for the call. Look for the relay service of your country.
+
+## And an AI caller?
+
+That is something else. An AI makes a call *for* you. A relay service lets *you* make it. For a real talk, relay is better, because you are in it. For "is it ready?" an AI can be enough. What ours can do for you, and why it is not for everybody yet, [stands on its own page](/for/deaf-and-hard-of-hearing).
+
+## Questions
+
+::: faq
+Q: Is relay really free?
+A: In the US, yes, for the person who needs it. Phone companies pay for it.
+Q: Can a business refuse a relay call?
+A: The guidance of the Department of Justice says that businesses and offices it covers must accept them{{^ada-relay}}. This page is not legal advice.
+Q: Can I reach 911 with it?
+A: The National Association of the Deaf says that relay services give access to 911{{^nad}}.
+Q: How do people who stutter make calls?
+A: Many simply call and take the time they need. Speech-to-speech relay is there for the days when that is not enough.
+:::
+
+::: bluebox

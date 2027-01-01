@@ -1,20 +1,32 @@
 // spec/cloud/access.md, "Story: Open an account and keep my keys to myself"
 import type { OpenCalls, PersonCalls } from "@bluebox/core"
 import { accessOpenCalls, accessPersonCalls } from "./access/calls.vibe"
-import { callPersonCalls, callRoutes } from "./calls/calls.vibe"
-import { demoRoutes } from "./calls/demo.vibe"
+import { brainRoutes } from "./brain/calls.vibe"
 import type { Env } from "./env.vibe"
+import { findRoutes } from "./find/calls.vibe"
+import { freeRoutes } from "./free/calls.vibe"
 import type { OpenHandlers, PersonHandlers } from "./handlers.vibe"
-import { MAX_JSON_BYTES, json, readBytes, refusal, Refused, type Asked, type Person, type PlainRoute, type Reply } from "./http.vibe"
+import { MAX_JSON_BYTES, afterwards, json, readBytes, refusal, Refused, type Asked, type Person, type PlainRoute, type Reply } from "./http.vibe"
 import { linkOpenCalls, linkPersonCalls, linkRoutes } from "./links/calls.vibe"
+import { leftRoutes } from "./money/left.vibe"
 import { moneyOpenCalls, moneyOwnerCalls, moneyPersonCalls, moneyRoutes } from "./money/calls.vibe"
+import { neverRoutes } from "./never/never.vibe"
+import { pageFor } from "./pages.ts"
 import { requestWith } from "./reply.ts"
-import { cameFromOurPages, readPerson } from "./session.vibe"
+import { readPersonHere } from "./session.vibe"
 import { speechRoutes } from "./speech/calls.vibe"
+import { voiceKeeperCalls, voiceRoutes } from "./voices/calls.vibe"
+import { readKeeper, type Keeper } from "./voices/keeper.vibe"
+import { countFailure, partThatFails } from "./watch/parts.vibe"
+import { watchRoutes } from "./watch/watch.vibe"
 
 const openCalls: OpenHandlers<keyof OpenCalls> = { ...moneyOpenCalls, ...accessOpenCalls, ...linkOpenCalls }
 
-const personCalls: PersonHandlers<keyof PersonCalls> = { ...moneyPersonCalls, ...accessPersonCalls, ...linkPersonCalls, ...callPersonCalls }
+const personCalls: PersonHandlers<Exclude<keyof PersonCalls, keyof typeof voiceKeeperCalls>> = {
+  ...moneyPersonCalls,
+  ...accessPersonCalls,
+  ...linkPersonCalls,
+}
 
 function answerWith(reply: Reply<unknown>): Response {
   return json(200, reply.gives, reply.cookie === undefined ? {} : { "set-cookie": reply.cookie })
@@ -43,22 +55,29 @@ effect function asPerson(
   ownerOnly: boolean,
 ): Response!Refused {
   const asked = try whole(begun)
-  const person = try readPerson(asked)
-  if (asked.request.method !== "GET" && !cameFromOurPages(asked)) {
-    throw new Refused({ code: "NOT_ALLOWED" })
-  }
+  const person = try readPersonHere(asked)
   if (ownerOnly && !person.owner) {
     throw new Refused({ code: "NOT_FOUND" })
   }
   return answerWith(try run(asked, person))
 }
 
+effect function asKeeper(begun: Asked, run: (asked: Asked, keeper: Keeper) => Reply<unknown>!Refused): Response!Refused {
+  const asked = try whole(begun)
+  return answerWith(try run(asked, try readKeeper(asked)))
+}
+
 const routes: readonly PlainRoute[] = [
   ...moneyRoutes,
   ...linkRoutes,
   ...speechRoutes,
-  ...callRoutes,
-  ...demoRoutes,
+  ...brainRoutes,
+  ...leftRoutes,
+  ...freeRoutes,
+  ...findRoutes,
+  ...neverRoutes,
+  ...watchRoutes,
+  ...voiceRoutes,
   ...Object.entries(openCalls).map(([name, run]): PlainRoute => ({
     ...split(name),
     run: (asked) => asAnyone(asked, run),
@@ -66,6 +85,10 @@ const routes: readonly PlainRoute[] = [
   ...Object.entries(personCalls).map(([name, run]): PlainRoute => ({
     ...split(name),
     run: (asked) => asPerson(asked, run, false),
+  })),
+  ...Object.entries(voiceKeeperCalls).map(([name, run]): PlainRoute => ({
+    ...split(name),
+    run: (asked) => asKeeper(asked, run),
   })),
   ...Object.entries(moneyOwnerCalls).map(([name, run]): PlainRoute => ({
     ...split(name),
@@ -113,8 +136,14 @@ export effect function answer(request: Request, env: Env, later: Asked["later"])
         },
         later,
       }
-      return route.run(asked) catch (refused) => refusal(refused.code, {}, refused.why)
+      return route.run(asked) catch (refused) => {
+        const part = partThatFails(refused.code, `${route.method} ${route.path}`)
+        if (part !== undefined) {
+          afterwards(asked, countFailure(env.DB, part, asked.now))
+        }
+        return refusal(refused.code, {}, refused.why, refused.check)
+      }
     }
   }
-  return refusal("NOT_FOUND")
+  return (try orDie(tryPromise(() => pageFor(request, url, env)))) ?? refusal("NOT_FOUND")
 }

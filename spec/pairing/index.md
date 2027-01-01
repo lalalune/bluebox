@@ -1,6 +1,6 @@
 # Human-Confirmed Agent Pairing & Token Lifecycle
 
-Bluebox pairs external agents and MCP clients via a single-use human-approved device pairing flow. Agents may initiate pairing sessions but can never self-approve them; only explicit human confirmation, in the Control Panel or in the computer's own Touch ID or password window, moves a session to `PairApproved`, and both show everything the agent may do then, collecting an approved session issues a single token whose raw secret stays sealed in `SecretTokenVault` while only its public `tokenId` and `tokenHash` enter public state, terminal pairing and token statuses never revert, and active tokens always remain unexpired relative to the monotonic clock.
+Bluebox pairs external agents and MCP clients via a single-use human-approved device pairing flow. Agents may initiate pairing sessions but can never self-approve them; only explicit human confirmation, one click in Bluebox or, from the command line, the computer's own Touch ID or password window, moves a session to `PairApproved`, and both show everything the agent may do then. Collecting an approved session issues a single token whose raw secret stays sealed in `SecretTokenVault` while only its public `tokenId` and `tokenHash` enter public state, terminal pairing and token statuses never revert, and active tokens always remain unexpired relative to the monotonic clock.
 
 ## Story: Pair agents through single-use human confirmation without leaking raw tokens
 
@@ -341,4 +341,22 @@ pure val eval_witness_sometimesPairingExpiredAndRevoked = (
   ("startPairing", "pair-2", "BLUE-202", "eliza-agent", 6),
   ("revokePairing", "pair-2")
 )
+```
+
+### An AI app is connected with one click in Bluebox, and stays connected until the person takes it back
+
+Bluebox shows the AI apps it finds on this computer, and the person presses Connect next to one. An app that asks by itself is shown with its name, the same short code that the app shows, and what it may do then, and the person presses Connect there. That one click is all: there is nothing to copy. From then on it may find places, [start calls](../policy/), follow them and hang up when its person asks for it, without a question for each call. It stays connected until the person takes it back. An app with a key of its own loses it at once. An app on this computer that is still open loses it when it is closed. A program that was not connected gets no key, and without a key the address of Bluebox starts no call for anybody.
+
+```quint
+pure val connectedSeconds = 315360000
+pure val sinceConnectedValues = Set(0, 2592000, 315359999)
+
+pure def appMayCall(status: TokenStatus, sinceConnected: int): bool =
+  status == TokenActive and sinceConnected < connectedSeconds
+
+pure def lawAConnectedAppIsNotAskedAgainAfterAMonth(sinceConnected: int): bool =
+  (sinceConnected >= 0 and sinceConnected <= 2592000) implies appMayCall(TokenActive, sinceConnected)
+
+pure def lawTakingItBackEndsItAtOnce(sinceConnected: int): bool =
+  not(appMayCall(TokenRevoked, sinceConnected))
 ```

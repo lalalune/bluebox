@@ -1,0 +1,128 @@
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking / The owner gets one mail for all new notes, never more than one in half an hour, and one each morning"
+import type { D1Database } from "@cloudflare/workers-types"
+import { mayMail, reportIsDue } from "../../gen/cloud__watch.ts"
+import { mailWorks, sendMail } from "../access/mail.vibe"
+import { many, one, sql, together } from "../db.vibe"
+import type { Env } from "../env.vibe"
+import { isDoneByHand } from "../money/attention.vibe"
+import { readDesk } from "../money/gate.vibe"
+import { DAY_SECONDS, dayOf } from "../money/wallet.vibe"
+import { countParts } from "./parts.vibe"
+import { readWatch, setWatch } from "./state.vibe"
+import { ago, asList, dollars, firstSentence } from "./words.ts"
+
+const MOST_IN_ONE = 20
+const HOUR_SECONDS = 3_600
+
+interface Note {
+  readonly id: string
+  readonly what: string
+}
+
+function subjectOf(fresh: readonly Note[]): string {
+  const [first, ...others] = fresh
+  if (first === undefined) {
+    return "Bluebox: solved by itself"
+  }
+  return others.length === 0 ? `Bluebox: ${firstSentence(first.what)}` : `Bluebox: ${fresh.length} things need you`
+}
+
+function listOf(title: string, notes: readonly Note[]): readonly string[] {
+  return notes.length === 0 ? [] : [title, "", ...notes.flatMap(({ what }) => [`- ${what}`, ""])]
+}
+
+effect function notesToMail(db: D1Database, now: number): { readonly fresh: readonly Note[]; readonly solved: readonly Note[] }!! {
+  const fresh = try many<Note>(
+    db,
+    "SELECT id, what FROM attention WHERE seen_at IS NULL AND (mailed_at IS NULL OR mailed_at < at) ORDER BY at, id LIMIT ?",
+    MOST_IN_ONE,
+  )
+  const settled = try many<Note>(
+    db,
+    "SELECT id, what FROM attention WHERE seen_at >= ? AND mailed_at < seen_at ORDER BY seen_at, id LIMIT ?",
+    now - DAY_SECONDS,
+    MOST_IN_ONE,
+  )
+  return { fresh, solved: settled.filter(({ id }) => !isDoneByHand(id)) }
+}
+
+effect function mailNotes(env: Env, to: string, now: number): void!! {
+  const { DB: db } = env
+  const { fresh, solved } = try notesToMail(db, now)
+  if (fresh.length + solved.length === 0) {
+    return
+  }
+  const text = [
+    ...listOf("This needs you:", fresh),
+    ...listOf("This solved itself:", solved),
+    `Your owner page: ${env.CLOUD_PUBLIC_URL}/desk`,
+    ...(fresh.length === 0 ? [] : ['If you want nothing more to happen until you are back, press "Stop everything" there.']),
+  ].join("\n")
+  if (try sendMail(env, { to, subject: subjectOf(fresh), text })) {
+    const ids = asList([...fresh, ...solved].map(({ id }) => id))
+    try together(db, [
+      sql(db, "UPDATE attention SET mailed_at = ? WHERE id IN (SELECT value FROM json_each(?))", now, ids),
+      sql(db, "UPDATE watch SET mailed_at = ? WHERE id = 1", now),
+    ])
+  }
+}
+
+const LAST_DAY = `SELECT
+  (SELECT COALESCE(SUM(amount), 0) FROM wallet_lines WHERE at >= ?1 AND kind = 'finish') AS used,
+  (SELECT COALESCE(SUM(amount), 0) FROM wallet_lines WHERE at >= ?1 AND kind = 'payment' AND amount > 0) AS paid,
+  (SELECT COUNT(*) FROM accounts WHERE created_at >= ?1) AS people,
+  (SELECT COUNT(*) FROM free_calls WHERE line_at >= ?1) AS freeCalls,
+  (SELECT COALESCE(SUM(cost), 0) FROM free_work WHERE at >= ?1) AS freeCost,
+  (SELECT COUNT(*) FROM attention WHERE seen_at IS NULL) AS waiting`
+
+effect function mailReport(env: Env, to: string, now: number, backupAt: number): boolean!! {
+  const { DB: db } = env
+  const since = now - DAY_SECONDS
+  const parts = try countParts(db, since)
+  const sums = try one<Readonly<Record<"used" | "paid" | "people" | "freeCalls" | "freeCost" | "waiting", number>>>(db, LAST_DAY, since)
+  const { used, paid, people, freeCalls, freeCost, waiting } = sums ?? { used: 0, paid: 0, people: 0, freeCalls: 0, freeCost: 0, waiting: 0 }
+  const desk = try readDesk(db)
+  const doors = [
+    ...(desk.signupsOpen ? ["sign-ups"] : []),
+    ...(desk.speakingOpen ? ["speaking"] : []),
+    ...(desk.listeningOpen ? ["listening"] : []),
+    ...(desk.linksOpen ? ["links"] : []),
+    ...(desk.freeOpen ? ["free calls"] : []),
+  ]
+  const open = desk.stopped ? "nothing, everything is stopped" : doors.join(", ") || "nothing"
+  const failed = parts.reduce((sum, part) => sum + part.failed, 0)
+  const text = [
+    "The last 24 hours:",
+    "",
+    ...parts.map((part) => `${part.name}: ${part.worked} worked, ${part.failed} failed`),
+    `Money added by customers: ${dollars(paid)}`,
+    `Money used by customers: ${dollars(used)}`,
+    `New accounts: ${people}`,
+    `Free calls: ${freeCalls}, and they cost us ${dollars(freeCost)}`,
+    "",
+    `Open now: ${open}`,
+    `Last backup: ${env.BACKUP === undefined ? "there is no store for it" : backupAt === 0 ? "none yet" : ago(backupAt, now)}`,
+    `Needs you: ${waiting === 0 ? "nothing" : `${waiting} on the owner page`}`,
+    "",
+    `Your owner page: ${env.CLOUD_PUBLIC_URL}/desk`,
+    "",
+    "This mail comes every morning. If it does not come, something is wrong.",
+  ].join("\n")
+  const subject = waiting > 0 ? `Bluebox today: ${waiting} waiting for you` : failed > 0 ? `Bluebox today: ${failed === 1 ? "one job" : `${failed} jobs`} failed` : "Bluebox today: all well"
+  return try sendMail(env, { to, subject, text })
+}
+
+export effect function writeToOwner(env: Env, now: number): void!! {
+  const to = env.CLOUD_OWNER_EMAIL.trim().toLowerCase()
+  if (to === "" || !mailWorks(env)) {
+    return
+  }
+  const { mailedAt, reportDay, backupAt } = try readWatch(env.DB)
+  if (mayMail(now - mailedAt)) {
+    try mailNotes(env, to, now)
+  }
+  const day = dayOf(now)
+  if (reportIsDue(day, Math.floor((now % DAY_SECONDS) / HOUR_SECONDS), reportDay) && (try mailReport(env, to, now, backupAt))) {
+    try setWatch(env.DB, "report_day", day)
+  }
+}

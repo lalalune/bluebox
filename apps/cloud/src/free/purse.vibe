@@ -1,0 +1,59 @@
+// spec/cloud/free.md, "Story: Try one real call before I pay / A free call can cost us 25 cents at most, and all free calls of a day what the owner allows"
+import type { D1Database } from "@cloudflare/workers-types"
+import type { Plans } from "@bluebox/core"
+import { mostFreeMicros } from "../../gen/cloud__free.ts"
+import { sql, together } from "../db.vibe"
+import { Refused } from "../http.vibe"
+
+export interface FreeJob {
+  readonly callId: string
+  readonly meter: Plans.Meter
+  readonly amount: number
+}
+
+export interface FreeEnd {
+  readonly units: number
+  readonly cost: number
+  readonly dropped: boolean
+}
+
+export effect function setAsideFree(db: D1Database, { callId, amount }: FreeJob, now: number): void!Refused {
+  const [fits] = try together(db, [
+    sql(
+      db,
+      "UPDATE free_calls SET held = held + ?1 WHERE id = ?2 AND settled_at = 0 AND ?1 > 0 AND spent + held + ?1 <= ?3",
+      amount,
+      callId,
+      mostFreeMicros,
+    ),
+  ])
+  if (fits === 1) {
+    return
+  }
+  try together(db, [
+    sql(
+      db,
+      "UPDATE free_calls SET line_at = ?1, settled_at = ?1, spent = spent + held, held = 0 WHERE id = ?2 AND settled_at = 0 AND line_at = 0",
+      now,
+      callId,
+    ),
+  ])
+  throw new Refused({ code: "FREE_OVER" })
+}
+
+export effect function endFreeJob(db: D1Database, { callId, meter, amount }: FreeJob, { units, cost, dropped }: FreeEnd, now: number): void!! {
+  const spent = Math.min(cost, amount)
+  try together(db, [
+    sql(
+      db,
+      "INSERT INTO free_work (call_id, at, meter, units, cost, dropped) SELECT id, ?2, ?3, ?4, ?5, ?6 FROM free_calls WHERE id = ?1 AND settled_at = 0",
+      callId,
+      now,
+      meter,
+      units,
+      spent,
+      dropped ? 1 : 0,
+    ),
+    sql(db, "UPDATE free_calls SET held = held - ?2, spent = spent + ?3 WHERE id = ?1 AND settled_at = 0", callId, amount, spent),
+  ])
+}

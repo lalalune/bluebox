@@ -1,38 +1,22 @@
-import { Alert, cn, focusRing } from "@repo/ui";
+import { Alert } from "@repo/ui";
 import { Component, lazy, Suspense, type ReactNode } from "react";
-import { AppShell, SystemWindow } from "./components/shared.tsx";
+import { LinkButton, PressButton } from "./cloud/parts.tsx";
+import { AppShell, Panel } from "./components/shared.tsx";
+import { HomePage } from "./HomePage.tsx";
 import { pageAt } from "./pages.ts";
-import { hostedAddress, placeForNow, surroundings } from "./place.ts";
-import { useResource } from "./resource.ts";
-import { sitePageAt } from "./site/pages.tsx";
-import { HomePage } from "./site/Site.tsx";
 
 const LazyConsolePage = lazy(() => import("./ConsolePage.tsx"));
 
-function defaultOrigin(): string {
-  if (typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null") {
-    return window.location.origin;
-  }
-  return "http://127.0.0.1:4290";
-}
-
 function readAddress(initialPath?: string): URL {
-  return new URL(initialPath ?? window.location.href, defaultOrigin());
+  const { origin } = window.location;
+  return new URL(initialPath ?? window.location.href, origin === "null" ? "http://127.0.0.1:4290" : origin);
 }
 
-function LoadingFallback({ title, what }: { readonly title: string; readonly what: string }) {
+function LoadingFallback({ what }: { readonly what: string }) {
   return (
-    <AppShell
-      statusSlot={
-        <span aria-label="Page state" data-sys="monaco" className="border border-border bg-card px-2 py-0.5 text-xs">
-          Loading
-        </span>
-      }
-    >
-      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-8 pb-20 sm:px-6">
-        <SystemWindow title={title} className="mx-auto mt-6 w-full max-w-lg" paneClassName="text-center">
-          <h1 className="text-base font-bold text-foreground">{what}</h1>
-        </SystemWindow>
+    <AppShell nav={null}>
+      <main className="mx-auto max-w-2xl px-4 pt-10 pb-20 sm:px-6">
+        <h1 className="text-xl font-semibold">{what}</h1>
       </main>
     </AppShell>
   );
@@ -52,33 +36,19 @@ class PageErrorBoundary extends Component<{ readonly children: ReactNode }, Erro
   override render() {
     if (this.state.error !== null) {
       return (
-        <AppShell
-          statusSlot={
-            <span aria-label="Page state" data-sys="monaco" className="border border-border bg-card px-2 py-0.5 text-xs">
-              Error
-            </span>
-          }
-        >
-          <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-8 pb-20 sm:px-6">
-            <SystemWindow title="That did not work" className="mx-auto mt-6 w-full max-w-lg" paneClassName="flex flex-col gap-4">
-              <h1 className="text-lg font-bold text-foreground">
-                This page did not load
-              </h1>
+        <AppShell nav={null}>
+          <main className="mx-auto max-w-2xl px-4 pt-10 pb-20 sm:px-6">
+            <Panel ariaLabel="That did not work">
+              <h1 className="text-2xl font-semibold tracking-tight">This page did not load</h1>
+              <p>Check your connection, then try again.</p>
               <Alert variant="destructive">{this.state.error.message}</Alert>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  data-sys="btn"
-                  onClick={() => this.setState({ error: null })}
-                  className={cn("btn btn-default", focusRing)}
-                >
-                  Retry
-                </button>
-                <a href="/" data-sys="btn" className={cn("btn text-foreground no-underline", focusRing)}>
-                  ← Back
-                </a>
+              <div className="flex flex-wrap gap-2">
+                <PressButton strong onPress={() => window.location.reload()}>
+                  Try again
+                </PressButton>
+                <LinkButton href="/">Back to the start</LinkButton>
               </div>
-            </SystemWindow>
+            </Panel>
           </main>
         </AppShell>
       );
@@ -87,34 +57,24 @@ class PageErrorBoundary extends Component<{ readonly children: ReactNode }, Erro
   }
 }
 
-export function App({ initialPath }: { readonly initialPath?: string }) {
-  const address = readAddress(initialPath);
+function pageFor(address: URL): ReactNode {
   if (address.pathname.split("/")[1] === "console") {
     return (
-      <PageErrorBoundary>
-        <Suspense fallback={<LoadingFallback title="Control Panel" what="Loading Bluebox Control Panel…" />}>
-          <LazyConsolePage />
-        </Suspense>
-      </PageErrorBoundary>
+      <Suspense fallback={<LoadingFallback what="Loading Bluebox Control Panel…" />}>
+        <LazyConsolePage />
+      </Suspense>
     );
   }
-
   const entry = pageAt(address.pathname);
-  if (entry !== undefined) {
-    return (
-      <PageErrorBoundary>
-        <Suspense fallback={<LoadingFallback title={entry.title} what="Loading…" />}>
-          <entry.Page address={address} />
-        </Suspense>
-      </PageErrorBoundary>
-    );
-  }
-
-  return <SitePages address={address} />;
+  return entry === undefined ? (
+    <HomePage />
+  ) : (
+    <Suspense fallback={<LoadingFallback what="Loading…" />}>
+      <entry.Page address={address} />
+    </Suspense>
+  );
 }
 
-function SitePages({ address }: { readonly address: URL }) {
-  const here = useResource(surroundings);
-  const site = { place: here.settled ? here.place : placeForNow(), hosted: hostedAddress() };
-  return sitePageAt(address.pathname, site) ?? <HomePage {...site} />;
+export function App({ initialPath }: { readonly initialPath?: string }) {
+  return <PageErrorBoundary>{pageFor(readAddress(initialPath))}</PageErrorBoundary>;
 }

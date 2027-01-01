@@ -1,0 +1,188 @@
+// spec/cloud/money.md, "Story: Pay first, then use / Money is set aside before the work and charged once, only when the work succeeds"
+import { CLOUD_LIMITS } from "@bluebox/core"
+import { countsAsFailed, lettersCharged, wrongRequestWaste, type SoundEnd } from "../../gen/cloud__money.ts"
+import type { Env } from "../env.vibe"
+import { Refused, afterwards, type Asked } from "../http.vibe"
+import type { Payer } from "../money/standing.vibe"
+import { costOf, finish, hold, release, type Held } from "../money/wallet.vibe"
+import { isCalling, noteWaste } from "../money/waste.vibe"
+import { rawResponse } from "../reply.ts"
+import { noteGoneVoices } from "../voices/gone.vibe"
+import { madeLouderBy } from "./level.ts"
+import { openLine, streamedResponse, wholeOf, type Line } from "./line.ts"
+import { lettersOf, spokenPiecesOf } from "./pieces.ts"
+import { whenThereIsRoom } from "./room.vibe"
+import { RequestIsWrong, VoiceIsGone, startCounted, type Begun, type Sound } from "./voice-service.ts"
+import { writeWav } from "./wav.vibe"
+
+const MADE_BY_AI = "This sound was made by AI (Bluebox)."
+const SAMPLE_BYTES = 2
+export const VOICE_IS_GONE = "This voice is not there any more. Pick another one."
+
+export interface Copy {
+  readonly providerId: string
+  readonly language: string
+  readonly louderBy?: number
+}
+
+export type Copies = readonly [Copy, ...Copy[]]
+
+export type Format = "wav" | "pcm"
+
+export function wavOf(samples: Uint8Array): Uint8Array<ArrayBuffer> {
+  return writeWav({ rate: CLOUD_LIMITS.speechSampleRate, channels: 1, samples }, MADE_BY_AI)
+}
+
+effect function hearAll(sound: Sound, hear: (part: Uint8Array) => void): void!Refused {
+  for (;;) {
+    const part =
+      tryPromise(() => sound.next()) catch effect () => {
+        throw new Refused({ code: "PROVIDER_FAILED" })
+      }
+    if (part === undefined) {
+      return
+    }
+    if (part.byteLength > 0) {
+      hear(part)
+    }
+  }
+}
+
+effect function speakIt(env: Env, copy: Copy, text: string, letters: number, begun: Begun, hear: (part: Uint8Array) => void): void!Refused {
+  const asked = { voice: copy.providerId, text, language: copy.language, letters }
+  const sound = try whenThereIsRoom((signal) => startCounted(env, asked, begun, signal))
+  try (hearAll(sound, hear) |> Effect.ensuring(%, Effect.sync(sound.stop)))
+}
+
+type Pieces = readonly string[]
+
+effect function speakAll(env: Env, copy: Copy, pieces: Pieces, line: Line, begun: Begun): void!Refused {
+  for (const piece of pieces) {
+    const level = madeLouderBy(copy.louderBy ?? 0)
+    let bytes = 0
+    try speakIt(env, copy, piece.trim(), lettersOf(piece), begun, (part) => {
+      if (bytes === 0 && line.hasListener()) {
+        begun.heard += lettersOf(piece)
+      }
+      bytes += part.byteLength
+      const sound = level(part)
+      if (sound.byteLength > 0) {
+        line.send(sound)
+      }
+    })
+    if (bytes === 0 || bytes % SAMPLE_BYTES !== 0) {
+      throw new Refused({ code: "PROVIDER_FAILED" })
+    }
+  }
+}
+
+effect function pour(env: Env, copy: Copy, pieces: Pieces, line: Line, begun: Begun): void!Refused {
+  (speakAll(env, copy, pieces, line, begun) |> timeout(%, `${CLOUD_LIMITS.speechSeconds} seconds`)) catch effect (failure) => {
+    throw failure._tag === "Refused" ? failure : new Refused({ code: "PROVIDER_FAILED" })
+  }
+}
+
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / A ready voice that is gone is replaced by the next one"
+effect function pourWithTheFirstThatIsThere(env: Env, [first, ...others]: Copies, pieces: Pieces, line: Line, begun: Begun, gone: Copy[]): void!Refused {
+  let copy = first
+  for (const next of [...others, undefined]) {
+    const { refused } = (pour(env, copy, pieces, line, begun) |> Effect.as(%, { refused: undefined })) catch (failure) => ({ refused: failure })
+    if (refused === undefined) {
+      return
+    }
+    if (!(begun.trouble instanceof VoiceIsGone)) {
+      throw refused
+    }
+    gone.push(copy)
+    if (next === undefined || begun.heard > 0) {
+      throw refused
+    }
+    delete begun.trouble
+    copy = next
+  }
+}
+
+export effect function sayFree(env: Env, copy: Copy, text: string): Uint8Array<ArrayBuffer>!Refused {
+  const line = openLine()
+  const begun: Begun = { heard: 0, asked: 0 }
+  pour(env, copy, spokenPiecesOf(text), line, begun) catch effect (refused) => {
+    throw begun.trouble instanceof VoiceIsGone ? new Refused({ code: "NOT_FOUND", why: VOICE_IS_GONE }) : refused
+  }
+  line.end()
+  return wavOf(try orDie(tryPromise(() => wholeOf(line))))
+}
+
+interface Outcome {
+  refused?: Refused
+}
+
+// spec/cloud/money.md, "Story: Pay first, then use / A full voice service is asked again for a few seconds, and then it costs nobody anything"
+function endAfter({ code }: Refused, heard: number): SoundEnd {
+  if (heard > 0) {
+    return "BrokeOff"
+  }
+  return code === "BUSY" ? "NoRoom" : "NoSound"
+}
+
+effect function perform(env: Env, held: Held, copies: Copies, pieces: Pieces, format: Format, line: Line, outcome: Outcome, now: number): void!! {
+  const { DB: db } = env
+  const { accountId } = held
+  const begun: Begun = { heard: 0, asked: 0 }
+  const gone: Copy[] = []
+  const spoken = pourWithTheFirstThatIsThere(env, copies, pieces, line, begun, gone) |> Effect.as(%, "WholeSound" as const)
+  const left = Effect.promise(() => line.left) |> Effect.as(%, "ListenerLeft" as const)
+  const end: SoundEnd =
+    Effect.raceFirst(spoken, left) catch (refused) => {
+      outcome.refused = refused
+      return endAfter(refused, begun.heard)
+    }
+  const isDropped = end === "ListenerLeft"
+  const isDraft = isDropped && (try isCalling(db, accountId, now))
+  const letters = pieces.reduce((sum, piece) => sum + lettersOf(piece), 0)
+  const units = lettersCharged(end, format === "wav" ? 0 : begun.heard, begun.asked, letters, isDraft)
+  const lost = costOf("SpokenLetters", Math.max(0, begun.asked - units))
+  const settled = !countsAsFailed(end, units) && (try ((finish(db, held, units, now) |> Effect.as(%, true)) catch () => false))
+  if (settled && end === "WholeSound") {
+    line.end()
+  }
+  if (!settled) {
+    release(db, held, now, { lost, dropped: isDropped }) catch () => undefined
+  }
+  if (held.free === undefined) {
+    try noteWaste(db, accountId, isDropped ? lost : begun.trouble instanceof RequestIsWrong ? wrongRequestWaste : 0, now)
+  }
+  try noteGoneVoices(db, gone, now)
+}
+
+export effect function say(
+  asked: Pick<Asked, "env" | "now" | "later" | "request">,
+  { known, accountId, projectId, free }: Payer,
+  copies: Copies,
+  text: string,
+  format: Format,
+): Response!Refused {
+  const { env, now } = asked
+  const held = try hold(
+    env.DB,
+    { accountId, projectId, service: "Speaking", meter: "SpokenLetters", mostUnits: lettersOf(text), ...(free === undefined ? {} : { free }) },
+    now,
+    known,
+  )
+  const line = openLine(asked.request)
+  const outcome: Outcome = {}
+  afterwards(asked, perform(env, held, copies, spokenPiecesOf(text), format, line, outcome, now) |> Effect.ensuring(%, Effect.sync(line.breakOff)))
+  if (!(try orDie(tryPromise(() => line.started)))) {
+    throw outcome.refused ?? new Refused({ code: "PROVIDER_FAILED" })
+  }
+  if (format === "pcm") {
+    return streamedResponse(line.sound, {
+      "content-type": "audio/pcm",
+      "x-sample-rate": String(CLOUD_LIMITS.speechSampleRate),
+    })
+  }
+  const samples =
+    tryPromise(() => wholeOf(line)) catch effect () => {
+      throw outcome.refused ?? new Refused({ code: "PROVIDER_FAILED" })
+    }
+  return rawResponse(200, wavOf(samples), { "content-type": "audio/wav" })
+}

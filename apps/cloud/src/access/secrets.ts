@@ -1,7 +1,8 @@
 import { randomOpaqueToken } from "@bluebox/mcp";
 
 const EASY_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const CONNECT_CODE = /^([A-Z2-9]{5})-?([A-Z2-9]{5})$/;
+const CONNECT_CODE = /^([A-Z2-9]{5})([A-Z2-9]{5})$/;
+const BETWEEN_LETTERS = /[\s\p{Dash}]/gu;
 const SIGN_IN_CODE = /^([A-Z2-9]{4})-?([A-Z2-9]{4})$/;
 
 /** @throws {never} */
@@ -38,6 +39,6 @@ export function newConnectCode(): string {
 
 /** @throws {never} */
 export function readConnectCode(raw: string): string | undefined {
-  const found = CONNECT_CODE.exec(raw.trim().toUpperCase());
+  const found = CONNECT_CODE.exec(raw.replace(BETWEEN_LETTERS, "").toUpperCase());
   return found === null ? undefined : `${found[1] ?? ""}-${found[2] ?? ""}`;
 }

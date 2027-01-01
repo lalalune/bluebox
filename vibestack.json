@@ -5,7 +5,8 @@
     "owners": {
       "core": "packages/core",
       "console": "apps/console",
-      "cloud": "apps/cloud"
+      "cloud": "apps/cloud",
+      "mac": { "dir": "apps/mac", "lang": "specs-only" }
     }
   },
   "cacheDir": ".spec-cache",

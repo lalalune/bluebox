@@ -1,4 +1,4 @@
-// spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { execFile, spawn } from "node:child_process";
 import dgram from "node:dgram";
 import fs from "node:fs";
@@ -7,13 +7,14 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { AI_DISCLOSURE_LINE } from "@bluebox/core";
+import { AI_DISCLOSURE_LINE, aiSentence } from "@bluebox/core";
 import { HELPER_VERSION, createChatRelayHub, createTestApprovalDesk, type BlueboxStoreHandle } from "@bluebox/phone";
 import { encodeMulaw } from "@bluebox/voice";
 import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import WebSocket from "ws";
 import { TOO_LONG_GOODBYE, TOO_LONG_OUTCOME } from "../src/context.ts";
+import { saveCallerName, sayOnlyWhoItIs } from "../src/first-words.ts";
 import {
   buildSdpOffer,
   commands,
@@ -40,16 +41,11 @@ async function until(ready: () => boolean): Promise<void> {
 
 async function withStore<T>(run: (store: BlueboxStoreHandle) => Promise<T>): Promise<T> {
   return withTmpDir((dir) =>
-    withBlueboxStore(dir, async (store) => {
-      await allowCalls(store);
+    withBlueboxStore(dir, (store) => {
+      saveCallerName(store.dataDir, "Dave");
       return run(store);
     }),
   );
-}
-
-async function allowCalls(store: BlueboxStoreHandle): Promise<void> {
-  await Effect.runPromise(store.policyMachine.send({ type: "setPosture", nextPosture: "Supervised", humanConfirmed: false }));
-  await Effect.runPromise(store.policyMachine.send({ type: "addAllowlistNumber", destination: "+14155550101", humanConfirmed: true }));
 }
 
 async function bluebox(args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> {
@@ -171,7 +167,9 @@ interface HeardTurn {
   readonly heard: string;
 }
 
-const DISCLOSED = { speaker: "TurnAgent", text: AI_DISCLOSURE_LINE };
+const FOR_DAVE = aiSentence("Dave");
+const DISCLOSED = { speaker: "TurnAgent", text: FOR_DAVE };
+const DISCLOSED_TO_A_CALLER = { speaker: "TurnAgent", text: AI_DISCLOSURE_LINE };
 
 async function withMediaStream(
   store: BlueboxStoreHandle,
@@ -234,7 +232,7 @@ afterEach(() => {
 });
 
 describe('a real phone line follows the SIP rules and never goes silent without a reason (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
-  test('a SIP call sends sound at once, says it is an AI first, answers every OK, uses the route it was given and keeps what the caller says (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a SIP call sends sound at once, says it is an AI first, answers every OK, uses the route it was given and keeps what the caller says (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withModel(() => 200, (llmUrl) =>
       withStore((store) =>
         withPhoneCompany(async ({ port, requests, packets, respond, talk }) => {
@@ -287,7 +285,7 @@ describe('a real phone line follows the SIP rules and never goes silent without 
     );
   }, 60_000);
 
-  test('a broken brain is written on the call, and the line is closed instead of left silent (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', async () => {
+  test('a broken brain is written on the call, and the line is closed instead of left silent, after the AI sentence that no switch takes away (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', async () => {
     await withModel(() => 500, (llmUrl) =>
       withStore((store) =>
         withPhoneCompany(async ({ port, requests, respond, talk }) => {
@@ -297,21 +295,22 @@ describe('a real phone line follows the SIP rules and never goes silent without 
           respond(requests[0], "200 OK");
           await pause(100);
           talk(400);
-          await vi.waitFor(async () => expect((await turnsOfLatestCall(store)).turns).toHaveLength(2), { timeout: 20_000 });
+          await vi.waitFor(async () => expect((await turnsOfLatestCall(store)).turns).toHaveLength(3), { timeout: 20_000 });
           talk(400);
           await until(() => requests.some((msg) => msg.method === "BYE"));
           respond(requests.at(-1) as SipParsedMessage, "200 OK");
           expect(await result).toMatchObject({ ok: false, message: expect.stringContaining("Local brain HTTP 500") as string });
           const { call, turns } = await turnsOfLatestCall(store);
           expect(call?.status).toBe("CallFailed");
+          expect(turns[0]).toEqual(DISCLOSED);
           expect(turns.filter((turn) => turn.speaker === "TurnSystem")).toHaveLength(2);
-          expect(turns[1]?.text).toContain("Bluebox could not answer: Local brain HTTP 500");
+          expect(turns[2]?.text).toContain("Bluebox could not answer: Local brain HTTP 500");
         }),
       ),
     );
   }, 30_000);
 
-  test('a media stream stores the real number, opens with the disclosure, keeps what is said meanwhile and reports a failure (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a media stream stores the real number, opens with the disclosure, keeps what is said meanwhile and reports a failure (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     let status = 200;
     await withModel(() => status, (llmUrl) =>
       withStore(async (store) => {
@@ -323,7 +322,7 @@ describe('a real phone line follows the SIP rules and never goes silent without 
           await vi.waitFor(async () => expect((await turnsOfLatestCall(store)).turns).toHaveLength(5), { timeout: 20_000 });
           const { call, turns } = await turnsOfLatestCall(store);
           expect(call?.destination).toBe("+14155550123");
-          expect(turns[0]).toEqual(DISCLOSED);
+          expect(turns[0]).toEqual(DISCLOSED_TO_A_CALLER);
           expect(turns.map((turn) => turn.speaker)).toEqual(["TurnAgent", "TurnCaller", "TurnAgent", "TurnCaller", "TurnAgent"]);
 
           status = 500;
@@ -376,7 +375,7 @@ describe('a real phone line follows the SIP rules and never goes silent without 
           expect(events.join("\n")).toContain("This call has lasted 30 minutes");
           await vi.waitFor(async () => {
             const { call, turns } = await turnsOfLatestCall(store);
-            expect(turns).toEqual([DISCLOSED, { speaker: "TurnAgent", text: TOO_LONG_GOODBYE }]);
+            expect(turns).toEqual([DISCLOSED_TO_A_CALLER, { speaker: "TurnAgent", text: TOO_LONG_GOODBYE }]);
             expect(call).toMatchObject({ status: "CallCompleted", outcome: TOO_LONG_OUTCOME });
           });
         });
@@ -405,6 +404,7 @@ describe('what the voice made becomes phone sound (spec/voice/index.md, "Story: 
             },
             relayHub: undefined,
             call: { callId: `rate-${String(sampleRate)}`, voiceId: "af_heart", objective: "" },
+            first: sayOnlyWhoItIs(""),
             isOpen: () => true,
             onTrouble: (trouble) => reject(new Error(trouble)),
             giveUp: () => undefined,
@@ -435,7 +435,7 @@ describe('a connected agent answers real calls (spec/call/index.md, "Story: Prep
       withPhoneCompany(async (company) => {
         const relayFile = path.join(dir, "relay.json");
         expect(fs.statSync(relayFile).mode & 0o777).toBe(0o600);
-        await withBlueboxStore(dir, allowCalls);
+        saveCallerName(dir, "Dave");
         const agent = spawn(process.execPath, [path.join(REPO_ROOT, "packages/cli/src/main.ts"), "mcp", "--stdio", "--data-dir", dir], {
           stdio: ["pipe", "pipe", "inherit"],
         });
@@ -467,7 +467,7 @@ describe('a connected agent answers real calls (spec/call/index.md, "Story: Prep
             company,
             tool,
             call: () =>
-              bluebox(["call", "live", "--mode", "Carrier", "--to", "+14155550101", "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--data-dir", dir]),
+              bluebox(["call", "live", "--mode", "Carrier", "--to", "+14155550101", "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--local", "--data-dir", dir]),
             waitForCaller: async () => {
               const heard = tool("call_relay_poll", { timeoutMs: 15_000 }).then(({ turn }) => turn as HeardTurn);
               await vi.waitFor(async () => expect(await waitingAgents()).toBe(1), { timeout: 5000 });
@@ -531,7 +531,7 @@ describe('a connected agent answers real calls (spec/call/index.md, "Story: Prep
         const [bye = requests[0]] = requests.filter(({ method }) => method === "BYE");
         respond(bye, "200 OK");
         expect(await finished).toMatchObject({ code: 0, out: expect.stringContaining("finished (") as string });
-        expect(await agentTexts(store)).toEqual([AI_DISCLOSURE_LINE, "We open at nine.", "Goodbye then."]);
+        expect(await agentTexts(store)).toEqual([FOR_DAVE, "We open at nine.", "Goodbye then."]);
         expect((await turnsOfLatestCall(store)).call).toMatchObject({ status: "CallCompleted", outcome: "completed" });
       });
     });
@@ -541,7 +541,7 @@ describe('a connected agent answers real calls (spec/call/index.md, "Story: Prep
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     try {
       await withStore(async (store) => {
-        const refused = await bluebox(["call", "live", "--mode", "Carrier", "--to", "+14155550101", "--sip-host", "127.0.0.1", "--sip-user", "t", "--data-dir", store.dataDir]);
+        const refused = await bluebox(["call", "live", "--mode", "Carrier", "--to", "+14155550101", "--sip-host", "127.0.0.1", "--sip-user", "t", "--local", "--data-dir", store.dataDir]);
         expect(refused).toMatchObject({ code: 1, out: expect.stringContaining("Nobody could answer on this call.") as string });
         expect(await Effect.runPromise(store.listCalls(5))).toEqual([]);
         const poll = await Effect.runPromise(connectToRelay(store.dataDir).pollPendingTurn().pipe(Effect.flip));
@@ -565,10 +565,10 @@ describe.skipIf(process.platform !== "darwin")('calls through the Mac (spec/call
     vi.stubEnv("PATH", `${path.join(dir, "tools")}:${process.env.PATH ?? ""}`);
   };
 
-  test('a name goes on only when it means one number, otherwise the matches are listed and nobody is called (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('a name goes on only when it means one number, otherwise the matches are listed and nobody is called (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     await withModel(() => 200, (llmUrl) =>
       withStore(async (store) => {
-        const live = () => bluebox(["call", "live", "--to", "Alex", "--dry-run", "--llm-url", llmUrl, "--data-dir", store.dataDir]);
+        const live = () => bluebox(["call", "live", "--to", "Alex", "--dry-run", "--local", "--llm-url", llmUrl, "--data-dir", store.dataDir]);
         contacts(store.dataDir, [
           { name: "Alex Rivera", phones: ["415-555-0101"] },
           { name: "Sam Lee", organization: "Alex Plumbing", phones: ["415-555-0102"] },
@@ -588,7 +588,7 @@ describe.skipIf(process.platform !== "darwin")('calls through the Mac (spec/call
     );
   }, 30_000);
 
-  test('a Mac call says it is an AI before anything else and gives the real microphone back (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a Mac call says it is an AI before anything else and gives the real microphone back (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withModel(() => 200, (llmUrl) =>
       withStore(async (store) => {
         const dir = store.dataDir;
@@ -634,14 +634,14 @@ describe.skipIf(process.platform !== "darwin")('calls through the Mac (spec/call
         );
         vi.stubEnv("PATH", `${path.join(dir, "tools")}:${process.env.PATH ?? ""}`);
         vi.stubEnv("BLUEBOX_VOICE_PYTHON", path.join(dir, "tools", "fake-python"));
-        const call = await bluebox(["call", "live", "--mode", "MacContinuity", "--to", "+14155550101", "--llm-url", llmUrl, "--data-dir", dir]);
+        const call = await bluebox(["call", "live", "--mode", "MacContinuity", "--to", "+14155550101", "--local", "--llm-url", llmUrl, "--data-dir", dir]);
         expect(call.code).toBe(0);
         const events = fs.readFileSync(log, "utf8").trim().split("\n");
-        expect(events.filter((line) => line.startsWith("say "))).toEqual([`say ${AI_DISCLOSURE_LINE}`, "say Reply 1."]);
+        expect(events.filter((line) => line.startsWith("say "))).toEqual([`say ${FOR_DAVE}`, "say Reply 1."]);
         expect(events.filter((line) => line.startsWith("mic "))).toEqual(["mic BlackHole 2ch", "mic Room Mic"]);
         expect(events.slice(-2)).toEqual(["end pressed", "mic Room Mic"]);
         expect((await turnsOfLatestCall(store)).turns.map((turn) => turn.text)).toEqual(
-          expect.arrayContaining(["Hello, who is this?", AI_DISCLOSURE_LINE, "Reply 1."]) as string[],
+          expect.arrayContaining(["Hello, who is this?", FOR_DAVE, "Reply 1."]) as string[],
         );
       }),
     );
@@ -680,7 +680,7 @@ d._stream_to_device(np.full(4800, 0.5, dtype=np.float32), 48000, 1, {"name": "Bl
 
   test('hands-free voice uses the microphone and speakers the Mac uses now, whatever they are called (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent")', async () => {
     await withTmpDir(async (dir) => {
-      const talk = await bluebox(["talk", "--cmd", "true", "--dry-run", "--json"]);
+      const talk = await bluebox(["talk", "--cmd", "true", "--dry-run", "--local", "--json"]);
       expect(JSON.parse(talk.out)).toMatchObject({ data: { inputDevice: "default", outputDevice: "default" } });
       fs.writeFileSync(path.join(dir, "numpy.py"), "");
       fs.writeFileSync(

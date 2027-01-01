@@ -1,0 +1,130 @@
+// spec/cloud/money.md, "Story: Pay first, then use"; spec/cloud/access.md, "Story: Open an account and keep my keys to myself / A key belongs to one account for ever and never works again once it is removed"
+import type { D1Database } from "@cloudflare/workers-types"
+import { Plans, sha256Hex, type VoiceView } from "@bluebox/core"
+import { left, type Waste } from "../../gen/cloud__money.ts"
+import type { Work } from "../../gen/cloud__free.ts"
+import { maySpeakAnything } from "../../gen/cloud__voices.ts"
+import { KEY_HOLDER, noteUse, type KnownKey } from "../access/account.vibe"
+import { macIn, marksOf } from "../access/marks.vibe"
+import { allAtOnce, sql } from "../db.vibe"
+import { freeCallPays } from "../free/free.vibe"
+import { Refused, afterwards, type Asked } from "../http.vibe"
+import type { Copy } from "../speech/speak.vibe"
+import { goneFrom, goneVoicesIn, type GoneVoices } from "../voices/gone.vibe"
+import { deskFrom, mustWork, planFrom, type DeskRow, type PlanRow } from "./gate.vibe"
+import { mayStart, wasteOf, wasteOn, type WasteRow } from "./waste.vibe"
+import { walletFrom, type Job, type KnownWallet, type WalletRow } from "./wallet.vibe"
+
+export interface Payer extends Pick<Job, "accountId" | "projectId"> {
+  readonly known?: KnownWallet
+  readonly free?: string
+}
+
+export interface Standing extends Required<Omit<Payer, "free">> {
+  readonly free?: string
+  readonly plan: PlanRow
+  readonly voices: readonly (VoiceView & Copy)[]
+  readonly gone: GoneVoices
+  readonly waste: Waste
+  readonly at: number
+}
+
+const ACCOUNT_OF_KEY = "(SELECT account_id FROM api_keys JOIN projects ON projects.id = project_id WHERE hash = ?)"
+const NO_SUCH_KEY = "This key does not work. Send it as: Authorization: Bearer <your key>"
+
+effect function look(db: D1Database, account: string, value: string, now: number) {
+  const [desks, wallets, plans, voices, wastes, keys, gone] = try allAtOnce(db, [
+    sql(db, "SELECT * FROM desk WHERE id = 1"),
+    sql(db, `SELECT state, seq FROM wallets WHERE account_id = ${account}`, value),
+    sql(db, `SELECT item, paid_until AS paidUntil, ending FROM plans WHERE account_id = ${account}`, value),
+    sql(
+      db,
+      `SELECT id, name, created_at AS createdAt, provider_voice_id AS providerId, language FROM voices
+       WHERE account_id = ${account} AND removed_at IS NULL ORDER BY created_at DESC, rowid DESC`,
+      value,
+    ),
+    wasteOf(db, account, value),
+    sql(db, KEY_HOLDER, value),
+    goneVoicesIn(db),
+  ])
+  return {
+    desk: deskFrom(desks?.[0] as Parameters<typeof deskFrom>[0]),
+    key: keys?.[0] as KnownKey | undefined,
+    standing: effect (payer: Pick<Job, "accountId" | "projectId">): Standing!! => ({
+      accountId: payer.accountId,
+      projectId: payer.projectId,
+      known: try walletFrom((wallets?.[0] ?? null) as WalletRow | null, payer.accountId),
+      plan: planFrom((plans?.[0] ?? null) as Parameters<typeof planFrom>[0], now),
+      voices: (voices ?? []) as Standing["voices"],
+      gone: goneFrom(gone),
+      waste: wasteOn(wastes?.[0] as WasteRow | undefined, now),
+      at: now,
+    }),
+  }
+}
+
+export effect function standingOfPerson(
+  db: D1Database,
+  accountId: string,
+  open: (desk: DeskRow) => void!Refused,
+  now: number,
+): Standing!Refused {
+  const { desk, standing } = try look(db, "?", accountId, now)
+  try open(desk)
+  return try standing({ accountId, projectId: null })
+}
+
+export effect function standingOfKey(asked: Asked, key: string, open: (desk: DeskRow) => void!Refused): Standing!Refused {
+  const { env, now } = asked
+  const found = try look(env.DB, ACCOUNT_OF_KEY, sha256Hex(key), now)
+  try open(found.desk)
+  if (found.key === undefined) {
+    throw new Refused({ code: "SIGN_IN", why: NO_SUCH_KEY })
+  }
+  afterwards(asked, noteUse(env.DB, found.key, now))
+  return try found.standing(found.key)
+}
+
+export effect function mayWork(db: D1Database, { accountId, waste, at }: Standing): void!Refused {
+  try mayStart(db, accountId, waste, at)
+}
+
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Before paying a person has one voice and one fixed sentence, and a plan with money opens the rest"
+export effect function mayType(db: D1Database, standing: Standing): void!Refused {
+  const { item, open } = standing.plan
+  const wallet = try mustWork(standing.known.wallet)
+  const included = item === null ? 0 : Plans.voicesIncluded(item)
+  if (!maySpeakAnything(open, included, left(wallet))) {
+    throw new Refused({ code: open && included > 0 ? "NO_MONEY" : "NO_PLAN" })
+  }
+  try mayWork(db, standing)
+}
+
+// spec/core/plans.md, "Story: See what hosting costs / The first call is free, and after it a plan pays"
+function paysFree({ request }: Pick<Asked, "request">, { plan, known }: Standing): boolean {
+  const included = plan.item === null ? 0 : Plans.voicesIncluded(plan.item)
+  return Plans.whoPaysTheCall(plan.open, included, left(known.wallet), macIn(request) !== undefined) === "TheFreeCallPays"
+}
+
+effect function withTheFreeCall({ env, now, request }: Pick<Asked, "env" | "now" | "request">, standing: Standing, work: Work): Standing!Refused {
+  const { payments } = try mustWork(standing.known.wallet)
+  const who = try marksOf(env.DB, standing.accountId, macIn(request))
+  const { id } = try freeCallPays(env.DB, who, payments.length > 0, work, now)
+  return { ...standing, free: id }
+}
+
+export effect function whoPaysFor(asked: Pick<Asked, "env" | "now" | "request">, standing: Standing, work: "Speaks" | "Thinks"): Standing!Refused {
+  if (paysFree(asked, standing)) {
+    return try withTheFreeCall(asked, standing, work)
+  }
+  try mayType(asked.env.DB, standing)
+  return standing
+}
+
+export effect function whoPaysForEars(asked: Pick<Asked, "env" | "now" | "request">, standing: Standing): Standing!Refused {
+  if (paysFree(asked, standing) && left(standing.known.wallet) <= 0) {
+    return try withTheFreeCall(asked, standing, "Hears")
+  }
+  try mayWork(asked.env.DB, standing)
+  return standing
+}

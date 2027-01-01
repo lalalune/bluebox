@@ -112,7 +112,7 @@ export function inspectPersistedFile(
 export interface StdioWireRoundtripResult {
   readonly serverName: string;
   readonly toolCount: number;
-  readonly policyPosture: string;
+  readonly asksFirst: unknown;
   readonly voiceCount: number;
   readonly rehearsalStatus: string;
   readonly nonJsonLines: readonly string[];
@@ -202,7 +202,7 @@ export async function runStdioWireRoundtrip(server: Server): Promise<StdioWireRo
     return {
       serverName: initResult.serverInfo?.name ?? "",
       toolCount: listResult.tools?.length ?? 0,
-      policyPosture: typeof policyJson.posture === "string" ? policyJson.posture : "",
+      asksFirst: policyJson.asksFirst,
       voiceCount: Array.isArray(voiceJson.voices) ? voiceJson.voices.length : 0,
       rehearsalStatus: typeof rehearseCall.status === "string" ? rehearseCall.status : "",
       nonJsonLines,

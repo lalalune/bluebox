@@ -3,10 +3,14 @@ import type { D1Database } from "@cloudflare/workers-types"
 import { Plans, type DeskSwitch, type DeskView } from "@bluebox/core"
 import { shareReturned } from "../../gen/cloud__money.ts"
 import { many } from "../db.vibe"
+import { lineView } from "../access/line.vibe"
 import { supportEmail, type Env } from "../env.vibe"
 import { Refused } from "../http.vibe"
+import { neverView } from "../never/never.vibe"
+import { healthView } from "../watch/watch.vibe"
 import { paymentsAreTests } from "./stripe.vibe"
 import { isDoneByHand, settledForOwner, waitingForOwner, whatOwnerWasTold } from "./attention.vibe"
+import { freeOn } from "../free/free.vibe"
 import { readDesk } from "./gate.vibe"
 import { dayOf, setWallet } from "./wallet.vibe"
 
@@ -16,7 +20,7 @@ const SWITCH_COLUMNS: Readonly<Record<DeskSwitch, string>> = {
   linksOpen: "links_open",
   speakingOpen: "speaking_open",
   listeningOpen: "listening_open",
-  callsOpen: "calls_open",
+  freeOpen: "free_open",
 }
 
 const MOST_HELD_SHOWN = 100
@@ -43,14 +47,23 @@ export effect function setDeskSwitch(db: D1Database, name: DeskSwitch, on: boole
   return meta.changes > 0
 }
 
-export effect function setHouseLimit(db: D1Database, micros: number): boolean!! {
+effect function setLimit(db: D1Database, column: "day_limit" | "free_limit", micros: number): boolean!! {
   if (!Number.isSafeInteger(micros) || micros < 0) {
     return false
   }
   const { meta } = try orDie(
-    tryPromise(() => db.prepare("UPDATE desk SET day_limit = ?1 WHERE id = 1 AND day_limit <> ?1").bind(micros).run()),
+    tryPromise(() => db.prepare(`UPDATE desk SET ${column} = ?1 WHERE id = 1 AND ${column} <> ?1`).bind(micros).run()),
   )
   return meta.changes > 0
+}
+
+export effect function setHouseLimit(db: D1Database, micros: number): boolean!! {
+  return try setLimit(db, "day_limit", micros)
+}
+
+// spec/cloud/desk.md, "Story: Stop everything with one switch / Free calls have a switch and a limit of their own, and need speaking and listening"
+export effect function setFreeLimit(db: D1Database, micros: number): boolean!! {
+  return try setLimit(db, "free_limit", micros)
 }
 
 export effect function setHold(db: D1Database, email: string, frozen: boolean, now: number): string!Refused {
@@ -84,7 +97,8 @@ export effect function deskView(env: Env, now: number): DeskView!! {
   const desk = try readDesk(db)
   const held = try many<DeskView["held"][number]>(
     db,
-    `SELECT accounts.email FROM wallets JOIN accounts ON accounts.id = wallets.account_id
+    `SELECT accounts.email, (SELECT COUNT(*) FROM voices WHERE voices.account_id = accounts.id AND removed_at IS NULL) AS voices
+     FROM wallets JOIN accounts ON accounts.id = wallets.account_id
      WHERE json_extract(wallets.state, '$.frozen') = 1 AND accounts.closed_at IS NULL ORDER BY accounts.email LIMIT ?`,
     MOST_HELD_SHOWN,
   )
@@ -112,7 +126,8 @@ export effect function deskView(env: Env, now: number): DeskView!! {
     linksOpen: desk.linksOpen,
     speakingOpen: desk.speakingOpen,
     listeningOpen: desk.listeningOpen,
-    callsOpen: desk.callsOpen,
+    freeOpen: desk.freeOpen,
+    free: { limit: desk.freeLimit, ...(try freeOn(db, now)) },
     dayTotal: desk.day === dayOf(now) ? desk.dayTotal : 0,
     dayLimit: desk.dayLimit,
     accounts: totals?.accounts ?? 0,
@@ -125,8 +140,11 @@ export effect function deskView(env: Env, now: number): DeskView!! {
     ),
     used: totals?.used ?? 0,
     held,
+    line: try lineView(db),
+    neverCalled: try neverView(env),
     testPayments: paymentsAreTests(env),
     supportEmail: supportEmail(env),
     attention: try waitingForOwner(db),
+    health: try healthView(env, now),
   }
 }

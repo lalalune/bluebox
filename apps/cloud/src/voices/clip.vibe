@@ -1,0 +1,28 @@
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Only the part that was really read is copied"
+import type { Sound } from "../speech/wav.vibe"
+
+const SAMPLE_BYTES = 2
+
+export function oneChannel(sound: Sound): Sound {
+  const { channels, samples } = sound
+  if (channels === 1) {
+    return sound
+  }
+  const from = new DataView(samples.buffer, samples.byteOffset, samples.byteLength)
+  const frames = Math.floor(samples.byteLength / (SAMPLE_BYTES * channels))
+  const mixed = new DataView(new ArrayBuffer(frames * SAMPLE_BYTES))
+  for (let frame = 0; frame < frames; frame += 1) {
+    let sum = 0
+    for (let channel = 0; channel < channels; channel += 1) {
+      sum += from.getInt16((frame * channels + channel) * SAMPLE_BYTES, true)
+    }
+    mixed.setInt16(frame * SAMPLE_BYTES, Math.round(sum / channels), true)
+  }
+  return { ...sound, channels: 1, samples: new Uint8Array(mixed.buffer) }
+}
+
+export function partOf(sound: Sound, fromMillis: number, toMillis: number): Sound {
+  const frame = SAMPLE_BYTES * sound.channels
+  const byteAt = (millis: number) => Math.floor((sound.rate * millis) / 1000) * frame
+  return { ...sound, samples: sound.samples.subarray(byteAt(fromMillis), byteAt(toMillis)) }
+}

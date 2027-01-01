@@ -1,10 +1,14 @@
-// spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"
-import { Call, CoreSpec, Policy } from "@bluebox/core"
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"
+import { Call, CoreSpec, Policy, kindOfNumber, taskInWords, whyThisTaskIsRefused } from "@bluebox/core"
 import {
   type ApprovalOutcome,
   type ApprovalSubject,
   type PersonApproval,
+  type StopLog,
+  STOPPED_BEFORE_DIAL_MESSAGE,
+  callsInADay,
   spendApproval,
+  whyNotCalled,
 } from "./approval.vibe"
 import {
   type AudioLeaseConflictError,
@@ -22,7 +26,7 @@ import type { CallTransport, TransportCallContext, TransportDialResult } from ".
 export const CALL_CHANGED_MESSAGE =
   "The number, the task or the kind of this call was changed while it was being started. Nothing was called. Prepare it again."
 export const CALL_STOPPED_MESSAGE = "Stop was pressed while the call was being started."
-const APPROVAL_LAPSED_MESSAGE = "The permission ran out or was taken back, or stop was pressed, before the call could start. Nothing was called."
+const TOO_SLOW_MESSAGE = "Nobody was called, because starting took too long. Start it again."
 const CLOSE_TRIES = 10
 const CLOSE_RETRY_MS = 500
 
@@ -34,9 +38,11 @@ export interface CallPlan {
   readonly objective: string
 }
 
+export type WhyNotDialed = "forbidden_number" | "never_again" | "too_often" | "refused_task" | "stopped" | "person_required" | "call_changed" | "not_available"
+
 export type DialDecision =
   | { readonly allowed: true; readonly approval: PersonApproval }
-  | { readonly allowed: false; readonly policy: Policy.PolicyState; readonly detail: string }
+  | { readonly allowed: false; readonly why: WhyNotDialed; readonly detail: string }
 
 export interface PlacedCall {
   readonly session: Call.CallSession
@@ -78,56 +84,68 @@ export function approvedText(record: { readonly objective: string; readonly syst
   return systemPrompt === "" ? objective : `${objective} Instructions: ${systemPrompt}`
 }
 
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Go is the only yes: a call that the person or an AI app they connected started goes out, and nothing else is asked"
 export effect function askToDial(input: {
   readonly policyMachine: Policy.Machine.Shape
+  readonly lastStop: StopLog["lastStop"]
   readonly ask: (subject: ApprovalSubject) => ApprovalOutcome!!
   readonly unavailable?: string
   readonly subject: ApprovalSubject
+  readonly taskKind?: Policy.TaskKind
   readonly unchanged: () => boolean!StorageError
 }): DialDecision!(Policy.Rejected | StorageError) {
-  const { policyMachine, subject } = input
+  const { policyMachine, unavailable } = input
+  const { startedBy = "ThePerson", startedAfterStop = input.lastStop() } = input.subject
+  const subject = { ...input.subject, startedBy, startedAfterStop }
+  const { destination } = subject
+  const kind = kindOfNumber(destination)
+  const stopWasPressed = () => input.lastStop() !== startedAfterStop
   let before = try policyMachine.get()
   const nowSec = Math.floor(Date.now() / 1000)
   if (Policy.canAdvanceClock(before, nowSec)) {
     before = policyMachine.send({ type: "advanceClock", nextClock: nowSec }) catch () => before
   }
-  const mayAsk = Policy.liveDialPermitted(
-    before.posture,
-    before.killSwitch,
-    before.allowlist,
-    subject.destination,
-    true,
-  )
+  const inWords = taskInWords(subject.text)
+  const taskKind = inWords === "OrdinaryTask" ? (input.taskKind ?? inWords) : inWords
+  const refused = whyThisTaskIsRefused(taskKind)
+  const saidBefore = refused === undefined ? whyNotCalled(destination, before) : ({ why: "refused_task", detail: refused } as const)
   const answer: ApprovalOutcome =
-    mayAsk && input.unavailable === undefined
+    saidBefore === undefined && unavailable === undefined
       ? try input.ask(subject)
-      : { approved: false, detail: mayAsk ? (input.unavailable ?? "") : "" }
+      : { approved: false, detail: saidBefore?.detail ?? unavailable ?? "" }
+  const never = saidBefore ?? whyNotCalled(destination, try policyMachine.get())
   const unchanged = try input.unchanged()
   const counts = answer.approved && unchanged && spendApproval(answer.approval, subject)
-  const humanConfirmed = counts && answer.approved && answer.withoutAsking !== true
-  const goesOutAlone = Policy.liveDialPermitted(before.posture, before.killSwitch, before.allowlist, subject.destination, false)
-  if (!counts && goesOutAlone) {
-    const detail = answer.approved ? (unchanged ? APPROVAL_LAPSED_MESSAGE : CALL_CHANGED_MESSAGE) : answer.detail
-    return { allowed: false, policy: before, detail }
-  }
-  const policy = try policyMachine.send({ type: "evaluateDial", destination: subject.destination, humanConfirmed })
-  if (!answer.approved) {
-    return { allowed: false, policy, detail: answer.detail }
-  }
-  const allowed =
-    counts &&
-    policy.auditLog[policy.auditLog.length - 1]?.permitted === true &&
-    CoreSpec.liveDialAllowedByPolicy(
-      policy.posture,
-      policy.killSwitch,
-      policy.allowlist,
-      subject.destination,
-      humanConfirmed,
+  const personSaidYes = counts && answer.approved && answer.withoutAsking !== true
+  const isStopped = stopWasPressed()
+  if (counts || never !== undefined || isStopped || before.asksFirst) {
+    const policy = try policyMachine.send({ type: "evaluateDial", destination, startedBy, kind, taskKind, stopWasPressed: isStopped, personSaidYes })
+    const isWrittenDown = policy.auditLog[policy.auditLog.length - 1]?.permitted === true
+    const mayGo = CoreSpec.liveDialAllowedByPolicy(
+      startedBy,
+      kind,
+      policy.neverAgain.includes(destination),
+      callsInADay(destination, policy),
+      taskKind,
+      isStopped,
+      policy.asksFirst,
+      personSaidYes,
       subject.mode ?? "Carrier",
     )
-  return allowed
-    ? { allowed, approval: answer.approval }
-    : { allowed, policy, detail: unchanged ? APPROVAL_LAPSED_MESSAGE : CALL_CHANGED_MESSAGE }
+    if (counts && answer.approved && isWrittenDown && mayGo) {
+      return { allowed: true, approval: answer.approval }
+    }
+  }
+  if (never !== undefined) {
+    return { allowed: false, ...never }
+  }
+  if (isStopped) {
+    return { allowed: false, why: "stopped", detail: STOPPED_BEFORE_DIAL_MESSAGE }
+  }
+  if (!answer.approved) {
+    return { allowed: false, why: unavailable === undefined ? "person_required" : "not_available", detail: answer.detail }
+  }
+  return { allowed: false, why: unchanged ? "stopped" : "call_changed", detail: unchanged ? TOO_SLOW_MESSAGE : CALL_CHANGED_MESSAGE }
 }
 
 export effect function syncCallRecord(

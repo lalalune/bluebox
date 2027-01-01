@@ -1,0 +1,73 @@
+---
+path: /for/your-own-voice
+search: ai that calls in my own voice
+title: An AI that calls in your own voice, and says so first
+description: Bluebox can call in a copy of your own voice. Only yours, only after you say yes out loud, and the first sentence says that it is an AI.
+h1: It sounds like you. It admits it isn't.
+lead: You read a few lines out loud, once. After that a computer can say things in your voice that you never said. This should make you a little nervous. It makes us nervous, too, so there are rules.
+card: Whose voice, who says yes, and what they hear first.
+next: /blog/whose-number, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+Bluebox is made to call in a copy of your own voice, and it is not open yet. You don't need a copy, there are ready voices, too. The first sentence says that it is an AI and for whom it calls. You can only copy yourself, you say yes out loud, and you can delete the voice at any time.
+:::
+
+## What it is good for
+
+People who know you hear you. Your barber, your aunt, the garage that has fixed the same car for nine years. "I'm an AI, calling for Ann" in a stranger's voice is a cold call. In Ann's voice it is Ann, being lazy. That, they know already.
+
+For a call to a shop that never met you, it makes no difference. They don't know what you sound like. They hear a normal person who says she is a computer.
+
+## Do you need one? No
+
+Bluebox comes with a few ready voices, women and men. Most calls don't need more. Your first call, which is planned to be free, uses one of them. Your own is for the people who know you, and for the fun of hearing yourself say something you never said.
+
+## How the copy is made
+
+1. We show you a sentence that nobody has seen before, with a few random words in it.
+2. You read it out loud. It says that this is your voice and that you agree. Then you read a short friendly text.
+3. You tick that it is your own voice and that you are 18 or older.
+4. You hear one sentence in your new voice. You will probably laugh, then go quiet, then play it again.
+
+The random words are the point. Somebody who has a video of you can't make it say "apple, river, seven" on request. At least not in the time we give.
+
+**For a good copy:** a quiet room without an echo, so not the bathroom, no matter how good you sound there. Hold the same distance the whole time. Read like you talk, not like the news.
+
+## What they hear first
+
+On every call: "{{first-words}}" With your name, of course, unless you are Ann.
+
+It comes before what you want, and there is no switch for it. A voice that sounds like you and hides what it is has another name. It is called a scam.
+
+## The rules in one place
+
+- Only your own voice. Not your boss, not your ex, not a famous person, not as a joke.
+- Delete it and it stops working at once.
+- A copied voice belongs to one account. Nobody else can pick it from a list.
+
+::: when companiesNamedInPrivacy
+The copy and the sound are made by Cartesia, a company for AI voices. [What it gets from us](/privacy).
+:::
+
+## One thing for your family, with or without us
+
+Voices can be copied today, and bad people do it. So agree on a word at home. If "your son" calls and needs money right now, ask for the word. If he does not know it, hang up and call his own number. It takes one dinner to set up. Pick a word that is not the name of the dog. Everybody knows the dog.
+
+## If you only want the voice and no calls
+
+You have an iPhone? Then look at Apple's {{apple-voice}} first. It costs nothing, it is made on your own phone, and Apple says it is for your own personal use. It does not make calls for you. It is also the better choice for somebody who may lose their voice. Start early.
+
+## Questions
+
+::: faq
+Q: Can my family tell the difference?
+A: On a bad phone line, maybe not. That is exactly why the first sentence says it.
+Q: Can somebody copy my voice with Bluebox behind my back?
+A: They would have to read a new sentence in your voice within a few minutes, with words we pick at random. We made that hard on purpose.
+Q: Is my voice used to teach other AIs?
+A: We don't use it for that and we don't sell it. What we keep, what Cartesia gets, and for how long, stands on the page about [privacy](/privacy).
+:::
+
+::: bluebox

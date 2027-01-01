@@ -9,6 +9,10 @@ export type PersonHandlers<K extends keyof PersonCalls> = {
   readonly [P in K]: (asked: Asked, person: Person) => Reply<PersonCalls[P]["gives"]>!Refused
 }
 
+export type KeeperHandlers<K extends keyof PersonCalls> = {
+  readonly [P in K]: (asked: Asked, keeper: Pick<Person, "accountId">) => Reply<PersonCalls[P]["gives"]>!Refused
+}
+
 export type OwnerHandlers = {
   readonly [P in keyof OwnerCalls]: (asked: Asked, person: Person) => Reply<OwnerCalls[P]["gives"]>!Refused
 }

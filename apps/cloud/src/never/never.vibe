@@ -1,0 +1,96 @@
+// spec/cloud/never.md, "Story: Be left alone by every Bluebox / A number that said never is called by nobody, and the service keeps no number"
+import { normalizePhoneNumber, type DeskView } from "@bluebox/core"
+import { readKey } from "../access/account.vibe"
+import { hasRoom } from "../access/tries.vibe"
+import { one, sql, together } from "../db.vibe"
+import type { Env } from "../env.vibe"
+import { Refused, json, readFields, textField, type Asked, type PlainRoute } from "../http.vibe"
+import { keyOf } from "../speech/calls.vibe"
+import { keyedPrint } from "./keyed.ts"
+
+const LONGEST_NUMBER = 40
+const SHORTEST_SECRET = 32
+const NO_NUMBER = "This is no phone number. Write it like +1 415 555 0101."
+const ASKED_ENOUGH = "This was asked too often today. Go on with your own list."
+
+function secretOf(env: Env): string | undefined {
+  const secret = env.CLOUD_NEVER_KEY?.trim() ?? ""
+  return secret.length >= SHORTEST_SECRET ? secret : undefined
+}
+
+effect function printOf(env: Env, raw: string): string!Refused {
+  const secret = secretOf(env)
+  if (secret === undefined) {
+    throw new Refused({ code: "NOT_OPEN" })
+  }
+  const number = normalizePhoneNumber(raw)
+  if (number === undefined) {
+    throw new Refused({ code: "BAD_REQUEST", why: NO_NUMBER })
+  }
+  return try orDie(tryPromise(() => keyedPrint(secret, number)))
+}
+
+effect function add(env: Env, print: string, isByOwner: boolean, now: number): void!! {
+  try together(env.DB, [
+    sql(
+      env.DB,
+      "INSERT INTO never_call (number_hash, added_at, by_owner) VALUES (?1, ?2, ?3) ON CONFLICT (number_hash) DO UPDATE SET by_owner = MAX(by_owner, ?3)",
+      print,
+      now,
+      isByOwner ? 1 : 0,
+    ),
+  ])
+}
+
+export effect function setNever(env: Env, raw: string, on: boolean, now: number): void!Refused {
+  const print = try printOf(env, raw)
+  if (on) {
+    return try add(env, print, true, now)
+  }
+  const [removed] = try together(env.DB, [sql(env.DB, "DELETE FROM never_call WHERE number_hash = ?", print)])
+  if (removed !== 1) {
+    throw new Refused({ code: "NOT_FOUND", why: "This number is not on the list." })
+  }
+}
+
+export effect function neverView(env: Env): DeskView["neverCalled"]!! {
+  const counted = try one<{ readonly numbers: number }>(env.DB, "SELECT COUNT(*) AS numbers FROM never_call")
+  return { works: secretOf(env) !== undefined, numbers: counted?.numbers ?? 0 }
+}
+
+effect function whoAsks(asked: Asked): string!Refused {
+  const known = try readKey(asked.env.DB, keyOf(asked.request), asked.now)
+  if (known === null) {
+    throw new Refused({ code: "SIGN_IN" })
+  }
+  return known.accountId
+}
+
+effect function numberIn(asked: Asked): string!Refused {
+  return try printOf(asked.env, try textField(try readFields(asked.request), "number", LONGEST_NUMBER))
+}
+
+effect function ask(asked: Asked): Response!Refused {
+  const accountId = try whoAsks(asked)
+  const print = try numberIn(asked)
+  if (!(try hasRoom(asked.env.DB, "never-ask", accountId, asked.now))) {
+    throw new Refused({ code: "TOO_OFTEN", why: ASKED_ENOUGH })
+  }
+  const found = try one(asked.env.DB, "SELECT 1 FROM never_call WHERE number_hash = ?", print)
+  return json(200, { never: found !== null })
+}
+
+effect function tell(asked: Asked): Response!Refused {
+  const accountId = try whoAsks(asked)
+  const print = try numberIn(asked)
+  if (!(try hasRoom(asked.env.DB, "never-add", accountId, asked.now))) {
+    throw new Refused({ code: "TOO_OFTEN" })
+  }
+  try add(asked.env, print, false, asked.now)
+  return json(200, { never: true })
+}
+
+export const neverRoutes: readonly PlainRoute[] = [
+  { method: "POST", path: "/v1/numbers/ask", run: ask },
+  { method: "POST", path: "/v1/numbers/never", run: tell },
+]

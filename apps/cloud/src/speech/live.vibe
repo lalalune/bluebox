@@ -1,0 +1,246 @@
+// spec/cloud/ears.md, "Story: Be heard right and at once"
+import { CLOUD_REFUSALS } from "@bluebox/core"
+import { minuteMillis, nextTryMillis, restAfterMillis, secondsCharged, type LiveEnd, type Told } from "../../gen/cloud__ears.ts"
+import { goodbyeSeconds, talkEndsAt } from "../../gen/cloud__free.ts"
+import { hearWords, openTheLine, timesOf } from "../free/free.vibe"
+import { Refused, afterwards, type Asked } from "../http.vibe"
+import { settledForOwner, tellOwner } from "../money/attention.vibe"
+import type { Standing } from "../money/standing.vibe"
+import { costOf, finish, hold, release, type Held } from "../money/wallet.vibe"
+import { noteListening } from "../money/waste.vibe"
+import { TOO_FAST, openDoor, type Door, type FromThem, type LiveMessage } from "./live-door.ts"
+import { openLiveLine, type LiveLine } from "./live-line.ts"
+import { liveServiceOf, type LiveService } from "./live-service.ts"
+
+const USUAL_RATE = 16_000
+const LEAST_RATE = 8_000
+const MOST_RATE = 48_000
+const SAMPLE_BYTES = 2
+const ALL_WELL = 1000
+const NOT_ALLOWED = 1008
+const EARS_FAILED = 1011
+const OWNER_NOTE = "ears:needs-owner"
+
+const NOT_LIVE = "Live listening is not open. Send each sentence to /v1/audio/transcriptions."
+const NOT_A_LINE = "Open this address as a WebSocket and send 16-bit sound, one channel, as it is spoken."
+const WRONG_RATE = `"sample_rate" can be ${LEAST_RATE} to ${MOST_RATE}.`
+
+const MESSAGES: Readonly<Record<Told, LiveMessage["type"]>> = {
+  Began: "began",
+  WordsSoFar: "words",
+  Draft: "draft",
+  DraftIsOff: "draft_off",
+  Said: "said",
+  NothingSaid: "nothing",
+}
+
+interface Minute {
+  readonly held: Held
+  bytes: number
+}
+
+interface Purse {
+  readonly pays: () => Standing!Refused
+  first?: Standing
+  minute?: Minute
+  earsWork?: boolean
+}
+
+effect function readRate(url: URL): number!Refused {
+  const rate = Number(url.searchParams.get("sample_rate") ?? USUAL_RATE)
+  if (!Number.isInteger(rate) || rate < LEAST_RATE || rate > MOST_RATE) {
+    throw new Refused({ code: "BAD_REQUEST", why: WRONG_RATE })
+  }
+  return rate
+}
+
+effect function setAside(asked: Asked, purse: Purse): Minute!Refused {
+  const began = Date.now()
+  let wait = 0
+  for (;;) {
+    const { accountId, projectId, known, free } = purse.first ?? (try purse.pays())
+    delete purse.first
+    const job = { accountId, projectId, service: "Listening", meter: "HeardSeconds", mostUnits: minuteMillis / 1000, ...(free === undefined ? {} : { free }) } as const
+    const held =
+      hold(asked.env.DB, job, asked.now, known) catch effect (refused) => {
+        if (refused.code !== "BUSY") {
+          throw refused
+        }
+        return undefined
+      }
+    if (held !== undefined) {
+      return { held, bytes: 0 }
+    }
+    wait = nextTryMillis(wait, Date.now() - began)
+    if (wait === 0) {
+      throw new Refused({ code: "BUSY" })
+    }
+    try sleep(`${wait} millis`)
+  }
+}
+
+// spec/cloud/ears.md, "Story: Be heard right and at once / Live sound is paid by the minute that was set aside, and only for the seconds that were sent"
+effect function settle(asked: Asked, purse: Purse, end: LiveEnd, rate: number): void!! {
+  const { DB: db } = asked.env
+  const { minute } = purse
+  if (minute === undefined) {
+    return
+  }
+  delete purse.minute
+  const seconds = secondsCharged(end, Math.ceil((minute.bytes * 1000) / (rate * SAMPLE_BYTES)))
+  if (seconds > 0) {
+    finish(db, minute.held, seconds, asked.now) catch () => undefined
+    if (minute.held.free === undefined) {
+      try noteListening(db, minute.held.accountId, seconds, asked.now)
+    }
+    if (purse.earsWork === true) {
+      delete purse.earsWork
+      try settledForOwner(db, [OWNER_NOTE], asked.now)
+    }
+    return
+  }
+  const sentSeconds = Math.floor(minute.bytes / (rate * SAMPLE_BYTES))
+  release(db, minute.held, asked.now, { lost: costOf("HeardSeconds", sentSeconds) }) catch () => undefined
+}
+
+effect function play(asked: Asked, purse: Purse, line: LiveLine, sound: Uint8Array, rate: number): void!Refused {
+  const minuteBytes = (rate * SAMPLE_BYTES * minuteMillis) / 1000
+  let rest = sound
+  while (rest.byteLength > 0) {
+    if (purse.minute !== undefined && purse.minute.bytes >= minuteBytes) {
+      try settle(asked, purse, "MinuteIsFull", rate)
+    }
+    const minute = purse.minute ?? (try setAside(asked, purse))
+    purse.minute = minute
+    const part = rest.subarray(0, minuteBytes - minute.bytes)
+    if (!line.play(part)) {
+      throw new Refused({ code: "TOO_LARGE", why: TOO_FAST })
+    }
+    minute.bytes += part.byteLength
+    rest = rest.subarray(part.byteLength)
+  }
+}
+
+// spec/cloud/ears.md, "Story: Be heard right and at once / On hold the line rests, and rest is free"
+effect function nextWord(door: Door, isResting: boolean): FromThem!! {
+  for (;;) {
+    const word = door.next()
+    if (word !== undefined) {
+      return word
+    }
+    const arrived = orDie(tryPromise(() => door.arrived()))
+    if (isResting) {
+      try arrived
+      continue
+    }
+    const inTime = (arrived |> timeout(%, `${restAfterMillis} millis`) |> Effect.as(%, true)) catch () => false
+    if (!inTime) {
+      return { kind: "pause" }
+    }
+  }
+}
+
+// spec/cloud/free.md, "Story: Try one real call before I pay / The three minutes begin with their first word, and the service counts them"
+effect function untilTheFreeTimeIsOver(asked: Asked, free: string | undefined, door: Door): void!! {
+  if (free === undefined) {
+    return try Effect.never
+  }
+  for (;;) {
+    const times = try timesOf(asked.env.DB, free)
+    const rest = times === null ? 0 : talkEndsAt(times) - asked.now
+    if (rest <= 0) {
+      break
+    }
+    try sleep(`${rest} seconds`)
+  }
+  door.tell({ type: "time" })
+  try sleep(`${goodbyeSeconds} seconds`)
+}
+
+effect function serve(asked: Asked, purse: Purse, door: Door, service: LiveService, rate: number): void!! {
+  const free = purse.first?.free
+  let hasHeardWords = false
+  let names: readonly string[] = []
+  const line = openLiveLine(
+    asked.env,
+    service,
+    () => ({ rate, names }),
+    (told, text) => {
+      purse.earsWork = true
+      if (free !== undefined && text !== "" && !hasHeardWords) {
+        hasHeardWords = true
+        afterwards(asked, hearWords(asked.env.DB, free, asked.now))
+      }
+      door.tell({ type: MESSAGES[told], ...(text === "" ? {} : { text }) })
+    },
+    door.gone,
+  )
+  const refuse = effect ({ code, why }: Refused) => {
+    door.tell({ type: "refused", error: code, message: why ?? CLOUD_REFUSALS[code].message })
+    line.cut()
+    try settle(asked, purse, "TheyLeft", rate)
+    door.close(NOT_ALLOWED)
+  }
+  const listening = effect {
+    for (;;) {
+      const word = try nextWord(door, purse.minute === undefined)
+      if (word.kind === "sound") {
+        const { refused } = (play(asked, purse, line, word.sound, rate) |> Effect.as(%, { refused: undefined })) catch (failure) => ({ refused: failure })
+        if (refused !== undefined) {
+          return try refuse(refused)
+        }
+      } else if (word.kind === "names") {
+        names = word.names
+      } else if (word.kind === "wrong") {
+        return try refuse(new Refused({ code: "BAD_REQUEST", why: word.why }))
+      } else if (word.kind === "gone") {
+        door.tell({ type: "gone" })
+        try settle(asked, purse, "EarsAreGone", rate)
+        if (word.forOwner !== undefined) {
+          try tellOwner(asked.env.DB, OWNER_NOTE, word.forOwner, asked.now)
+        }
+        return door.close(EARS_FAILED)
+      } else if (word.kind === "left") {
+        line.cut()
+        return try settle(asked, purse, "TheyLeft", rate)
+      } else {
+        try orDie(tryPromise(() => line.rest()))
+        if (!line.isGone()) {
+          try settle(asked, purse, "LineRests", rate)
+          if (word.kind === "end") {
+            return door.close(ALL_WELL)
+          }
+        }
+      }
+    }
+  }
+  const leave = Effect.sync(() => {
+    line.cut()
+    door.close(EARS_FAILED)
+  })
+  const all = effect {
+    const how = try Effect.raceFirst(listening |> Effect.as(%, "listened" as const), untilTheFreeTimeIsOver(asked, free, door) |> Effect.as(%, "time" as const))
+    if (how === "time") {
+      try refuse(new Refused({ code: "FREE_OVER" }))
+    }
+  }
+  try (all |> Effect.ensuring(%, leave))
+}
+
+export effect function listenLive(asked: Asked, pays: () => Standing!Refused): Response!Refused {
+  if (asked.request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+    throw new Refused({ code: "BAD_REQUEST", why: NOT_A_LINE })
+  }
+  const first = try pays()
+  const service = liveServiceOf(asked.env)
+  if (service === undefined) {
+    throw new Refused({ code: "NOT_OPEN", why: NOT_LIVE })
+  }
+  const rate = try readRate(asked.url)
+  if (first.free !== undefined) {
+    try openTheLine(asked.env.DB, first.free, asked.now)
+  }
+  const door = openDoor()
+  afterwards(asked, serve(asked, { pays, first }, door, service, rate))
+  return door.answer
+}

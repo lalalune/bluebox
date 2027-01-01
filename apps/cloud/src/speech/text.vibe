@@ -1,0 +1,22 @@
+// spec/cloud/voices.md, "Story: Speak with my own copied voice"; spec/cloud/money.md, "Story: Pay first, then use / Text that cannot be spoken is found before anything is set aside"
+import { CLOUD_LIMITS } from "@bluebox/core"
+import { Refused } from "../http.vibe"
+import { cleanText, isSpoken } from "./pieces.ts"
+
+export effect function readText(value: unknown, field: string): string!Refused {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Refused({ code: "BAD_REQUEST", why: `Put the text to speak in "${field}".` })
+  }
+  const letters = Array.from(value).length
+  if (letters > CLOUD_LIMITS.speechLetters) {
+    throw new Refused({
+      code: "TOO_LARGE",
+      why: `This text has ${letters} letters. The most in one request is ${CLOUD_LIMITS.speechLetters}.`,
+    })
+  }
+  const text = cleanText(value)
+  if (!isSpoken(text)) {
+    throw new Refused({ code: "BAD_REQUEST", why: `Nothing in "${field}" can be spoken. Write at least one letter or number.` })
+  }
+  return text
+}

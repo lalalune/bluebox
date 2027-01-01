@@ -1,10 +1,11 @@
-import { CLOUD_REFUSALS, utf8Decode, type RefusalBody, type RefusalCode } from "@bluebox/core"
+import { CLOUD_REFUSALS, utf8Decode, type RefusalBody, type RefusalCode, type VoiceCheckWhy } from "@bluebox/core"
 import type { Env } from "./env.vibe"
 import { jsonResponse } from "./platform.ts"
 
 export error Refused {
   code: RefusalCode
   why?: string
+  check?: VoiceCheckWhy
 }
 
 export interface Asked {
@@ -56,9 +57,14 @@ export function json(status: number, body: unknown, headers: Readonly<Record<str
   return jsonResponse(status, body, { ...SAFE_HEADERS, ...headers })
 }
 
-export function refusal(code: RefusalCode, headers: Readonly<Record<string, string>> = {}, why?: string): Response {
+export function refusal(
+  code: RefusalCode,
+  headers: Readonly<Record<string, string>> = {},
+  why?: string,
+  check?: VoiceCheckWhy,
+): Response {
   const known = CLOUD_REFUSALS[code]
-  const body: RefusalBody = { error: code, message: why ?? known.message }
+  const body: RefusalBody = { error: code, message: why ?? known.message, ...(check === undefined ? {} : { why: check }) }
   return json(known.status, body, headers)
 }
 
@@ -102,8 +108,8 @@ export effect function readBytes(request: Request, most: number): Uint8Array<Arr
   return whole
 }
 
-export effect function readFields(request: Request): Readonly<Record<string, unknown>>!Refused {
-  const raw = utf8Decode(try readBytes(request, MAX_JSON_BYTES))
+export effect function readFields(request: Request, most = MAX_JSON_BYTES): Readonly<Record<string, unknown>>!Refused {
+  const raw = utf8Decode(try readBytes(request, most))
   const value =
     Effect.try(() => JSON.parse(raw === "" ? "{}" : raw) as unknown) catch effect () => {
       throw new Refused({ code: "BAD_REQUEST" })

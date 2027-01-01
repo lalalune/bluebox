@@ -1,0 +1,102 @@
+---
+path: /blog/how-to-make-a-phone-call-with-ai
+week: 1
+search: how to make a phone call with ai
+title: How to make a phone call with AI: 4 steps, 8 ways
+description: Pick an app, write who and what, check the number, press call. Which AI can call today, whose number it shows, what it costs, and when to call yourself.
+h1: How to make a phone call with AI.
+lead: Four steps. The hardest one is admitting that you don't want to make the call.
+card: Who can call for you today, and whose number they see.
+weMakeIt: We make Bluebox, the last row. It is not open yet, so this page sends you to others.
+freshDays: 14
+next: /blog/can-chatgpt-call-a-shop, /blog/whose-number, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+Pick an app that makes calls, write who it should call and what you want, check the number, and press call. For a quick question to a shop in the US, start with Google's Gemini app. It is free there{{^gemini-free}}, and the shop sees a Google number{{^gemini-web}}. If they should see your own number, the table below says who can do that.
+:::
+
+## The four steps
+
+1. **Pick who makes the call.** For one question to one shop almost any of them will do. If the shop has to call you back, take one that shows your own number.
+2. **Write the errand in one or two sentences.** Who, what, and what else would be fine.
+3. **Check the number and the words.** Gemini, for example, shows you both before it calls{{^gemini-web}}. The right question to the wrong dentist is still a wrong number.
+4. **Press call, then read what came back.** Day, time, price, name. If it matters, call back yourself or ask for it in writing.
+
+In Gemini it goes like this: open the app or the website, choose Task, say which business it should call and why, read the plan, and press Call now. If the shop is closed, press Call when open{{^gemini-web}}.
+
+## An errand that works
+
+::: script
+You type: Call Miller Dental. I can't come on Tuesday at 3. Ask for a time next week, after 10. Thursday is best. The name is Ann Miller.
+:::
+
+One that does not work: "Sort out the dentist." The AI will do something with that. You won't like it.
+
+Leave out card numbers, passwords, your date of birth and everything about your health. If the office asks for one of these, that is the moment for your own voice.
+
+## Which AI can make the call?
+
+| You want | Look at | They see | Price |
+| --- | --- | --- | --- |
+| To ask a US business one thing | The Gemini app or website | A Google number{{^gemini-web}} | Free in the US{{^gemini-free}}, with a daily limit |
+| Prices from several places near you, in the US | Google Search, "Have AI check pricing"{{^google-pricing}} | Not stated | Not stated |
+| Your own number, on an iPhone | Vita{{^vita}} | Your number, after a code | {{=vita}} |
+| Your own number, on a {{=pixel}} | Google Call for Me{{^pixel}} | Your number | A Google AI plan. The cheapest was {{google-ai-price}} in June |
+| To ask from inside ChatGPT or Claude | Telebee{{^telebee}} | A US or Canadian number that comes with the plan | {{telebee-price}}, after a free trial |
+| To pay per call, without a plan | CallForMe{{^callforme}} | Not stated | {{callforme-price}} |
+| To use what you already pay for | Grok Bot or Muse | Grok: a temporary number, or yours after you verify it{{^grok-number}}. Muse: a Meta number{{^muse-help}} | Grok from {{grok-price}}, Muse from {{muse}} |
+| Your own iPhone to dial while your Mac talks | Bluebox, ours | Your number | Not open yet. Planned: the first call is free, up to 3 minutes, no card. Then from {{starter}} a month |
+
+"Not stated" means that we did not find it on their pages. It does not mean no. Mitra, Dropcall, OpenCall, Genspark, DialMCP and CALL-E call, too. They stand in [the table about whose number they show](/blog/whose-number).
+
+## Can ChatGPT make a phone call?
+
+Not by itself, for most people. In December 2026 OpenAI was testing it with a small group{{^chatgpt-number}}. Everybody else needs a plugin, and Claude needs one, too. [The longer answer](/blog/can-chatgpt-call-a-shop).
+
+## What goes wrong
+
+**They hang up.** In a test in October 2026, about one in three people who picked up went on talking after they heard that it was an AI{{^sf-test}}. So ask one thing, not five. [Who hung up, and who was nice](/blog/will-they-hang-up).
+
+**They ask something you did not write down.** Gemini then ends the call and tells you what happened{{^gemini-web}}. So write down a second choice, then it has something to say.
+
+**They put it on hold.** Google's Call for Me{{^pixel}}, Vita{{^vita}}, Telebee{{^telebee}} and CallForMe{{^callforme}} say that they wait. We did not test them. If you only want somebody to listen to the music, Hold Assist does that for free on an iPhone 12 or newer{{^apple-hold}}. You do the talking. [How it works](/blog/stop-waiting-on-hold).
+
+**They find out halfway that it is an AI.** Gemini says it at the start. Telebee{{^telebee}} and CallForMe{{^callforme}} say it when somebody asks. You can tell Telebee to say it first. Do that.
+
+## When Bluebox is not the right one
+
+We make it, so you should hear this from us. Take something else if:
+
+- **You need the call today.** Bluebox is not open yet. All you can do is [get in line](/get).
+- **You have no iPhone, or no Mac with an Apple chip.** It needs both.
+- **The call goes outside the US, or is not in English.** We start with the US and with English.
+- **There will be hold music, a phone menu or a voicemail.** We are working on all three. No real call has shown them yet, so we don't promise them.
+- **You want somebody to pick up when people call you.** Ours only makes calls. Mitra{{^mitra}} and Telebee{{^telebee}} also take them.
+- **It is one quick question.** "Are you open on Monday?" Gemini is enough.
+
+So who is it for? Somebody who has both machines and wants the dentist to see their own number, because it is their own phone that calls. It says first that it is an AI and for whom it calls. You read along, you can hang up, and it keeps no recording.
+
+## Calls you should make yourself
+
+Emergencies. Your bank. Anything with a password, a code or a card number. Results from the doctor. [The whole list](/blog/calls-to-make-yourself).
+
+And you still have to call your mom.
+
+## Questions
+
+::: faq
+Q: Can I make a phone call with AI for free?
+A: To a business in the US, yes, with Gemini{{^gemini-free}}. There is a daily limit, and Google does not say how high it is{{^gemini-web}}. Vita costs nothing while it is in its beta{{^vita}}.
+Q: Can an AI call from my own number?
+A: Yes, several can. Google does it on newer Pixels. Others do it after you prove that the number is yours. [Here is the table](/blog/whose-number).
+Q: Can it call outside the US?
+A: Gemini{{^gemini-web}}, Vita{{^vita}} and Muse{{^muse-help}} call US numbers only. Telebee{{^telebee}} and DialMCP{{^dialmcp}} also call Canada. Genspark tries other countries as well, and says that phone companies there can block it{{^genspark}}.
+Q: Am I allowed to do this?
+A: That depends on where you live and whom you call, and we are not lawyers. Google leaves out businesses in four US states because of the rules there{{^gemini-web}}. What is decent everywhere: say first that it is an AI, call once, and stop when they say no.
+Q: Did you try them all?
+A: No. We read their own pages on the day you see at the sources. If something is wrong here, it changed, or we were.
+:::
+
+::: bluebox

@@ -1,0 +1,158 @@
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / The time at the other end stands beside stop, and at night there is more time to stop"
+import * as Policy from "../gen/policy.effect.vibe"
+
+const AMERICAN_AREAS: Readonly<Record<string, string>> = {
+  "America/New_York":
+    "201 202 203 207 212 215 216 220 223 227 229 231 234 239 240 248 252 260 267 269 272 276 283 301 302 304 305 313 315 317 321 324 326 329 330 332 336 339 347 351 352 363 380 386 401 404 407 410 412 413 419 423 434 436 440 443 445 451 463 465 470 472 475 478 484 502 508 513 516 517 518 540 551 561 565 567 570 571 574 582 585 586 603 606 607 609 610 614 616 617 624 631 640 645 646 656 667 678 679 680 681 686 689 703 704 706 716 717 718 724 727 728 729 732 734 740 743 754 757 762 765 770 771 772 774 781 786 802 803 804 810 813 814 821 826 828 835 838 839 843 845 848 854 856 857 859 860 862 863 864 865 878 904 908 910 912 914 917 919 929 934 937 941 943 947 948 954 959 973 978 980 984 989",
+  "America/Chicago":
+    "205 210 214 217 218 219 224 225 228 235 251 254 256 262 274 281 309 312 314 316 318 319 320 325 327 331 334 337 346 353 361 402 405 409 414 417 430 432 447 457 464 469 471 479 483 501 504 507 512 515 531 534 539 557 563 572 573 580 601 608 612 615 618 620 621 629 630 636 641 651 659 660 662 682 708 712 713 715 726 730 731 737 763 769 773 779 785 806 815 816 817 830 832 847 861 870 872 901 903 913 918 920 924 931 936 938 940 945 952 956 972 975 979 985",
+  "America/Denver": "303 385 406 435 505 575 719 720 748 801 915 970 983 307",
+  "America/Phoenix": "480 520 602 623 928",
+  "America/Los_Angeles":
+    "206 209 213 253 279 310 323 341 350 357 360 369 408 415 424 425 442 458 503 509 510 530 541 559 562 564 619 626 628 650 657 661 669 702 707 714 725 738 747 760 775 805 818 820 831 837 840 858 909 916 925 949 951 971",
+  "America/New_York America/Chicago": "270 364 448 761 812 850 906 930",
+  "America/Chicago America/Denver": "308 605 701",
+  "America/Denver America/Los_Angeles": "208 986",
+  "America/Anchorage": "907",
+  "Pacific/Honolulu": "808",
+  "America/Toronto": "226 249 263 289 343 354 365 367 382 416 418 437 438 450 468 514 519 548 579 581 613 647 683 705 742 753 819 873 905 942",
+  "America/Toronto America/Winnipeg": "807",
+  "America/Winnipeg": "204 431 584",
+  "America/Regina": "306 474 639",
+  "America/Edmonton": "368 403 587 780 825",
+  "America/Vancouver": "236 250 257 604 672 778",
+  "America/Halifax": "428 506 782 902",
+  "America/St_Johns": "709 879",
+  "America/Whitehorse America/Edmonton America/Iqaluit": "867",
+  "America/Puerto_Rico": "340 787 939",
+  "America/Santo_Domingo": "809 829 849",
+  "America/Jamaica": "345 658 876",
+  "America/Nassau": "242 649",
+  "Atlantic/Bermuda": "441",
+  "America/Port_of_Spain": "246 264 268 284 473 664 721 758 767 784 868 869",
+  "Pacific/Guam": "670 671",
+  "Pacific/Pago_Pago": "684",
+}
+
+const COUNTRIES: Readonly<Record<string, string>> = {
+  "Europe/London": "44",
+  "Europe/Dublin": "353",
+  "Europe/Lisbon": "351",
+  "Atlantic/Reykjavik": "354",
+  "Atlantic/Faroe": "298",
+  "Europe/Paris": "31 32 33 34 350 352 355 356 36 376 377 378 379 381 382 383 385 386 387 389 39 41 420 421 423 43 45 46 47 48 49",
+  "Europe/Athens": "30 357 358 359 370 371 372 40",
+  "Europe/Chisinau": "373",
+  "Europe/Kiev": "380",
+  "Europe/Istanbul": "90",
+  "Europe/Minsk": "375",
+  "Europe/Kaliningrad Europe/Moscow Asia/Yekaterinburg Asia/Almaty Asia/Vladivostok": "7",
+  "Africa/Cairo": "20",
+  "Africa/Casablanca": "212",
+  "Africa/Abidjan": "220 221 222 223 224 225 226 228 231 232 233 239 245 290",
+  "Africa/Lagos": "213 216 227 229 234 235 236 237 240 241 242 244",
+  "Africa/Kinshasa Africa/Lubumbashi": "243",
+  "Africa/Johannesburg": "211 218 249 250 257 258 260 263 264 265 266 267 268 27",
+  "Africa/Nairobi": "251 252 253 254 255 256 261 269 291",
+  "Atlantic/Cape_Verde": "238",
+  "Indian/Mauritius": "230 248 262",
+  "America/Nuuk": "299",
+  "America/Tijuana America/Mexico_City America/Cancun": "52",
+  "America/Guatemala": "501 502 503 504 505 506",
+  "America/Panama": "507 51 57 593",
+  "America/Havana": "53",
+  "America/Port-au-Prince": "509",
+  "America/Miquelon": "508",
+  "America/Puerto_Rico": "297 58 590 591 592 596 599",
+  "America/Argentina/Buenos_Aires": "54 594 597 598",
+  "America/Asuncion": "595",
+  "America/Santiago": "56",
+  "America/Rio_Branco America/Sao_Paulo": "55",
+  "Asia/Jerusalem": "972",
+  "Asia/Gaza": "970",
+  "Asia/Beirut": "961",
+  "Asia/Riyadh": "962 963 964 965 966 967 973 974",
+  "Asia/Tehran": "98",
+  "Asia/Dubai": "968 971 994 995 374",
+  "Asia/Kabul": "93",
+  "Asia/Karachi": "92 960 992 993 998",
+  "Asia/Kolkata": "91 94",
+  "Asia/Kathmandu": "977",
+  "Asia/Dhaka": "880 975 996",
+  "Asia/Yangon": "95",
+  "Asia/Bangkok": "66 84 855 856",
+  "Asia/Jakarta Asia/Makassar Asia/Jayapura": "62",
+  "Asia/Shanghai": "60 63 65 673 852 853 86 886 976",
+  "Asia/Tokyo": "81 82 850 670 680",
+  "Australia/Perth Australia/Darwin Australia/Sydney": "61",
+  "Pacific/Port_Moresby": "675",
+  "Pacific/Guadalcanal": "677 678 687 691",
+  "Pacific/Auckland": "64",
+  "Pacific/Fiji": "679 686 688 692",
+  "Pacific/Tongatapu": "676 685",
+  "Pacific/Tahiti": "689",
+}
+
+function byCode(table: Readonly<Record<string, string>>): ReadonlyMap<string, readonly string[]> {
+  return new Map(Object.entries(table).flatMap(([zones, codes]) => codes.split(" ").map((code) => [code, zones.split(" ")] as const)))
+}
+
+const ZONES_OF_AREA = byCode(AMERICAN_AREAS)
+const ZONES_OF_COUNTRY = byCode(COUNTRIES)
+const HOUR_MS = 3_600_000
+
+export interface PlaceOnThePhone {
+  readonly name: string
+  readonly number: string
+}
+
+export interface TimeThere {
+  readonly words: string
+  readonly isNight: boolean
+}
+
+function zonesOf(number: string): readonly string[] {
+  const digits = number.replace(/\D/g, "")
+  if (digits.startsWith("1")) return ZONES_OF_AREA.get(digits.slice(1, 4)) ?? []
+  return [3, 2, 1].map((length) => ZONES_OF_COUNTRY.get(digits.slice(0, length))).find((zones) => zones !== undefined) ?? []
+}
+
+function wallClock(zone: string, now: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23" }).formatToParts(now)
+  const of = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value ?? 0)
+  return Date.UTC(of("year"), of("month") - 1, of("day"), of("hour"))
+}
+
+export function hoursThere(number: string, now: number): readonly number[] {
+  const clocks = [...new Set(zonesOf(number).map((zone) => wallClock(zone, now)))].sort((a, b) => a - b)
+  return clocks.map((clock) => (clock / HOUR_MS) % 24)
+}
+
+function partOfTheDay(hour: number): string {
+  if (hour === 0 || hour === 12) return ""
+  if (hour < 12) return "in the morning"
+  if (hour < 18) return "in the afternoon"
+  return hour < 21 ? "in the evening" : "at night"
+}
+
+function hourInWords(hour: number, withPart = true): string {
+  if (hour === 0) return "midnight"
+  if (hour === 12) return "noon"
+  return [String(hour % 12), withPart ? partOfTheDay(hour) : ""].filter((word) => word !== "").join(" ")
+}
+
+function hoursInWords(hours: readonly number[]): string {
+  const [first, last] = [hours[0] ?? 0, hours[hours.length - 1] ?? 0]
+  if (hours.length === 1) return hourInWords(first)
+  const from = hourInWords(first, partOfTheDay(first) !== partOfTheDay(last))
+  return hours.length === 2 ? `${from} or ${hourInWords(last)}` : `between ${from} and ${hourInWords(last)}`
+}
+
+export function timeThere(places: readonly PlaceOnThePhone[], now: number): TimeThere {
+  const known = places.map(({ name, number }) => ({ name, hours: hoursThere(number, now) })).filter(({ hours }) => hours.length > 0)
+  const atNight = known.find(({ hours }) => hours.some(Policy.isNightThere))
+  const shown = atNight ?? known[0]
+  if (shown === undefined) return { words: "", isNight: false }
+  const isTheSameEverywhere = known.length === places.length && known.every(({ hours }) => hours.join() === shown.hours.join())
+  return { words: `It is ${hoursInWords(shown.hours)} ${isTheSameEverywhere ? "there" : `at ${shown.name}`}.`, isNight: atNight !== undefined }
+}

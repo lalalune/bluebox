@@ -1,7 +1,7 @@
 {
   "name": "@bluebox/console",
   "version": "0.1.0",
-  "description": "Local browser console for Bluebox Voice OS and Agent Phone built with React, Vite, Tailwind v4, shadcn/ui, and agent-deeplinks.",
+  "description": "The pages of Bluebox: the website where a person copies their own voice and types what it says, and the Control Panel of a Bluebox on a person's own computer.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -16,6 +16,7 @@
     "@bluebox/core": "workspace:*",
     "@repo/design-system": "workspace:*",
     "@repo/ui": "workspace:*",
+    "agent-deeplinks": "catalog:",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

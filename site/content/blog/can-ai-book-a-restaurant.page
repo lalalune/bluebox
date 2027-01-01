@@ -1,0 +1,84 @@
+---
+path: /blog/can-ai-book-a-restaurant
+week: 3
+search: can ai make restaurant reservations
+title: Can AI make restaurant reservations? What works today
+description: Google and ChatGPT book what is listed online. The small place without a website needs a call. Who can do what, and the seven things a host asks.
+h1: A table for four at 7. Can a computer get one?
+lead: Yes, if the restaurant is on a booking site. If the restaurant is one woman with a pencil and a big book, somebody has to talk to her.
+card: What Google and ChatGPT can book, and the place with the pencil.
+next: /blog/can-chatgpt-call-a-shop, /blog/will-they-hang-up, /blog/what-to-say, /blog/whose-number
+updated: 2026-12-31
+freshDays: 45
+---
+
+::: short
+There are two ways. Online: Google and ChatGPT look for free tables on sites such as OpenTable and Resy. By phone: some assistants call the restaurant and ask. No computer can make a table that is not there. If they are full on Saturday at 8, they are full for robots, too.
+:::
+
+## What they book online
+
+**Google.** Since August 2025 {{google-aimode}} looks through booking sites such as OpenTable, Resy and Tock, shows you free times, and sends you to the page where you finish it. It began with a small group of paying people in the US. Since then it has also come to {{google-uk}}.
+
+**ChatGPT.** It shows times from {{chatgpt-tables}}, and some tables you can take right there in the chat. When the restaurant wants a credit card, you finish on the booking site. And it can't help you afterwards: it does not change a booking, cancel it or even show it to you.
+
+Both only see what is listed. They are a nicer door to the same room.
+
+## What needs a phone
+
+Many restaurants are on no list at all. And some wishes fit into no form: nine people, a wheelchair, a cake that comes in through the back door, a nut that must not be anywhere near the table.
+
+Computers have been able to call for this for a while. Google showed it in {{duplex}}. Its help page for restaurants says that such a call can ask for a table or for the waiting time. In the US it leaves out {{google-auto-calls}}. Google says that each call begins with the words that it is {{google-says-ai}}.
+
+Other apps call, too. [Here is which assistant can do it](/blog/can-chatgpt-call-a-shop), and [here is whose number the restaurant sees](/blog/whose-number). That second one matters more than you think. If they have to call back about the cake, they should reach you.
+
+## What the host wants to know
+
+Seven things, always the same ones. Have them ready, whoever calls:
+
+1. The day and the time
+2. How many people. The real number. "Maybe five" is not a number
+3. A second time that is fine, too
+4. The name, spelled
+5. A phone number that somebody picks up
+6. Allergies, a wheelchair, a stroller
+7. Your question: is there a deposit, and how long do you keep the table?
+
+::: script
+You: Hi, I'd like a table for four this Friday at 7:30. Anything between 7 and 8:30 works.
+They: I have 8.
+You: Perfect. The name is Reyes, R, E, Y, E, S. One of us uses a wheelchair, and one can't have shellfish.
+They: No problem.
+You: So, four people, Friday at 8, Reyes. Is there a deposit?
+:::
+
+Call between lunch and dinner. At 7 on a Friday the person who picks up is also carrying soup.
+
+## The bots that nobody likes
+
+There is another kind of machine. It grabs all the good tables the moment they are free, and somebody sells them. The restaurants in New York said that these bots were {{ny-bots}} their tables. So New York made a law. Since February 2025 a website or an app needs the restaurant's written agreement before it lists its tables. It can cost up to {{ny-law}} a day for each violation.
+
+That law is about people who sell tables, not about you and your birthday. Still, a good rule for everywhere: book only what you will eat.
+
+## Be a decent guest, also by robot
+
+- One table. Not three, to decide on the day.
+- Cancel as soon as you know. An empty table is real money for a small place.
+- If they would rather talk to a person, call them yourself. It is their restaurant.
+
+In the autumn a restaurant group in San Francisco said that, as far as it knows, no AI had ever managed to book a table there{{^sf-test}}. [Here is why, and what helps](/blog/will-they-hang-up). We build one of these callers, so we read that sentence twice.
+
+## Questions
+
+::: faq
+Q: Can ChatGPT cancel my reservation?
+A: No. Its help page says that it does not change, cancel or show bookings{{^chatgpt-tables}}. Use the link in the email.
+Q: What if a restaurant takes bookings only by phone?
+A: Then there is nothing to find online. Call, or let something call that says it is an AI.
+Q: Is it illegal to book with a bot?
+A: To book your own dinner is not what the law in New York is about. It is about listing and selling tables without the restaurant. Other places have other rules, and we are not lawyers.
+Q: Can it get me into the place that is always full?
+A: No. Try a Tuesday.
+:::
+
+::: bluebox

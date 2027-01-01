@@ -14,15 +14,14 @@ export function Checkbox({ invalid = false, className, ...props }: CheckboxProps
       aria-invalid={invalid || undefined}
       className={cn(
         focusRing,
-        "group peer inline-flex size-4 shrink-0 items-center justify-center rounded-none border border-input bg-background disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground",
+        "peer inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border border-input bg-card disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
         className,
       )}
       {...props}
     >
       <CheckboxPrimitive.Indicator>
-        <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-3">
-          <path d="m3 8.5 3.5 3.5 6.5-8" className="group-data-[state=indeterminate]:hidden" />
-          <path d="M3.5 8h9" className="hidden group-data-[state=indeterminate]:block" />
+        <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+          <path d="m3 8.5 3.5 3.5 6.5-8" />
         </svg>
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { wavFile } from "./speaks.ts";
 import { standIn, type Heard, type Said, type StandIn } from "./stand-in.ts";
-import { OUTSIDE, PORTS, SERVICE, type Town } from "./town.ts";
+import { OUTSIDE, PORTS, SEEN_OUTSIDE, SEEN_SERVICE, SERVICE, type Town } from "./town.ts";
 
 type Payment = ReturnType<Town["stripe"]["pay"]>["payment"];
 
@@ -11,7 +12,28 @@ interface Agent {
   readonly verifier: string;
 }
 
-const BACK = `${OUTSIDE}/agent/back`;
+interface Engines {
+  readonly voices: () => Promise<readonly { readonly id: string }[]>;
+  readonly hear: (wav: Uint8Array) => Promise<string>;
+  readonly think: (
+    messages: readonly { readonly role: string; readonly content: string }[],
+    mostTokens: number,
+    onText: (text: string) => void,
+  ) => Promise<void>;
+  readonly speak: (text: string, voiceId: string, onSound: (pcm: Uint8Array) => void) => Promise<void>;
+  readonly close: () => void;
+}
+
+interface HomeProgram {
+  readonly connectHosted: (access: { readonly address: string; readonly key: string }) => Engines;
+}
+
+const HOME_PROGRAM = new URL("../../../packages/cli/src/hosted.ts", import.meta.url).href;
+const CALLER_SAYS = "Hello, do you have a table at three?";
+const CALLER_SECONDS = 2;
+const CALL_RATE = 16_000;
+const MOST_TOKENS = 100;
+const BACK = `${SEEN_OUTSIDE}/agent/back`;
 const STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem;color-scheme:light dark}
 section{border:1px solid;padding:1rem;margin:1rem 0}h1{font-size:1.4rem}h2{font-size:1.1rem;margin:0 0 .5rem}
 form{display:inline-block;margin:.25rem .5rem .25rem 0}input{font:inherit;width:24rem;max-width:100%}button{font:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere}`;
@@ -37,6 +59,10 @@ function press(action: string, name: string): string {
 
 function money(cents: unknown): string {
   return `$${(Number(cents) / 100).toFixed(2)}`;
+}
+
+function quietRecording(): Uint8Array {
+  return wavFile(new Int16Array(CALLER_SECONDS * CALL_RATE), CALL_RATE);
 }
 
 async function json(address: string, init?: RequestInit): Promise<Readonly<Record<string, unknown>>> {
@@ -102,7 +128,7 @@ export async function openOutside(town: Town): Promise<StandIn> {
   const board = () =>
     page(
       "The world outside",
-      `<p>Everything here is pretend: no card, no money, no email and no phone. The service itself is at <a href="${SERVICE}/">${SERVICE}</a>.</p>
+      `<p>Everything here is pretend: no card, no money, no email and no phone. The service itself is at <a href="${SEEN_SERVICE}/">${SEEN_SERVICE}</a>.</p>
       <section aria-label="Letters"><h2>Letters</h2>${mail.letters
         .toReversed()
         .map((letter) => `<p>To ${safe(letter.to)}</p><pre>${safe(letter.text)}</pre>`)
@@ -124,7 +150,8 @@ export async function openOutside(town: Town): Promise<StandIn> {
           bearer === undefined ? "" : press("/agent/again", "Let it work again")
         }</section>
       <section aria-label="Program"><h2>A pretend program with a key</h2>
-        <form method="post" action="/speech"><label>Key <input name="key" required></label> <label>Text <input name="text" required></label> <button>Speak it</button></form></section>`,
+        <form method="post" action="/speech"><label>Key <input name="key" required></label> <label>Text <input name="text" required></label> <button>Speak it</button>
+        <button formaction="/round" formnovalidate>Do one round of a call</button></form></section>`,
     );
 
   const work = async (): Promise<Said> => {
@@ -137,6 +164,38 @@ export async function openOutside(town: Town): Promise<StandIn> {
       `Dialing: ${await askLink(address, token, "tools/call", { name: "call_dial", arguments: { callId: "call_1", humanConfirmed: true } })}`,
     ];
     return page("What the agent did", `${did.map((line) => `<p>${safe(line)}</p>`).join("")}<p><a href="/">Back</a></p>`);
+  };
+
+  const callRound = async (key: string): Promise<Said> => {
+    const { connectHosted } = (await import(HOME_PROGRAM)) as HomeProgram;
+    const engines = connectHosted({ address: SERVICE, key });
+    try {
+      const [voice] = await engines.voices();
+      if (voice === undefined) throw new Error("There is no voice yet. Make one first.");
+      town.speech.hear(CALLER_SAYS);
+      const heard = await engines.hear(quietRecording()).finally(town.hearReading);
+      let words = "";
+      await engines.think(
+        [
+          { role: "system", content: "You answer the phone of a restaurant. Answer in one short sentence." },
+          { role: "user", content: heard },
+        ],
+        MOST_TOKENS,
+        (text) => {
+          words += text;
+        },
+      );
+      let bytes = 0;
+      await engines.speak(words, voice.id, (pcm) => {
+        bytes += pcm.byteLength;
+      });
+      return page(
+        "One round of a call",
+        `<p>Heard: ${safe(heard)}</p><p>Thought: ${safe(words)}</p><p>Spoke: ${String(bytes)} bytes of sound</p><p><a href="/">Back</a></p>`,
+      );
+    } finally {
+      engines.close();
+    }
   };
 
   const answer = async ({ method, path, body }: Heard): Promise<Said> => {
@@ -206,6 +265,7 @@ export async function openOutside(town: Town): Promise<StandIn> {
       return work();
     }
     if (from === "POST /agent") return work();
+    if (from === "POST /round") return callRound(fields.get("key") ?? "");
     if (from === "POST /speech") {
       const response = await fetch(`${SERVICE}/v1/audio/speech`, {
         method: "POST",

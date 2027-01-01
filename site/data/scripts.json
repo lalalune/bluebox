@@ -1,0 +1,146 @@
+[
+  {
+    "id": "cancel",
+    "name": "Cancel something",
+    "title": "Cancel something",
+    "intro": "Gym, internet, a box of cheese every month. Say what you want in the first breath. The word is \"cancel\", and it goes early.",
+    "fields": [
+      { "key": "name", "label": "Your name", "example": "Ann Miller" },
+      { "key": "what", "label": "What do you cancel?", "example": "my gym membership" },
+      { "key": "when", "label": "From when?", "example": "the end of this month" }
+    ],
+    "lines": [
+      ["You", "Hi, this is {name}. I want to cancel {what}, please, from {when}."],
+      ["They", "Oh no. Can I ask why?"],
+      ["You", "I don't need it any more. What do you need from me to cancel it now?"],
+      ["They", "I could give you two months for free."],
+      ["You", "That's kind, but no. Please cancel it."],
+      ["They", "Okay. It's cancelled."],
+      ["You", "Thanks. Could you send me that by email while we're both here?"]
+    ],
+    "write": "the name of the person, the day and time, the last day you pay for, and a confirmation number.",
+    "trick": "free months. If you wanted free months you would have called to ask for free months. Say \"no, please cancel it\" again, in the same friendly voice. You are allowed to be a broken record."
+  },
+  {
+    "id": "move",
+    "name": "Move an appointment",
+    "title": "Move an appointment",
+    "intro": "Nobody at the front desk is angry with you. They have a calendar, and you are a square in it.",
+    "fields": [
+      { "key": "name", "label": "Your name", "example": "Ann Miller" },
+      { "key": "what", "label": "Which appointment?", "example": "my appointment on Tuesday at 3" },
+      { "key": "when", "label": "When would be better?", "example": "next week, after 10 in the morning" }
+    ],
+    "lines": [
+      ["You", "Hi, this is {name}. I need to move {what}. Do you have something {when}?"],
+      ["They", "We're full. The next free one is in three weeks."],
+      ["You", "I'll take it. And if somebody cancels before that, could you call me?"],
+      ["They", "Sure, I'll put you on the list."],
+      ["You", "Great. Let me say it back, so I have it right. What day and what time?"]
+    ],
+    "write": "the new day and time, who you talked to, and if moving it costs something.",
+    "trick": "there isn't one. You could have done this yesterday."
+  },
+  {
+    "id": "stock",
+    "name": "Is it in stock?",
+    "title": "Ask if a thing is in stock",
+    "intro": "The website says yes. The website also said that last time.",
+    "fields": [
+      { "key": "what", "label": "What are you looking for?", "example": "the brown boots in size 9" },
+      { "key": "name", "label": "Your name", "example": "Ann" },
+      { "key": "when", "label": "Until when should they keep it?", "example": "6 today" }
+    ],
+    "lines": [
+      ["You", "Hi, quick question. Do you have {what}?"],
+      ["They", "The computer says we have one."],
+      ["You", "Could you look at the shelf for me? I don't trust computers."],
+      ["They", "One second. Yes, it's here."],
+      ["You", "Could you keep it for me until {when}? The name is {name}."]
+    ],
+    "write": "who put it aside, the price, and until when they keep it.",
+    "trick": "\"the computer says\". A computer has never walked to a shelf."
+  },
+  {
+    "id": "hold",
+    "name": "They put me on hold",
+    "title": "When they put you on hold",
+    "intro": "You can't stop the music. You can make sure you don't start from zero when it drops you.",
+    "fields": [
+      { "key": "number", "label": "Your number", "example": "555 010 0142" },
+      { "key": "name", "label": "Your name", "example": "Ann Miller" },
+      { "key": "what", "label": "What is it about?", "example": "a wrong charge on my bill" }
+    ],
+    "lines": [
+      ["They", "Can I put you on hold for a moment?"],
+      ["You", "Sure. If we get cut off, could you call me back at {number}? And what's your name?"],
+      ["They, much later", "Hi, how can I help?"],
+      ["You", "Hi, this is {name}. It's about {what}. I told your colleague already, so there should be a note."],
+      ["They", "I have to send you to another department."],
+      ["You", "Okay. What's their direct number, in case I land back at the start?"]
+    ],
+    "write": "every name, the direct number, the case number, and how long you waited. The last one is only for your own anger.",
+    "trick": "\"a moment\". On the phone that is not a unit of time."
+  },
+  {
+    "id": "quote",
+    "name": "Get a quote",
+    "title": "Get a quote",
+    "intro": "Call three. The first price tells you nothing until you have the second.",
+    "fields": [
+      { "key": "what", "label": "What is broken or needed?", "example": "a washing machine that leaks" },
+      { "key": "where", "label": "Where?", "example": "Oak Street, second floor" },
+      { "key": "when", "label": "When?", "example": "this week" }
+    ],
+    "lines": [
+      ["You", "Hi, what do you charge to look at {what}? It's on {where}."],
+      ["They", "We can't say on the phone."],
+      ["You", "I understand. What do you charge just to come? And what did the last one like it cost, roughly?"],
+      ["They", "Coming is 90. Most repairs end up around 200."],
+      ["You", "Does the 90 come off if you do the repair? And could you come {when}?"],
+      ["You, at the end", "Thanks. I'm asking two more places and will call you today, either way."]
+    ],
+    "write": "the price to come, the usual total, what is not included, and the first free day.",
+    "trick": "\"it depends\". Of course it does. Ask about the last one like it, then it depends a lot less."
+  },
+  {
+    "id": "table",
+    "name": "Get a table",
+    "title": "Get a table",
+    "intro": "Call between lunch and dinner. At 7 on a Friday the person who picks up is also carrying soup.",
+    "fields": [
+      { "key": "people", "label": "How many people?", "example": "four" },
+      { "key": "when", "label": "When?", "example": "Friday at 7" },
+      { "key": "name", "label": "Your name", "example": "Ann" }
+    ],
+    "lines": [
+      ["You", "Hi, do you have a table for {people}, {when}?"],
+      ["They", "We're full then."],
+      ["You", "What's the closest you have? Earlier or later is fine."],
+      ["They", "I could do an hour later."],
+      ["You", "Perfect. The name is {name}. How long do you keep the table if we're late?"]
+    ],
+    "write": "the time, the name it's under, how long they keep it, and if there is a fee when you don't come.",
+    "trick": "\"we're full\" usually means \"we're full at 7\". Ask for the closest time and see."
+  },
+  {
+    "id": "refund",
+    "name": "Chase a refund",
+    "title": "Chase a refund",
+    "intro": "Be nice. The person on the phone did not take your money. Be exact, too. Nice people without dates get \"soon\".",
+    "fields": [
+      { "key": "name", "label": "Your name", "example": "Ann Miller" },
+      { "key": "what", "label": "What did you send back?", "example": "a blue lamp" },
+      { "key": "when", "label": "On which day?", "example": "December 3" }
+    ],
+    "lines": [
+      ["You", "Hi, this is {name}. I sent back {what} on {when} and the money isn't here yet. Can you see where it is?"],
+      ["They", "It takes five to ten business days."],
+      ["You", "Which day does that end? And on which day did it leave, on your side?"],
+      ["They", "It left on Monday. So next Friday at the latest."],
+      ["You", "Thanks. If it isn't there on Friday, who do I ask for? And is there a number for this case?"]
+    ],
+    "write": "the day it left, the amount, where the money goes (card or store credit), the case number, and the name.",
+    "trick": "\"business days\". Ask for a date with a number in it. A date can be late. A range never is."
+  }
+]

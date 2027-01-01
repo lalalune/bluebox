@@ -1,4 +1,4 @@
-// spec/core/plans.md, "Story: See what hosting costs"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/core/plans.md, "Story: See what hosting costs"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -73,7 +73,9 @@ describe("Setting up the shop in Stripe", () => {
     expect(fs.statSync(settings).mode & 0o777).toBe(0o600);
     for (const [setting, item] of [
       ["STRIPE_PRICE_LINK_MONTHLY", "Link"],
-      ["STRIPE_PRICE_PRO_MONTHLY", "Pro"],
+      ["STRIPE_PRICE_STARTER_MONTHLY", "Starter"],
+      ["STRIPE_PRICE_CREATOR_MONTHLY", "Creator"],
+      ["STRIPE_PRICE_STUDIO_MONTHLY", "Studio"],
       ["STRIPE_PRICE_TOPUP_10", "TopUp10"],
       ["STRIPE_PRICE_TOPUP_25", "TopUp25"],
     ] as const) {

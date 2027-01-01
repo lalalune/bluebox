@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { withBlueboxStore } from "@bluebox/cli";
 import type { ConsoleSnapshot } from "@bluebox/core";
 import { Effect } from "effect";
@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/App.tsx";
+import { GOOD_KEY, HomeStandIn } from "./home-stand-in.ts";
 import { startRealServer, type RealServer } from "./real-server.ts";
 
 function findButton(container: HTMLElement, label: string): HTMLButtonElement {
@@ -36,7 +37,7 @@ async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
 }
 
-describe('Bluebox Console UI (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', () => {
+describe('Bluebox Console UI (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', () => {
   const cleanups: (() => void)[] = [];
 
   beforeAll(async () => {
@@ -83,30 +84,72 @@ describe('Bluebox Console UI (spec/policy/index.md, "Story: Isolate provider sec
     );
   }
 
-  test('renders / with one headline and a start button that opens this copy\'s Control Panel (spec/console/index.md, "Story: Start calling as myself from any page")', async () => {
+  test("the page for developers has nine agent launchers, how calls stay safe, and commands to copy", async () => {
     stubDisconnectedEndpoint();
     const { container, root } = mountRoot();
-
     await act(async () => {
-      root.render(<App initialPath="/" />);
+      root.render(<App initialPath="/developers" />);
       await flushMicrotasks();
+    });
+    await vi.waitFor(async () => {
+      await act(() => flushMicrotasks());
+      expect(container.querySelector("h1")?.textContent).toBe("For developers");
     });
 
     expect(container.querySelector('a[aria-label="bluebox Home"]')?.getAttribute("href")).toBe("/");
-    expect(container.querySelectorAll("h1")).toHaveLength(1);
-    expect(container.querySelector("h1")?.textContent).toBe("Never make a phone call again.");
-    const starts = Array.from(container.querySelectorAll<HTMLAnchorElement>('a[data-quint="startsAt"]'));
-    expect(starts.length).toBeGreaterThan(1);
-    for (const start of starts) {
-      expect(start.dataset.story).toBe('spec/console/index.md, "Story: Start calling as myself from any page"');
-      expect(start.getAttribute("href")).toBe("/console");
+    expect(container.textContent).toContain(`Bluebox ${BLUEBOX_VERSION}, MIT license. Its rules are written down and proved.`);
+    const launchers = Array.from(container.querySelectorAll('a[aria-label*="with bluebox skill"]'));
+    expect(launchers).toHaveLength(9);
+    const hrefs = launchers.map((el) => el.getAttribute("href") ?? "");
+    for (const start of ["antigravity://", "codex://", "claude://", "grokbot://", "https://chatgpt.com/", "cursor://", "openclaw://", "hermes://"]) {
+      expect(hrefs.some((href) => href.startsWith(start)), start).toBe(true);
     }
-    expect(starts.map((start) => start.textContent)).toEqual(["Dashboard", "Try For Free"]);
-    expect(Array.from(container.querySelector("main")?.children ?? [], (part) => part.getAttribute("aria-label") ?? part.getAttribute("data-bbx"))).toEqual(["hero", "Pricing"]);
-    expect(Array.from(container.querySelectorAll("header a"), (link) => link.textContent)).toEqual(["Bluebox", "Dashboard"]);
-    expect(container.textContent).not.toMatch(/Every call says|Your next call is on us|Questions/);
-    expect(Array.from(container.querySelectorAll("a"), (anchor) => anchor.href).filter((href) => /github|vibestack|vibelang/i.test(href))).toEqual([]);
-    expect(container.textContent).not.toMatch(/open source|GitHub|MIT/);
+    expect(container.textContent).toContain("no number has to be allowed first");
+    expect(container.textContent).toContain("A switch for people who want it, off from the start.");
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    for (const [name, text] of [
+      ["Copy SKILL.md prompt", `Read ${window.location.origin}/SKILL.md and follow it.`],
+      [
+        "Copy: Install and start",
+        "curl -fsSL https://raw.githubusercontent.com/NubsCarson/bluebox/main/scripts/install.sh | sh\n~/.local/bin/bluebox serve",
+      ],
+    ] as const) {
+      await act(async () => {
+        (container.querySelector(`button[aria-label="${name}"]`) as HTMLButtonElement).click();
+        await Promise.resolve();
+      });
+      expect(writeText).toHaveBeenLastCalledWith(text);
+    }
+    expect(container.querySelector('pre[role="region"]')?.getAttribute("tabindex")).toBe("0");
+  });
+
+  test("the first page of a running Bluebox is for calls and sells nothing, and its help leads to the Control Panel", async () => {
+    const home = new HomeStandIn();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const request = new Request(input instanceof Request ? input : new URL(input, "http://127.0.0.1:4290"), init);
+      return (await home.answer(request)) ?? new Response("", { status: 404 });
+    });
+    home.key = GOOD_KEY;
+    for (const [path, title, ways] of [
+      ["/", "Who should Bluebox call, and what for?", 0],
+      ["/call/help", "What to try", 1],
+    ] as const) {
+      const { container, root, unmount } = mountRoot();
+      await act(async () => {
+        root.render(<App initialPath={path} />);
+        await flushMicrotasks();
+      });
+      await vi.waitFor(async () => {
+        await act(() => flushMicrotasks());
+        expect(container.querySelector("h1")?.textContent).toBe(title);
+      });
+      expect(Array.from(container.querySelectorAll('nav[aria-label="Main"] a'), (each) => each.textContent)).toEqual(["More"]);
+      expect(container.querySelectorAll('a[href="/console"]')).toHaveLength(ways);
+      expect(container.querySelectorAll('a[href="/voice"], a[href^="/billing"], a[href="/plans"]')).toHaveLength(0);
+      unmount();
+    }
   });
 
   test("renders /console offline connection card without fake static data when daemon is disconnected", async () => {
@@ -154,7 +197,7 @@ const SETUP_REPORT = {
   ],
 };
 
-describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens")', () => {
+describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens")', () => {
   type Sent = { readonly path: string; readonly key: string | null; readonly body: string };
   type Answer = (path: string, init: RequestInit) => Promise<Response> | undefined;
   let server: RealServer;
@@ -221,10 +264,12 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     setInputValue(field, value);
   }
 
-  async function posture(container: HTMLElement, expected: string): Promise<void> {
-    await vi.waitFor(() =>
-      expect(container.querySelector('output[aria-label="Active safety posture"]')?.textContent).toBe(expected),
-    );
+  function tick(container: HTMLElement, id: string): void {
+    (container.querySelector(id) as HTMLButtonElement).click();
+  }
+
+  async function asksFirst(container: HTMLElement, expected: boolean): Promise<void> {
+    await vi.waitFor(() => expect(container.querySelector("#bluebox-asks-first")?.getAttribute("aria-checked")).toBe(String(expected)));
   }
 
   async function serverSnapshot(): Promise<ConsoleSnapshot> {
@@ -256,37 +301,28 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     expect(sent[0]).toMatchObject({ path: "/api/console/snapshot", key: server.key });
     expect(container.textContent).toContain(server.dir);
     const fresh = await serverSnapshot();
-    expect(fresh.policy).toMatchObject({ posture: "LocalSafe", killSwitch: false, requireDisclosure: true, allowlist: [] });
+    expect(fresh.policy).toMatchObject({ asksFirst: false, requireDisclosure: true, addressBook: [], neverAgain: [] });
     expect(fresh.voice.voices).toHaveLength(8);
 
-    await press(container, "Supervised");
-    await posture(container, "Supervised");
+    await asksFirst(container, false);
+    tick(container, "#bluebox-asks-first");
+    await asksFirst(container, true);
     expect(sent.find((request) => request.path === "/api/console/action")).toMatchObject({
       key: server.key,
-      body: '{"action":"setPosture","payload":{"nextPosture":"Supervised"}}',
+      body: '{"action":"setAsksFirst","payload":{"asks":true}}',
     });
-    await type(container, "Phone Number", "911");
-    await sees(container, "Invalid phone number");
-    const number = labeled(container, "Phone Number");
-    expect(number?.getAttribute("aria-invalid")).toBe("true");
-    expect(container.querySelector(`[id="${number?.getAttribute("aria-describedby") ?? ""}"]`)?.textContent).toContain("Invalid phone number");
-    expect(findButton(container, "Add").disabled).toBe(true);
-    await type(container, "Phone Number", "(415) 555-0123");
-    await press(container, "Add");
-    await sees(container, "Added +1 (415) 555-0123 to allowlist");
-    (container.querySelector("#bluebox-require-disclosure") as HTMLButtonElement).click();
-    await sees(container, "AI disclosure optional");
-    await press(container, "Engage Kill Switch");
-    await sees(container, "Kill Switch Engaged");
-    expect((await serverSnapshot()).policy).toMatchObject({
-      killSwitch: true,
-      requireDisclosure: false,
-      allowlist: ["+14155550123"],
-    });
-    await press(container, "Clear Kill Switch");
-    await sees(container, "Kill Switch Clear");
+    tick(container, "#bluebox-asks-first");
+    await asksFirst(container, false);
+    await type(container, "Phone number to save", "(415) 555-0123");
+    await press(container, "Save");
+    await sees(container, "Saved +1 (415) 555-0123");
+    tick(container, "#bluebox-require-disclosure");
+    await sees(container, "AI sentence in practice calls disabled");
+    await press(container, "Stop everything");
+    await sees(container, "Stop pressed; 0 call(s) ended");
+    expect((await serverSnapshot()).policy).toMatchObject({ asksFirst: false, requireDisclosure: false, addressBook: ["+14155550123"] });
     await press(container, "Remove");
-    await sees(container, "No outbound numbers allowlisted");
+    await sees(container, "Nobody is saved yet");
 
     await press(container, "Call Stage & Relay");
     await sees(container, "Prepare Session");
@@ -336,9 +372,9 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     await press(container, "Agent Pairing");
     await type(container, "Agent Client Name", "claude-code-mcp");
     await press(container, "Request Code");
-    await sees(container, "If you approve, it may: see your list of voices;");
+    await sees(container, "If you connect it, it may: see your list of voices;");
     await sees(container, "read all your calls and what was said in them.");
-    await press(container, "Approve");
+    await press(container, "Connect");
     await press(container, "Issue Token");
     await sees(container, "shown once.");
     const token = /bbx_[\w-]{43}/.exec(container.textContent ?? "")?.[0] ?? "";
@@ -380,31 +416,32 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
           release = resolve;
         }).then(() => server.fetch(path, init));
       }
-      return actionOf(init) === "engageKillSwitch"
+      return actionOf(init) === "stopEverything"
         ? server.fetch(path, { ...init, headers: { ...init.headers, "X-Bluebox-Console": "an-old-key" } })
         : undefined;
     });
     await sees(container, "Live Daemon");
-    await press(container, "LocalSafe");
-    await press(container, "LiveAutonomous");
+    tick(container, "#bluebox-asks-first");
+    tick(container, "#bluebox-require-disclosure");
     expect(actions()).toHaveLength(1);
     release();
-    await posture(container, "LiveAutonomous");
-    expect(actions().map((body) => /nextPosture":"(\w+)/.exec(body)?.[1])).toEqual(["LocalSafe", "LiveAutonomous"]);
+    await sees(container, "AI sentence in practice calls disabled");
+    await asksFirst(container, true);
+    expect(actions().map((body) => /"action":"(\w+)/.exec(body)?.[1])).toEqual(["setAsksFirst", "setRequireDisclosure"]);
 
-    await press(container, "Engage Kill Switch");
+    await press(container, "Stop everything");
     await vi.waitFor(() =>
       expect(container.querySelector('[role="alert"]')?.textContent).toBe(
         'The Control Panel is locked. Run "pnpm bluebox console" on this computer to open it.',
       ),
     );
-    expect((await serverSnapshot()).policy.killSwitch).toBe(false);
+    expect((await serverSnapshot()).metadata.lastNotice).not.toContain("Stop pressed");
   });
 
-  test("the kill switch does not wait for an action that hangs, and a snapshot with an unsafe address is not trusted", async () => {
+  test("stop does not wait for an action that hangs, and a snapshot with an unsafe address is not trusted", async () => {
     let aborted = false;
     const container = openConsole(server.key, (path, init) => {
-      if (path !== "/api/console/action" || actionOf(init) !== "setPosture") return undefined;
+      if (path !== "/api/console/action" || actionOf(init) !== "setAsksFirst") return undefined;
       return new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener("abort", () => {
           aborted = true;
@@ -413,14 +450,11 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
       });
     });
     await sees(container, "Live Daemon");
-    await press(container, "Supervised");
+    tick(container, "#bluebox-asks-first");
     await vi.waitFor(() => expect(actions()).toHaveLength(1));
-    await press(container, "Engage Kill Switch");
-    await sees(container, "Kill Switch Engaged");
+    await press(container, "Stop everything");
+    await sees(container, "Stop pressed; 0 call(s) ended");
     expect(aborted).toBe(true);
-    expect((await serverSnapshot()).policy.killSwitch).toBe(true);
-    await press(container, "Clear Kill Switch");
-    await sees(container, "Kill Switch Clear");
     unmount();
 
     const unsafe = openConsole(server.key, () =>
@@ -431,15 +465,7 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     });
   });
 
-  test('a call that an agent prepared shows its task and the whole command that Copy copies, and an unsafe stored one shows none (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
-    const act = (action: string, payload: Record<string, unknown>) =>
-      server.fetch("/api/console/action", {
-        method: "POST",
-        headers: { "X-Bluebox-Console": server.key, "content-type": "application/json" },
-        body: JSON.stringify({ action, payload }),
-      });
-    await act("setPosture", { nextPosture: "Supervised" });
-    await act("addAllowlistNumber", { destination: "+14155550123" });
+  test('a call that an agent prepared shows its task and the whole command that Copy copies, and an unsafe stored one shows none (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withBlueboxStore(server.dir, async (store) => {
       for (const [callId, objective] of [["from-an-agent", "Book a table for two"], ["x'; touch owned; '", "Unsafe id"]] as const) {
         await Effect.runPromise(

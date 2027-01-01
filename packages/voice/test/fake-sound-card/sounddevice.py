@@ -5,10 +5,11 @@ import numpy as np
 
 MIC = {"name": "Test Mic", "index": 0, "max_input_channels": 1, "max_output_channels": 0}
 SPEAKERS = {"name": "Test Speakers", "index": 1, "max_input_channels": 0, "max_output_channels": 2}
+BLACKHOLE = {"name": "BlackHole 2ch", "index": 2, "max_input_channels": 2, "max_output_channels": 2}
 
 
 def query_devices(kind=None):
-    return MIC if kind == "input" else SPEAKERS if kind == "output" else [MIC, SPEAKERS]
+    return MIC if kind == "input" else SPEAKERS if kind == "output" else [MIC, SPEAKERS, BLACKHOLE]
 
 
 def play(samples, samplerate, device=None, blocking=False):

@@ -69,7 +69,7 @@ export async function addPasskey(person: AccountView, name: string): Promise<Rep
   });
 }
 
-export async function signInWithPasskey(): Promise<Reply<AccountView>> {
+export async function signInWithPasskey(agreed?: number): Promise<Reply<AccountView>> {
   const asked = await callCloud("POST /api/cloud/passkeys/challenge", {});
   if (!asked.ok) return asked;
   const used = await askDevice(() =>
@@ -91,6 +91,7 @@ export async function signInWithPasskey(): Promise<Reply<AccountView>> {
       clientData: asText(answer.clientDataJSON),
       authenticatorData: asText(answer.authenticatorData),
       signature: asText(answer.signature),
+      ...(agreed === undefined ? {} : { agreed }),
     },
   });
   return !reply.ok && reply.refusal.error === "NOT_ALLOWED" ? refused(NOT_ACCEPTED) : reply;

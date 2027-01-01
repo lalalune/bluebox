@@ -34,6 +34,34 @@ export type CommandResult =
   | { readonly ok: true; readonly data: unknown; readonly lines?: readonly string[]; readonly silentStdout?: boolean }
   | { readonly ok: false; readonly message: string; readonly exitCode?: number; readonly data?: unknown };
 
+export const LOCAL_FLAG = {
+  kind: "boolean",
+  description: "For developers: use the engines on this computer instead of the hosted ones. A normal install does not have them",
+} as const satisfies FlagSpec;
+
+export function withoutHostedKey(): NodeJS.ProcessEnv {
+  const { BLUEBOX_KEY: _key, ...env } = process.env;
+  return env;
+}
+
+export function envForTheBridge(dataDir: string): NodeJS.ProcessEnv {
+  return { ...withoutHostedKey(), BLUEBOX_DATA_DIR: dataDir };
+}
+
+export function refuseLocalFlags(
+  flags: Readonly<Record<string, string | boolean | undefined>>,
+  names: readonly string[],
+): Extract<CommandResult, { readonly ok: false }> | undefined {
+  const given = names.filter((name) => flags[name] !== undefined && flags[name] !== false).map((name) => `--${name}`);
+  return given.length === 0
+    ? undefined
+    : {
+        ok: false,
+        exitCode: 2,
+        message: `The voice, the ears and the brain are hosted. ${given.join(" and ")} only work${given.length === 1 ? "s" : ""} together with --local, for developers.`,
+      };
+}
+
 export interface CommandSpec<F extends FlagSpecs = FlagSpecs> {
   readonly name: string;
   readonly summary: string;

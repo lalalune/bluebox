@@ -1,4 +1,4 @@
-// spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
-describe('The built site keeps secrets out (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', () => {
+describe('The built site keeps secrets out (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', () => {
   test("verifies dry-run console dist verifier passes clean bundles and rejects missing files or leaks", () => {
     const verifierScript = path.join(REPO_ROOT, "scripts/verify-console-dist.mjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-dist-check-"));

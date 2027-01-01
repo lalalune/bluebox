@@ -3,6 +3,7 @@ lemma closeService_ensures(d: Desk, service: Service)
   ensures (inv(d) ==> canCloseService(d, service) ==> stepStoppingChangesNothingElse(d, "closeService", closeService(d, service)))
   ensures (inv(d) ==> canCloseService(d, service) ==> stepOnlyTheOwnerOpensAService(d, "closeService", closeService(d, service)))
   ensures (inv(d) ==> canCloseService(d, service) ==> stepNothingStartsWhileStoppedOrOverTheLimit(d, "closeService", closeService(d, service)))
+  ensures (inv(d) ==> canCloseService(d, service) ==> stepTheTwoLimitsDoNotTouchEachOther(d, "closeService", closeService(d, service)))
 {
   if inv(d) && canCloseService(d, service) {
     var after := closeService(d, service);

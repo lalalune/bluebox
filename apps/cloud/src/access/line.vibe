@@ -1,0 +1,188 @@
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself / An address stands in line once, and only the owner lets somebody in while sign-ups are closed"
+import type { D1Database } from "@cloudflare/workers-types"
+import { sha256Hex, type DeskView } from "@bluebox/core"
+import { enabled, letInAtOnce, lineKeptSeconds } from "../../gen/cloud__access.ts"
+import { many, one, sql, together } from "../db.vibe"
+import { eachOnItsOwn } from "../each.vibe"
+import type { Env } from "../env.vibe"
+import { Refused, afterwards, type Asked } from "../http.vibe"
+import { readDesk } from "../money/gate.vibe"
+import { paymentsAreTests } from "../money/stripe.vibe"
+import { mailWorks, noteMail, sendMail } from "./mail.vibe"
+import { newSecret } from "./secrets.ts"
+import { mailboxOf } from "./marks.vibe"
+import { accessNow, nameInRules, readEmail } from "./sign-in.vibe"
+import { countTry, hasRoom } from "./tries.vibe"
+
+const EVERYBODY = "everybody"
+const MAILED_IN_ONE_GO = 50
+const OLD_LINK = "This link does not work any more. Ask for a new one below."
+const HAS_AN_ACCOUNT = "This address has an account already."
+const WAS_LET_IN = "This address was let in already."
+
+export effect function getInLine(asked: Asked, rawEmail: string): void!Refused {
+  const { env, now } = asked
+  const email = try readEmail(rawEmail)
+  try countTry(asked, "line-visitor")
+  try countTry(asked, "line-house", EVERYBODY)
+  try together(env.DB, [
+    sql(
+      env.DB,
+      `INSERT INTO line (email, joined_at) SELECT ?1, ?2
+       WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE email = ?1 AND closed_at IS NULL) ON CONFLICT (email) DO NOTHING`,
+      email,
+      now,
+    ),
+  ])
+}
+
+function linkOf(env: Env, token: string): string {
+  return `${env.CLOUD_PUBLIC_URL}/line#leave=${token}`
+}
+
+effect function mailTheLink(env: Env, email: string, now: number): void!! {
+  const token = newSecret()
+  const [found] = try together(env.DB, [sql(env.DB, "UPDATE line SET leave_hash = ? WHERE email = ?", sha256Hex(token), email)])
+  if (found !== 1 || !(try hasRoom(env.DB, "letters-day", EVERYBODY, now))) {
+    return
+  }
+  const sent = try sendMail(env, {
+    to: email,
+    subject: "Take your address away from Bluebox",
+    text: [
+      "Open this and press the button. Then we forget your address:",
+      "",
+      linkOf(env, token),
+      "",
+      "If you did not ask for this mail, do nothing.",
+    ].join("\n"),
+  })
+  try noteMail(env.DB, sent, now)
+}
+
+export effect function askForTheLink(asked: Asked, rawEmail: string): void!Refused {
+  const { env, now } = asked
+  const email = try readEmail(rawEmail)
+  if (!mailWorks(env)) {
+    throw new Refused({ code: "NOT_OPEN" })
+  }
+  try countTry(asked, "code-visitor")
+  try countTry(asked, "line-link", mailboxOf(email))
+  afterwards(asked, mailTheLink(env, email, now))
+}
+
+export effect function leaveLine(asked: Asked, token: string): void!Refused {
+  try countTry(asked, "line-leave")
+  const [left] = try together(asked.env.DB, [sql(asked.env.DB, "DELETE FROM line WHERE leave_hash = ?", sha256Hex(token))])
+  if (left !== 1) {
+    throw new Refused({ code: "NOT_FOUND", why: OLD_LINK })
+  }
+}
+
+effect function mayLetIn(env: Env): void!Refused {
+  if ((try readDesk(env.DB)).stopped) {
+    throw new Refused({ code: "STOPPED" })
+  }
+  if (paymentsAreTests(env)) {
+    throw new Refused({ code: "TEST_PAYMENTS" })
+  }
+}
+
+export effect function letTheNextIn(asked: Asked): void!Refused {
+  const { env, now } = asked
+  try mayLetIn(env)
+  try together(env.DB, [
+    sql(
+      env.DB,
+      "UPDATE line SET let_in_at = ? WHERE email IN (SELECT email FROM line WHERE let_in_at IS NULL ORDER BY joined_at, rowid LIMIT ?)",
+      now,
+      letInAtOnce,
+    ),
+  ])
+  afterwards(asked, mailWhoWasLetIn(env, now))
+}
+
+export effect function invite(asked: Asked, rawEmail: string): void!Refused {
+  const { env, now } = asked
+  const email = try readEmail(rawEmail)
+  try mayLetIn(env)
+  const access = try accessNow(env, now, email)
+  if (!enabled(access, { type: "letIn", email: nameInRules(env, email) })) {
+    throw new Refused({ code: "NOT_ALLOWED", why: access.accounts.length > 0 ? HAS_AN_ACCOUNT : WAS_LET_IN })
+  }
+  try together(env.DB, [
+    sql(
+      env.DB,
+      `INSERT INTO line (email, joined_at, let_in_at) VALUES (?1, ?2, ?2)
+       ON CONFLICT (email) DO UPDATE SET let_in_at = excluded.let_in_at WHERE line.let_in_at IS NULL`,
+      email,
+      now,
+    ),
+  ])
+  afterwards(asked, mailWhoWasLetIn(env, now))
+}
+
+function turnLetter(env: Env, to: string, token: string): { readonly to: string; readonly subject: string; readonly text: string } {
+  return {
+    to,
+    subject: "It is your turn: Bluebox is open for you",
+    text: [
+      "You can open your Bluebox account now:",
+      "",
+      `${env.CLOUD_PUBLIC_URL}/sign-in`,
+      "",
+      "Use this email address there. We send you a code, and with it you are in.",
+      "",
+      `You got in line on ${new URL(env.CLOUD_PUBLIC_URL).host}, or we invited you. This is the only mail about it.`,
+      "You changed your mind? This takes your address away:",
+      linkOf(env, token),
+    ].join("\n"),
+  }
+}
+
+effect function mailOne(env: Env, email: string, now: number): void!! {
+  const { DB: db } = env
+  const token = newSecret()
+  const [taken] = try together(db, [
+    sql(db, "UPDATE line SET mailed_at = ?, leave_hash = ? WHERE email = ? AND let_in_at IS NOT NULL AND mailed_at IS NULL", now, sha256Hex(token), email),
+  ])
+  if (taken !== 1) {
+    return
+  }
+  const hasLetters = try hasRoom(db, "letters-day", EVERYBODY, now)
+  const sent = hasLetters && (try sendMail(env, turnLetter(env, email, token)))
+  if (hasLetters) {
+    try noteMail(db, sent, now)
+  }
+  if (!sent) {
+    try together(db, [sql(db, "UPDATE line SET mailed_at = NULL WHERE email = ? AND mailed_at = ?", email, now)])
+  }
+}
+
+export effect function mailWhoWasLetIn(env: Env, now: number): void!! {
+  if (!mailWorks(env) || paymentsAreTests(env) || (try readDesk(env.DB)).stopped) {
+    return
+  }
+  const waiting = try many<{ readonly email: string }>(
+    env.DB,
+    "SELECT email FROM line WHERE let_in_at IS NOT NULL AND mailed_at IS NULL ORDER BY let_in_at, joined_at LIMIT ?",
+    MAILED_IN_ONE_GO,
+  )
+  try eachOnItsOwn(waiting, "Somebody who was let in got no mail", ({ email }) => mailOne(env, email, now))
+}
+
+export effect function tidyLine(env: Env, now: number): void!! {
+  try together(env.DB, [sql(env.DB, "DELETE FROM line WHERE COALESCE(let_in_at, joined_at) <= ?", now - lineKeptSeconds)])
+  try mailWhoWasLetIn(env, now)
+}
+
+export effect function lineView(db: D1Database): DeskView["line"]!! {
+  const counted = try one<DeskView["line"]>(
+    db,
+    `SELECT COUNT(*) FILTER (WHERE let_in_at IS NULL) AS waiting,
+            COUNT(*) FILTER (WHERE let_in_at IS NOT NULL) AS invited,
+            COUNT(*) FILTER (WHERE let_in_at IS NOT NULL AND mailed_at IS NULL) AS notMailedYet
+     FROM line`,
+  )
+  return counted ?? { waiting: 0, invited: 0, notMailedYet: 0 }
+}

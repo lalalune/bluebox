@@ -5,6 +5,7 @@ import {
   boughtAs,
   isWholePrice,
   opensTime,
+  planEnd,
   planPaidUntil,
   putsOnHold,
   returnedNow,
@@ -22,6 +23,7 @@ import {
   CheckoutSession,
   Invoice,
   InvoicePayment,
+  Named,
   PaymentIntent,
   Price,
   Reversal,
@@ -57,8 +59,9 @@ interface PlanRow {
 function priceIds(env: Env, item: Plans.Item): readonly string[] {
   const settings: Readonly<Record<Plans.Item, string | undefined>> = {
     Link: env.STRIPE_PRICE_LINK_MONTHLY,
-    Pro: env.STRIPE_PRICE_PRO_MONTHLY,
-    Scale: env.STRIPE_PRICE_SCALE_MONTHLY,
+    Starter: env.STRIPE_PRICE_STARTER_MONTHLY,
+    Creator: env.STRIPE_PRICE_CREATOR_MONTHLY,
+    Studio: env.STRIPE_PRICE_STUDIO_MONTHLY,
     TopUp10: env.STRIPE_PRICE_TOPUP_10,
     TopUp25: env.STRIPE_PRICE_TOPUP_25,
     TopUp100: env.STRIPE_PRICE_TOPUP_100,
@@ -215,6 +218,20 @@ effect function holdAccount(
   )
 }
 
+// spec/cloud/money.md, "Story: Buy a plan or a top-up and get exactly that / Plan time is paid time that was not given back"
+effect function endAtStripe(env: Env, subscriptionId: string, end: "EndsAtOnce" | "EndsWithTheMonth"): void!Refused {
+  const path = `/v1/subscriptions/${pathPart(subscriptionId)}`
+  const subscription = try askStripe(env, Subscription, "GET", path)
+  if (hasEnded(subscription) || (end === "EndsWithTheMonth" && isEnding(subscription))) {
+    return
+  }
+  if (end === "EndsAtOnce") {
+    try askStripe(env, Named, "DELETE", path)
+  } else {
+    try askStripe(env, Named, "POST", path, { cancel_at_period_end: "true" })
+  }
+}
+
 export effect function settlePayment(env: Env, paymentId: string, now: number): boolean!Refused {
   const db = env.DB
   const readAt = try nextReading(db)
@@ -263,6 +280,10 @@ export effect function settlePayment(env: Env, paymentId: string, now: number): 
   const givesMoney = Plans.creditMicros(bought.item) > 0
 
   try holdAccount(db, account.id, payment.id, dispute, givesMoney, now)
+  const end = planEnd(charged, before?.returned ?? 0, returned, bought.paidUntil ?? 0, now)
+  if (bought.subscriptionId !== null && end !== "KeepsRunning") {
+    try endAtStripe(env, bought.subscriptionId, end)
+  }
   if (givesMoney) {
     recordPayment(db, account.id, { id: payment.id, item: bought.item, charged, returned, disputed, readAt }, now) catch effect (
       refused,

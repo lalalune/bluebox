@@ -1,4 +1,4 @@
-// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { assert, describe, it } from "@effect/vitest"
 import {
   Call,
@@ -9,11 +9,14 @@ import {
   base64UrlEncode,
   sha256Bytes,
   sha256Hex,
+  type AppCalls,
+  type ErrandView,
+  type WishAsk,
 } from "@bluebox/core"
 import {
-  type ApprovalDesk,
   type CallBrain,
   type CallTransport,
+  type PersonPrompt,
   PhoneTransportError,
   createChatRelayHub,
   createTestApprovalDesk,
@@ -25,6 +28,7 @@ import {
   CONTACTS_JXA_SCRIPT,
   type ContactsSearchExecutor,
   MCP_TOOL_DEFINITIONS,
+  type McpCallContext,
   McpToolError,
   OAuthServerStore,
   buildScopedSdkServer,
@@ -97,12 +101,16 @@ function makeTestLayers(
   options: {
     readonly oauthPersistPath?: string
     readonly searchContacts?: ContactsSearchExecutor
-    readonly approvals?: ApprovalDesk
+    readonly person?: PersonPrompt
+    readonly appCalls?: AppCalls
   } = {},
 ) {
+  const { person, ...others } = options
   return Layer.unwrap(
     effect {
-      return makeBlueboxRuntimeMcpLayer({ ...(try openTestRuntime()), ...options })
+      const runtime = try openTestRuntime()
+      const approvals = person === undefined ? runtime.approvals : createTestApprovalDesk(person, runtime.store)
+      return makeBlueboxRuntimeMcpLayer({ ...runtime, ...others, approvals })
     },
   )
 }
@@ -114,15 +122,15 @@ function readToolJson(res: unknown): Record<string, unknown> {
   return parseJsonObject(first?.text ?? "{}")
 }
 
-describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
+describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Press Go, and Bluebox calls")', () => {
   it.effect('enforces voice consent, rehearsal, policy dial gating, audio lease exclusivity, and chat-relay over MCP tools (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', effect () => {
     let personAnswer = false
     const askedPerson: string[] = []
-    const approvals = createTestApprovalDesk(async (question) => {
+    const person: PersonPrompt = async (question) => {
       askedPerson.push(question)
       return { approved: personAnswer, detail: "cancelled" }
-    })
-    provide makeTestLayers({ approvals }) {
+    }
+    provide makeTestLayers({ person }) {
       const policy = try Policy.Machine
       const callMachine = try Call.Machine
       const backend = try BlueboxMcpBackend
@@ -137,7 +145,7 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
 
       const listed = try tryPromise(() => agentPair.client.listTools())
       try Effect.try(() => assert.strictEqual(listed.tools.length, MCP_TOOL_DEFINITIONS.length))
-      try Effect.try(() => assert.strictEqual(listed.tools.length, 14))
+      try Effect.try(() => assert.strictEqual(listed.tools.length, 16))
       try Effect.try(() => assert.strictEqual(listed.tools.some((t) => t.name === "contacts_search"), true))
 
       const unknownField = try tryPromise(() =>
@@ -237,17 +245,17 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
       )
       const dupPreparePayload = try Effect.try(() => readToolJson(dupPrepareRes))
       try Effect.try(() => assert.strictEqual(dupPreparePayload.deduplicated, true))
-      try Effect.try(() => assert.strictEqual(dupPreparePayload.requiresHumanApproval, true))
+      try Effect.try(() => assert.strictEqual(dupPreparePayload.asksFirst, false))
 
-      const blockedLocalSafe = try tryPromise(() =>
-        agentPair.client.callTool({ name: "call_dial", arguments: { callId: "call-live-1" } }),
+      try tryPromise(() =>
+        agentPair.client.callTool({ name: "call_prepare", arguments: { callId: "call-dear", destination: "+1 (900) 555-0134", objective: "Ask something", mode: "MacContinuity" } }),
       )
-      try Effect.try(() => assert.strictEqual(blockedLocalSafe.isError, true))
-      try Effect.try(() => assert.strictEqual(readToolJson(blockedLocalSafe).error, "POLICY_DENIED"))
+      const forbidden = try tryPromise(() => agentPair.client.callTool({ name: "call_dial", arguments: { callId: "call-dear" } }))
+      try Effect.try(() => assert.strictEqual(forbidden.isError, true))
+      try Effect.try(() => assert.strictEqual(readToolJson(forbidden).error, "POLICY_DENIED"))
+      try Effect.try(() => assert.strictEqual(askedPerson.length, 0))
 
-      try policy.send({ type: "setPosture", nextPosture: "Supervised", humanConfirmed: false })
-      try policy.send({ type: "addAllowlistNumber", destination: "+14155550101", humanConfirmed: true })
-
+      try policy.send({ type: "setAsksFirst", asks: true, personSaidYes: false })
       const blockedUnconfirmed = try tryPromise(() =>
         agentPair.client.callTool({ name: "call_dial", arguments: { callId: "call-live-1" } }),
       )
@@ -256,18 +264,12 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
       try Effect.try(() => assert.strictEqual(askedPerson.length, 1))
       try Effect.try(() => assert.ok(askedPerson[0]?.includes("+14155550101") && askedPerson[0].includes("Confirm appointment time")))
 
-      try policy.send({ type: "setPosture", nextPosture: "LiveAutonomous", humanConfirmed: true })
-      const blockedAutonomous = try tryPromise(() =>
-        agentPair.client.callTool({ name: "call_dial", arguments: { callId: "call-live-1" } }),
-      )
-      try Effect.try(() => assert.strictEqual(readToolJson(blockedAutonomous).error, "HUMAN_CONFIRMATION_REQUIRED"))
-      try policy.send({ type: "setPosture", nextPosture: "Supervised", humanConfirmed: false })
-
-      personAnswer = true
+      try policy.send({ type: "setAsksFirst", asks: false, personSaidYes: true })
       const dialedRes = try tryPromise(() =>
         agentPair.client.callTool({ name: "call_dial", arguments: { callId: "call-live-1" } }),
       )
       try Effect.try(() => assert.strictEqual(dialedRes.isError, false))
+      try Effect.try(() => assert.strictEqual(askedPerson.length, 1))
       const policyAfterDial = try policy.get()
       try Effect.try(() => assert.strictEqual(policyAfterDial.clock > 1, true))
       const liveCallState = try callMachine.get()
@@ -308,13 +310,11 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
       )
       const policyJson = try Effect.try(() => readToolJson(policyRes))
       try Effect.try(() => assert.strictEqual("keyring" in policyJson, false))
-      try Effect.try(() => assert.strictEqual(policyJson.posture, "Supervised"))
+      try Effect.try(() => assert.strictEqual(policyJson.asksFirst, false))
 
-      const allowlistRes = try tryPromise(() =>
-        agentPair.client.callTool({ name: "allowlist_list", arguments: {} }),
-      )
-      const allowlistJson = try Effect.try(() => readToolJson(allowlistRes))
-      try Effect.try(() => assert.ok(Array.isArray(allowlistJson.allowlist) && allowlistJson.allowlist.length === 1))
+      const numbersRes = try tryPromise(() => agentPair.client.callTool({ name: "numbers_list", arguments: {} }))
+      const numbersJson = try Effect.try(() => readToolJson(numbersRes))
+      try Effect.try(() => assert.deepStrictEqual(numbersJson, { numbers: [{ e164: "+14155550101", display: "+1 (415) 555-0101" }], neverAgain: [] }))
 
       try tryPromise(() => agentPair.close())
     }
@@ -476,8 +476,13 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
           try Effect.try(() => {
             assert.strictEqual(selfApproved.status, 403)
             assert.strictEqual(selfApproved.headers.location, undefined)
-            assert.ok(selfApproved.text.includes(`Nobody has approved ${pendingPairing.sessions[0]?.userCode ?? ""} yet.`))
+            assert.ok(selfApproved.text.includes(`Nobody has pressed Connect next to ${pendingPairing.sessions[0]?.userCode ?? ""} yet.`))
           })
+          const waitingState = () => httpRequest(`${server.url}/oauth/authorize/state`, { headers: { "x-csrf-token": csrfToken } })
+          const waiting = try tryPromise(waitingState)
+          try Effect.try(() => assert.strictEqual(waiting.text, '{"state":"waiting"}'))
+          const stranger = try tryPromise(() => httpRequest(`${server.url}/oauth/authorize/state`, { headers: { "x-csrf-token": "forged" } }))
+          try Effect.try(() => assert.strictEqual(stranger.text, '{"state":"over"}'))
           const beforeApproval = try oauthStore.getState()
           try Effect.try(() => assert.strictEqual(beforeApproval.authCodes.size, 0))
 
@@ -485,6 +490,8 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
             try pairing.send({ type: "approvePairing", sessionId, humanConfirmed: true })
           }
           try humanApproves(pendingPairing.sessions[0]?.sessionId ?? "")
+          const pressed = try tryPromise(waitingState)
+          try Effect.try(() => assert.strictEqual(pressed.text, '{"state":"approved"}'))
           const approvedPost = try tryPromise(() => postConsent(csrfToken, { origin: server.url }))
           try Effect.try(() => assert.strictEqual(approvedPost.status, 302))
           const location = approvedPost.headers.location ?? ""
@@ -531,6 +538,7 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
           const collectedPairing = try pairing.get()
           try Effect.try(() => assert.strictEqual(collectedPairing.sessions[0]?.status, "PairCollected"))
           try Effect.try(() => assert.strictEqual(collectedPairing.tokens[0]?.status, "TokenActive"))
+          try Effect.try(() => assert.ok((collectedPairing.tokens[0]?.expiresAt ?? 0) >= collectedPairing.clock + Pairing.connectedSeconds))
           try Effect.try(() => assert.strictEqual(collectedPairing.tokens[0]?.tokenHash, sha256Hex(accessToken)))
 
           const persisted = try Effect.try(() => inspectPersistedFile(tmpDir, "oauth-state.json"))
@@ -557,7 +565,7 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
             }),
           )
           try Effect.try(() => assert.strictEqual(mcpCall.status, 200))
-          try Effect.try(() => assert.ok(mcpCall.text.includes("LocalSafe")))
+          try Effect.try(() => assert.ok(mcpCall.text.includes("asksFirst")))
 
           const escalatedScopeCall = try tryPromise(() =>
             httpRequest(`${server.url}/mcp`, {
@@ -739,7 +747,6 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
 
     provide instrumentedLayer {
       const voiceMachine = try Voice.Machine
-      const policyMachine = try Policy.Machine
       const callMachine = try Call.Machine
       const backend = try BlueboxMcpBackend
       const humanCtx = { actorId: "local-human" }
@@ -764,8 +771,6 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
       try Effect.try(() => assert.strictEqual(okClone.voice.voiceId, "canonical-clone-99"))
       try Effect.try(() => assert.strictEqual(Voice.findVoice(afterOkVoices, "canonical-clone-99").voiceId, "canonical-clone-99"))
 
-      try policyMachine.send({ type: "setPosture", nextPosture: "Supervised", humanConfirmed: false })
-      try policyMachine.send({ type: "addAllowlistNumber", destination: "+14155550199", humanConfirmed: true })
       try executeMcpTool(humanCtx, "call_prepare", {
         callId: "call-guard-mac",
         idempotencyKey: "idem-guard-mac",
@@ -914,8 +919,6 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
           try Effect.try(() => assert.ok(cloned.voice.voiceId.length > 0))
           try Effect.try(() => assert.ok((cloned.clipPath ?? "").endsWith(cloned.voice.voiceId)))
 
-          try store.policyMachine.send({ type: "setPosture", nextPosture: "Supervised", humanConfirmed: false })
-          try store.policyMachine.send({ type: "addAllowlistNumber", destination: "+14155550199", humanConfirmed: true })
           try executeMcpTool(ctx, "call_prepare", {
             callId: "call-rt-1",
             idempotencyKey: "idem-rt-1",
@@ -999,8 +1002,8 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
           const stdioServer = try buildScopedSdkServer({ actorId: "stdio-wire-agent" })
           const stdioWire = try tryPromise(() => runStdioWireRoundtrip(stdioServer))
           try Effect.try(() => assert.strictEqual(stdioWire.serverName, "bluebox"))
-          try Effect.try(() => assert.strictEqual(stdioWire.toolCount, 14))
-          try Effect.try(() => assert.strictEqual(stdioWire.policyPosture, "Supervised"))
+          try Effect.try(() => assert.strictEqual(stdioWire.toolCount, 16))
+          try Effect.try(() => assert.strictEqual(stdioWire.asksFirst, false))
           try Effect.try(() => assert.ok(stdioWire.voiceCount >= 8))
           try Effect.try(() => assert.strictEqual(stdioWire.rehearsalStatus, "CallCompleted"))
           try Effect.try(() => assert.strictEqual(stdioWire.nonJsonLines.length, 0))
@@ -1020,7 +1023,7 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
     )
   })
 
-  it.effect('searches contacts read-only via argv-safe JXA normalization, enforces contacts_search schema/scopes, and degrades gracefully off macOS or without permission (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', effect () => {
+  it.effect('searches contacts read-only via argv-safe JXA normalization, enforces contacts_search schema/scopes, and degrades gracefully off macOS or without permission (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', effect () => {
     const capturedArgs: (readonly string[])[] = []
     const injectionQuery = '--"Alex"; process.exit(1)'
     const darwinRes = try tryPromise(() =>
@@ -1171,8 +1174,77 @@ describe('Bluebox MCP Server (spec/voice/index.md, "Story: Track daemon readines
 
       const policyAfter = try policyMachine.get()
       const callAfter = try callMachine.get()
-      try Effect.try(() => assert.strictEqual(policyAfter.allowlist.length, 0))
+      try Effect.try(() => assert.strictEqual(policyAfter.addressBook.length, 0))
       try Effect.try(() => assert.strictEqual(callAfter.calls.length, 0))
+    }
+  })
+})
+
+const HARBOR = "+14155550123"
+const ERRAND: ErrandView = {
+  errandId: "errand-1",
+  startedAt: 1,
+  task: "Are you open on Sunday?",
+  places: [{ name: "Harbor Dental", number: HARBOR, state: "done", callId: null, ending: "GotIt", answer: "Open until 4." }],
+  ending: "GotIt",
+  answer: "Open until 4.",
+  proof: "Sundays until four.",
+  isWritingAnswer: false,
+  startedBy: "Claude",
+  free: null,
+}
+
+describe('A connected AI app finds a place, calls, follows and hangs up (spec/policy/index.md, "Story: Press Go, and Bluebox calls / Go is the only yes: a call that the person or an AI app they connected started goes out, and nothing else is asked")', () => {
+  it.effect('starts a call with who and what alone, and only with the right to call (spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens / An AI app is connected with one click in Bluebox, and stays connected until the person takes it back")', effect () => {
+    const started: { readonly app: string; readonly wish: WishAsk }[] = []
+    const stopped: string[] = []
+    const appCalls: AppCalls = {
+      find: async () => ({ ok: true, gives: { answer: "PlacesFound", near: "", which: [], places: [{ name: "Harbor Dental", street: "1 Main Street", town: "Dayton", phone: HARBOR, openNow: null, sameName: false, from: "" }] } }),
+      start: async (app, wish) => {
+        started.push({ app, wish })
+        if ("what" in wish && wish.who === "") return { ok: true, gives: { state: "ask", wishId: "wish-1", question: "Who should Bluebox call?", kind: "name", lookUp: null } }
+        if ("what" in wish && wish.what === "stop") return { ok: false, error: "stopped", message: "Nobody was called, because stop was pressed." }
+        return { ok: true, gives: { state: "calling", errandId: ERRAND.errandId, callId: "call-1", places: [{ name: "Harbor Dental", number: HARBOR, street: null }], task: ERRAND.task, says: "Hi", calledFor: "Dave", there: "It is 3 in the afternoon there." } }
+      },
+      dial: async () => ({ ok: true, gives: null }),
+      errands: async () => ({ ok: true, gives: [ERRAND] }),
+      stop: async (errandId) => {
+        stopped.push(errandId)
+        return { ok: true, gives: null }
+      },
+    }
+    const claude = { actorId: "Claude", scopes: ["call:prepare", "call:dial"] }
+    provide makeTestLayers({ appCalls }) {
+      const found = (try executeMcpTool(claude, "place_find", { words: "Harbor Dental", place: "Dayton" })) as { readonly places: readonly { readonly phone: string }[] }
+      try Effect.try(() => assert.strictEqual(found.places[0]?.phone, HARBOR))
+      const asked = (try executeMcpTool(claude, "call_start", { what: "are you open on Sunday" })) as { readonly state: string; readonly wishId: string }
+      try Effect.try(() => assert.strictEqual(asked.state, "ask"))
+      const calling = try executeMcpTool(claude, "call_start", { wishId: asked.wishId, answer: "Harbor Dental in Dayton" })
+      try Effect.try(() => assert.strictEqual((calling as { readonly state: string }).state, "calling"))
+      try Effect.try(() => assert.deepStrictEqual(started.map(({ app, wish }) => [app, wish]), [["Claude", { who: "", what: "are you open on Sunday" }], ["Claude", { wishId: "wish-1", answer: "Harbor Dental in Dayton" }]]))
+      const followed = (try executeMcpTool(claude, "call_status", { errandId: "errand-1" })) as { readonly isOver: boolean; readonly errand: ErrandView }
+      try Effect.try(() => assert.deepStrictEqual([followed.isOver, followed.errand.answer, followed.errand.proof], [true, "Open until 4.", "Sundays until four."]))
+      try executeMcpTool(claude, "call_hangup", { errandId: "errand-1" })
+      try Effect.try(() => assert.deepStrictEqual(stopped, ["errand-1"]))
+
+      const refusals: readonly (readonly [McpCallContext, string, Record<string, unknown>, string])[] = [
+        [{ actorId: "reader", scopes: ["call:prepare", "policy:read"] }, "call_start", { who: HARBOR, what: "hi" }, "SCOPE_DENIED"],
+        [{ actorId: "reader", scopes: ["call:prepare", "policy:read"] }, "call_hangup", { errandId: "errand-1" }, "SCOPE_DENIED"],
+        [{ ...claude, linkAgent: "agent-1" }, "call_status", { errandId: "errand-1" }, "NOT_FOUND"],
+        [claude, "call_start", {}, "INVALID_INPUT"],
+        [claude, "call_hangup", {}, "INVALID_INPUT"],
+        [claude, "call_start", { who: HARBOR, what: "say sk_car_1234567890abcdef" }, "SECRET_BLOCKED"],
+        [claude, "call_start", { who: HARBOR, what: "stop" }, "CALL_STOPPED"],
+        [claude, "call_status", { errandId: "errand-9" }, "NOT_FOUND"],
+      ]
+      for (const [who, tool, args, code] of refusals) {
+        const refused = executeMcpTool(who, tool, args) catch (err) => ({ code: err.code })
+        try Effect.try(() => assert.strictEqual((refused as { readonly code?: string }).code, code, `${tool} ${JSON.stringify(args)}`))
+      }
+    }
+    provide makeTestLayers() {
+      const closed = executeMcpTool(claude, "call_start", { who: HARBOR, what: "hi" }) catch (err) => ({ code: err.code })
+      try Effect.try(() => assert.strictEqual((closed as { readonly code?: string }).code, "NOT_AVAILABLE"))
     }
   })
 })

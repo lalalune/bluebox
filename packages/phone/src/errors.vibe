@@ -1,4 +1,4 @@
-import { type Call, type Policy, toErrorMessage } from "@bluebox/core"
+import { type Call, toErrorMessage } from "@bluebox/core"
 
 export error StorageError {
   operation: string
@@ -54,8 +54,7 @@ export error InvalidCallInputError {
 
 export error PolicyDeniedError {
   destination: string
-  posture: Policy.SafetyPosture
-  killSwitch: boolean
+  why: "forbidden_number" | "never_again" | "too_often" | "refused_task" | "stopped" | "person_required" | "call_changed" | "not_available"
   reason: string
 }
 

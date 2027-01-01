@@ -7,7 +7,7 @@ UV_VERSION=0.12.3
 SOURCE=${BLUEBOX_SOURCE:-https://codeload.github.com/NubsCarson/bluebox/tar.gz/refs/heads/main}
 HOME_DIR=${BLUEBOX_HOME:-$HOME/.local/share/bluebox}
 BIN_DIR=$HOME/.local/bin
-voices=${BLUEBOX_VOICES:-yes}
+bridge=${BLUEBOX_BRIDGE:-${BLUEBOX_VOICES:-yes}}
 given_path=$PATH
 
 say() { printf '%s\n' "$*"; }
@@ -64,20 +64,17 @@ get_node() {
   mv "$work/node" "$HOME_DIR/node-v$NODE_VERSION"
 }
 
-check_voices() {
-  if [ "$voices" = no ]; then return; fi
+check_bridge() {
+  if [ "$bridge" = no ]; then return; fi
   if [ "$(uname -s)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
-    stop "the voices need Apple's command line tools. Run: xcode-select --install, then try again"
+    stop "calls from this Mac need Apple's command line tools. Run: xcode-select --install, then try again"
   fi
-  for tool in bash git; do
-    command -v "$tool" >/dev/null 2>&1 || stop "the voices need $tool. Install it, or set BLUEBOX_VOICES=no"
-  done
+  command -v bash >/dev/null 2>&1 || stop "the sound bridge needs bash. Install it, or set BLUEBOX_BRIDGE=no"
 }
 
-get_voices() {
-  if [ "$voices" = no ]; then
-    say "Leaving out the voices. Run this script again without BLUEBOX_VOICES=no to add them."
-    start=serve
+get_bridge() {
+  if [ "$bridge" = no ]; then
+    say "Leaving out the sound bridge, so no calls from this computer. Run this script again without BLUEBOX_BRIDGE=no to add it."
     return
   fi
   if ! command -v uv >/dev/null 2>&1; then
@@ -85,17 +82,16 @@ get_voices() {
     curl -fsSL "https://astral.sh/uv/$UV_VERSION/install.sh" -o "$work/uv.sh"
     UV_UNMANAGED_INSTALL=$HOME_DIR/tools/bin sh "$work/uv.sh" >/dev/null
   fi
-  say "Setting up the voices in ${BLUEBOX_DATA_DIR:-$HOME/.bluebox}"
+  say "Setting up the sound bridge to your phone line in ${BLUEBOX_DATA_DIR:-$HOME/.bluebox}"
   BLUEBOX_COMMAND=$BIN_DIR/bluebox bash "$app/packages/voice/native/setup-voice-env.sh"
 }
 
 main() {
   command -v curl >/dev/null 2>&1 || stop "it needs curl"
-  check_voices
+  check_bridge
   mkdir -p "$HOME_DIR" "$BIN_DIR"
   work=$(mktemp -d "$HOME_DIR/work.XXXXXX")
   app=
-  start="serve --spawn-voice"
   trap 'rm -rf "$work" ${app:+"$app"}' EXIT
   trap 'exit 1' INT TERM
 
@@ -120,7 +116,7 @@ main() {
       exit 1
     fi
   ) || stop "building it failed. The whole story is in $HOME_DIR/install.log"
-  get_voices
+  get_bridge
 
   before=$(readlink "$HOME_DIR/current" 2>/dev/null || true)
   ln -sfn "$app" "$HOME_DIR/current"
@@ -136,8 +132,10 @@ END
   app=
 
   say ""
-  say "Bluebox is installed. Start it with:"
-  say "  $BIN_DIR/bluebox $start"
+  say "Bluebox is installed. Enter your Bluebox key once, so that it can speak, listen and think:"
+  say "  $BIN_DIR/bluebox key add"
+  say "Start it with:"
+  say "  $BIN_DIR/bluebox serve"
   say "Then open the Control Panel with:"
   say "  $BIN_DIR/bluebox console"
   if [ -n "$before" ]; then say "This was an update. If Bluebox is running, stop it and start it again."; fi

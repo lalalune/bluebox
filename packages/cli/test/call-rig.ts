@@ -1,4 +1,4 @@
-// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { execFileSync } from "node:child_process";
 import dgram from "node:dgram";
 import fs from "node:fs";
@@ -21,6 +21,7 @@ import { Effect } from "effect";
 import { expect, vi } from "vitest";
 import { runBlueboxHelper } from "../src/commands/setup.ts";
 import { createCliTransports } from "../src/context.ts";
+import { saveCallerName } from "../src/first-words.ts";
 import {
   buildSdpOffer,
   commands,
@@ -35,10 +36,15 @@ import {
   type SipParsedMessage,
 } from "../src/index.ts";
 import { runCliAsTestPerson } from "../src/testing.ts";
+import { withCloud, type FakeCloud } from "./cloud-rig.ts";
 import { pause } from "./harness.ts";
+import { madeSpeech } from "./hold-sounds.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 export const NUMBER = "+14155550101";
+export const CALLER = "Dave";
+export const OPENING = "Hi, I'm an AI, calling for Dave. How are you today?";
+export const FREE_TABLE = "Hi, I'm an AI, calling for Dave. Do you have a free table?";
 const LONG_REPLY = "This is a long answer that keeps the voice busy for many seconds so a stop has something to cut off. ".repeat(3);
 
 export function consoleRequest(dataDir: string, action?: string, payload?: Record<string, unknown>): RawHttpRequest {
@@ -94,16 +100,25 @@ export async function cli(argv: readonly string[], askPerson?: PersonPrompt) {
   return { code, out, seen: () => out };
 }
 
-export async function withDataDir<A>(fn: (dir: string) => Promise<A>, posture: "LocalSafe" | "Supervised" = "Supervised"): Promise<A> {
+export async function withDataDir<A>(fn: (dir: string) => Promise<A>, asksFirst = false): Promise<A> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-call-safety-"));
   try {
-    await cli(["init", "--data-dir", dir, "--posture", posture]);
-    await cli(["allowlist", "add", NUMBER, "--data-dir", dir], person(true).ask);
+    await cli(["init", "--data-dir", dir]);
+    if (asksFirst) await cli(["policy", "ask", "on", "--data-dir", dir]);
+    saveCallerName(dir, CALLER);
     return await fn(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
+
+export const withHostedDir = <A>(fn: (dir: string, cloud: FakeCloud) => Promise<A>): Promise<A> =>
+  withDataDir((dir) =>
+    withCloud((cloud) => {
+      cloud.give(dir);
+      return fn(dir, cloud);
+    }),
+  );
 
 export async function withServer<A>(server: http.Server, fn: (port: number) => Promise<A>): Promise<A> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -126,10 +141,6 @@ export function talkativeBrain(reply = LONG_REPLY): http.Server {
       ),
     );
   });
-}
-
-function loudSpeech(ms: number): Int16Array {
-  return Int16Array.from({ length: ms * 8 }, (_, i) => Math.round(Math.sin(i / 3) * 12_000));
 }
 
 export interface PhoneCompany {
@@ -198,7 +209,7 @@ export async function withPhoneCompany<A>(
       voicePacketsAt,
       methods: () => requests.map((msg) => msg.method),
       speakToBluebox: async () => {
-        const audio = encodeMulaw(Int16Array.from([...loudSpeech(500), ...new Int16Array(8 * 700)]));
+        const audio = encodeMulaw(Int16Array.from([...madeSpeech("Hello, who is this?", { hertz: 190, pace: 1, seed: 5 }), ...new Int16Array(8 * 700)]));
         for (let off = 0, seq = 1; off < audio.length; off += 160, seq += 1) {
           rtp.send(encodeRtpPacket(audio.subarray(off, off + 160), seq, off, 7), blueboxRtpPort, "127.0.0.1");
           if (seq % 10 === 0) await pause(1);
@@ -264,8 +275,12 @@ export function listeningLine(dataDir: string) {
   };
 }
 
-export async function mcpFor(store: BlueboxStoreHandle, ask: PersonPrompt, relayHub?: ReturnType<typeof connectToRelay>) {
-  const voiceClient = createCliVoiceClient({ dataDir: store.dataDir, testMode: true });
+export async function mcpFor(
+  store: BlueboxStoreHandle,
+  ask: PersonPrompt,
+  relayHub?: ReturnType<typeof connectToRelay>,
+  voiceClient = createCliVoiceClient({ dataDir: store.dataDir, testMode: true }),
+) {
   const layer = makeBlueboxRuntimeMcpLayer({
     store,
     voiceClient,
@@ -299,13 +314,14 @@ export function editStoredCall(
 
 export const spokenOn = (mac: FakeMac): readonly string[] => {
   const file = path.join(mac.dir, "said");
-  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { readonly text: string }).text) : [];
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").slice(0, -1).map((line) => (JSON.parse(line) as { readonly text: string }).text) : [];
 };
 
-type MacSetting = "gone" | "old-helper" | "call-hidden" | "end-fails" | "blind" | "open-delay" | "doctor-delay" | "helper-delay" | "banner" | "end-delay" | "caller-says";
+type MacSetting = "gone" | "old-helper" | "call-hidden" | "end-fails" | "blind" | "open-delay" | "doctor-delay" | "helper-delay" | "banner" | "end-delay" | "caller-says" | "slow-voice" | "ringing" | "no-phone" | "talking" | "another-number";
 
 export interface FakeMac {
   readonly dir: string;
+  readonly cloud: FakeCloud;
   readonly events: () => readonly string[];
   readonly steps: () => readonly string[];
   readonly onCall: () => boolean;
@@ -317,11 +333,14 @@ export interface FakeMac {
   readonly personPressesCall: (endAfterMs: number) => void;
   readonly startCall: (ask?: PersonPrompt, ...extra: readonly string[]) => ReturnType<typeof cli>;
   readonly live: (limitMs?: number) => Promise<void>;
+  readonly greet: () => Promise<void>;
 }
 
 export async function withFakeMac(fn: (mac: FakeMac) => Promise<void>): Promise<void> {
   await withDataDir((dir) =>
-    withServer(talkativeBrain(), async (brainPort) => {
+    withCloud(async (cloud) => {
+      cloud.give(dir);
+      cloud.reply = () => "This is one long answer that keeps the voice busy so that a stop has something to cut off.";
       const fakePath = path.join(dir, "fake-path");
       const log = path.join(dir, "events.log");
       fs.mkdirSync(fakePath);
@@ -340,28 +359,19 @@ export async function withFakeMac(fn: (mac: FakeMac) => Promise<void>): Promise<
           { mode: 0o755 },
         );
       script(path.join(fakePath, "open"), [
+        'if [ -e "$D/no-phone" ]; then echo "no application can open $1" >&2; exit 1; fi',
         'log "dial $1"',
         'if [ -e "$D/banner" ]; then : > "$D/banner-shown"; else : > "$D/on-call"; fi',
         "nap open-delay",
       ]);
-      script(path.join(fakePath, "python"), [
-        "trap '' TERM",
-        "exec 3<&0",
-        `( while read -r line; do case "$line" in *'"speak"'*) echo "$line" >> "$D/said"; /bin/sleep 0.3; echo '{"type":"spoke","text":""}';; esac; done ) <&3 &`,
-        `echo '{"type":"ready"}'`,
-        "/bin/sleep 0.5",
-        'while [ -d "$D" ]; do',
-        `  if [ -e "$D/caller-says" ]; then echo "{\\"type\\":\\"heard\\",\\"audioMs\\":900,\\"text\\":\\"$(/bin/cat "$D/caller-says")\\"}"; /bin/rm "$D/caller-says"; fi`,
-        "  log speaking; /bin/sleep 0.05",
-        "done",
-      ]);
+      script(path.join(fakePath, "python"), [`exec '${process.execPath}' '${path.join(import.meta.dirname, "fake-bridge.ts")}' "$D" "$@"`]);
       script(path.join(dir, "bin", "bluebox-audio-route"), [
         `OUT=Speakers; if /usr/bin/grep -qxF Speakers "$D/gone" 2> /dev/null; then OUT="Desk Speakers"; fi`,
         `if [ "$1" = "--list" ]; then printf '['; for d in "Room Mic" "Desk Mic" "BlackHole 2ch" "Laptop Mic" Speakers "Desk Speakers"; do`,
         `  if /usr/bin/grep -qxF "$d" "$D/gone" 2> /dev/null; then continue; fi; uid=x; in=true; out=false`,
         `  case "$d" in Laptop*) uid=BuiltInMicrophoneDevice;; Speakers) uid=BuiltInSpeakerDevice; in=false; out=true;; "Desk Speakers") in=false; out=true;; esac`,
         `  printf '%s{"name":"%s","uid":"%s","hasInput":%s,"hasOutput":%s}' "$sep" "$d" "$uid" "$in" "$out"; sep=,; done; echo ']'; exit 0; fi`,
-        `if [ "$1" = "--call-sound" ]; then if [ -e "$D/on-call" ]; then echo on; else echo off; fi; exit 0; fi`,
+        `if [ "$1" = "--call-sound" ]; then if [ -e "$D/on-call" ] && [ ! -e "$D/ringing" ]; then echo on; else echo off; fi; exit 0; fi`,
         `if [ "$1" = "--json" ] || [ $# = 0 ]; then echo "{\\"input\\":\\"$(/bin/cat "$D/mic-now" 2> /dev/null || echo Room Mic)\\",\\"output\\":\\"$OUT\\"}"; exit 0; fi`,
         `for d in "$1" "$2"; do if /usr/bin/grep -qxF "$d" "$D/gone" 2> /dev/null; then echo "device not found: $d" >&2; exit 2; fi; done`,
         `printf %s "$1" > "$D/mic-now"; log "mic $1"`,
@@ -370,11 +380,13 @@ export async function withFakeMac(fn: (mac: FakeMac) => Promise<void>): Promise<
         "nap helper-delay",
         `if [ -e "$D/blind" ]; then echo '{"ok":false,"trusted":false,"error":"accessibility_not_granted"}'; exit 3; fi`,
         `if [ "$1" = doctor ]; then : > "$D/arming"; nap doctor-delay; VERSION='"version":${String(HELPER_VERSION)},'; if [ -e "$D/old-helper" ]; then VERSION=; fi; echo "{\\"ok\\":true,$VERSION\\"trusted\\":true}"; exit 0; fi`,
-        `SEEN='[]'; if [ -e "$D/banner-shown" ]; then SEEN='[{"title":"Call","inCallBanner":true,"clickToCall":true}]'; fi`,
+        `SEEN='[]'; if [ -e "$D/banner-shown" ]; then SEEN='[{"title":"Call","inCallBanner":true,"clickToCall":true}]'; fi; if [ -e "$D/another-number" ]; then SEEN='[{"title":"Call","inCallBanner":false,"clickToCall":false}]'; fi`,
         `if [ "$1" = status ]; then if [ -e "$D/on-call" ]; then echo '{"ok":true,"buttons":[{"title":"End"}]}'; else echo "{\\"ok\\":true,\\"buttons\\":$SEEN}"; fi; exit 0; fi`,
         `NONE="{\\"ok\\":false,\\"trusted\\":true,\\"error\\":\\"button_not_found\\",\\"visibleButtons\\":$SEEN}"`,
         `if [ "$3" = dismiss ]; then if [ -e "$D/banner-shown" ]; then /bin/rm "$D/banner-shown"; log "banner closed"; echo '{"ok":true}'; exit 0; fi; echo "$NONE"; exit 4; fi`,
         'if [ "$3" = call ]; then',
+        `  case "$*" in *"--number ${NUMBER}") ;; *) echo '{"ok":false,"trusted":true,"error":"number_needed"}'; exit 2;; esac`,
+        `  if [ -e "$D/another-number" ]; then echo '{"ok":false,"trusted":true,"error":"another_number"}'; exit 4; fi`,
         '  if [ ! -e "$D/banner-shown" ] || [ -e "$D/call-hidden" ]; then echo "$NONE"; exit 4; fi',
         '  /bin/rm "$D/banner-shown"; log "call pressed"',
         '  ( nap end-delay; : > "$D/on-call" ) > /dev/null 2>&1 &',
@@ -396,6 +408,7 @@ export async function withFakeMac(fn: (mac: FakeMac) => Promise<void>): Promise<
       try {
         await fn({
           dir,
+          cloud,
           events,
           steps: () => events().filter((event) => event !== "speaking"),
           onCall: () => exists("on-call"),
@@ -415,12 +428,18 @@ export async function withFakeMac(fn: (mac: FakeMac) => Promise<void>): Promise<
           hangUpFarSide: () => fs.rmSync(path.join(dir, "on-call"), { force: true }),
           startCall: (ask, ...extra) =>
             cli(
-              ["call", "live", "--to", NUMBER, "--mode", "MacContinuity", "--data-dir", dir, "--llm-url", `http://127.0.0.1:${String(brainPort)}`, ...extra],
+              ["call", "live", "--to", NUMBER, "--mode", "MacContinuity", "--data-dir", dir, ...extra],
               ask,
             ),
           live: async (limitMs = 8000) => {
             await until(() => events().includes(`dial tel:${NUMBER}`) && events().includes("speaking"), limitMs);
             expect(events()).toContain(`dial tel:${NUMBER}`);
+          },
+          greet: async () => {
+            fs.writeFileSync(path.join(dir, "caller-says"), "Hello");
+            await until(() => exists("said"), 20_000);
+            expect(exists("said")).toBe(true);
+            await pause(900);
           },
         });
       } finally {

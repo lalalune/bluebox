@@ -1,4 +1,4 @@
-import { cn, focusRing } from "@repo/ui";
+import { Button } from "@repo/ui";
 import { useRef, useState } from "react";
 
 export function CopyButton({
@@ -44,27 +44,22 @@ export function CopyButton({
 
   return (
     <span className="inline-flex shrink-0 items-center">
-      <button
-        type="button"
+      <Button
+        size="sm"
+        variant={variant === "primary" ? "primary" : "outline"}
         aria-label={ariaLabel}
-        data-sys="btn"
         data-copied={copyState === "copied" ? "" : undefined}
         data-failed={copyState === "failed" ? "" : undefined}
         onClick={() => void handleCopy()}
-        className={cn(
-          variant === "primary" ? "btn btn-default" : "btn",
-          "inline-flex items-center justify-center",
-          focusRing,
-        )}
       >
         {copyState === "idle" ? (
           "Copy"
         ) : (
           <span key={copyCycle} data-bbx="copy-timer" onAnimationEnd={resetFeedback}>
-            {copyState === "copied" ? "Copied ✓" : "Copy failed"}
+            {copyState === "copied" ? "Copied" : "Copy failed"}
           </span>
         )}
-      </button>
+      </Button>
       <span role="status" className="sr-only">
         {statusMessage}
       </span>

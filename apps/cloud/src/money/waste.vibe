@@ -1,0 +1,102 @@
+// spec/cloud/money.md, "Story: Pay first, then use / Work that is dropped costs little, and a pause is short"
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
+import { afterListening, afterWaste, isInCall, mustWait, noWaste, type Waste } from "../../gen/cloud__money.ts"
+import { one, sql, together } from "../db.vibe"
+import { Refused } from "../http.vibe"
+import { dayOf } from "./wallet.vibe"
+
+const TRIES = 8
+const LINES_LOOKED_AT = 200
+const MINUTE = 60
+
+export interface WasteRow extends Waste {
+  readonly day: number
+}
+
+const COLUMNS = "day, today, since_pause AS sincePause, pauses, paused_until AS pausedUntil"
+
+export function wasteOf(db: D1Database, account: string, value: string): D1PreparedStatement {
+  return sql(db, `SELECT ${COLUMNS} FROM waste WHERE account_id = ${account}`, value)
+}
+
+export function wasteOn(row: WasteRow | null | undefined, now: number): Waste {
+  if (row === null || row === undefined) {
+    return noWaste
+  }
+  const { today, sincePause, pauses, pausedUntil } = row
+  return row.day === dayOf(now) ? { today, sincePause, pauses, pausedUntil } : { ...noWaste, pausedUntil }
+}
+
+export effect function isCalling(db: D1Database, accountId: string, now: number): boolean!! {
+  const last = try one<{ readonly at: number }>(
+    db,
+    `SELECT at FROM (SELECT at, kind, meter FROM wallet_lines WHERE account_id = ? ORDER BY seq DESC LIMIT ?)
+     WHERE kind = 'finish' AND meter = 'HeardSeconds' LIMIT 1`,
+    accountId,
+    LINES_LOOKED_AT,
+  )
+  return last !== null && isInCall(now - last.at)
+}
+
+export effect function mayStart(db: D1Database, accountId: string, waste: Waste, now: number): void!Refused {
+  if (!mustWait(waste, false, now) || !mustWait(waste, try isCalling(db, accountId, now), now)) {
+    return
+  }
+  const minutes = Math.ceil((waste.pausedUntil - now) / MINUTE)
+  throw new Refused({
+    code: "TOO_OFTEN",
+    why: `A lot of work was started and dropped again. New work goes on in ${minutes} ${minutes === 1 ? "minute" : "minutes"}. Nothing was charged for what was dropped.`,
+  })
+}
+
+effect function change(db: D1Database, accountId: string, now: number, next: (waste: Waste) => Waste): void!! {
+  for (let attempt = 0; attempt < TRIES; attempt += 1) {
+    const row = try orDie(tryPromise(() => wasteOf(db, "?", accountId).first<WasteRow>()))
+    const before = wasteOn(row, now)
+    const after = next(before)
+    if (after.today === before.today && after.sincePause === before.sincePause && after.pausedUntil === before.pausedUntil) {
+      return
+    }
+    const [changed] = try together(db, [
+      row === null
+        ? sql(
+            db,
+            "INSERT INTO waste (account_id, day, today, since_pause, pauses, paused_until) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account_id) DO NOTHING",
+            accountId,
+            dayOf(now),
+            after.today,
+            after.sincePause,
+            after.pauses,
+            after.pausedUntil,
+          )
+        : sql(
+            db,
+            `UPDATE waste SET day = ?, today = ?, since_pause = ?, pauses = ?, paused_until = ?
+             WHERE account_id = ? AND day = ? AND today = ? AND since_pause = ? AND pauses = ?`,
+            dayOf(now),
+            after.today,
+            after.sincePause,
+            after.pauses,
+            after.pausedUntil,
+            accountId,
+            row.day,
+            row.today,
+            row.sincePause,
+            row.pauses,
+          ),
+    ])
+    if (changed === 1) {
+      return
+    }
+  }
+}
+
+export effect function noteWaste(db: D1Database, accountId: string, lost: number, now: number): void!! {
+  if (lost > 0) {
+    try change(db, accountId, now, (waste) => afterWaste(waste, lost, now))
+  }
+}
+
+export effect function noteListening(db: D1Database, accountId: string, paidSeconds: number, now: number): void!! {
+  try change(db, accountId, now, (waste) => afterListening(waste, paidSeconds))
+}

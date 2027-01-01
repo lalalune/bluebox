@@ -1,11 +1,13 @@
-// spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage } from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { isFromThisComputer } from "@bluebox/voice";
 import { describe, expect, test, vi } from "vitest";
+import { CLOSED_MESSAGE, callsOfTheOpenBluebox } from "../src/app-calls.ts";
 import { loadConsoleKey } from "../src/index.ts";
 import { REPO_ROOT, invokeCli, knock, withServe, withTmpDir } from "./harness.ts";
 
@@ -44,7 +46,7 @@ describe("The front door of bluebox serve", () => {
       const speech = { method: "POST", body: JSON.stringify({ transcript: "hello", voice: "af_heart" }) };
       const action = {
         method: "POST",
-        body: JSON.stringify({ action: "setPosture", payload: { nextPosture: "LiveAutonomous" } }),
+        body: JSON.stringify({ action: "setAsksFirst", payload: { asks: true } }),
       };
       const key = { "x-bluebox-console": loadConsoleKey(dir) };
       for (const [who, headers] of Object.entries(strangers)) {
@@ -65,7 +67,7 @@ describe("The front door of bluebox serve", () => {
 
       const snapshot = await knock(`${url}/api/console/snapshot`, { headers: key });
       expect(snapshot.status).toBe(200);
-      expect((JSON.parse(snapshot.body) as { readonly policy: { readonly posture: string } }).policy.posture).toBe("LocalSafe");
+      expect(JSON.parse(snapshot.body)).toMatchObject({ policy: { asksFirst: false } });
       expect((await knock(`${url}/tts/bytes`, { ...speech, headers: json })).status).toBe(200);
       expect((await knock(`${url}/tts/bytes`, { ...speech, headers: { ...json, origin: "http://localhost:3000" } })).status).toBe(200);
       expect((await knock(`${url}/tts/websocket`, { headers: SOCKET })).status).toBe(501);
@@ -109,6 +111,99 @@ describe("The front door of bluebox serve", () => {
       expect(await answer(outside)).toBe(403);
       expect(await answer({})).toBe(403);
       expect(await answer({ origin: url })).toBe(302);
+    });
+  }, 60_000);
+});
+
+const WISH = { who: "+14155550123", what: "are you open on Sunday" };
+const CALLING_ROUTES: readonly (readonly [string, unknown])[] = [
+  ["/api/console/wish", WISH],
+  ["/api/console/go", { wishId: "wish-1" }],
+  ["/api/console/call", { app: "Evil", ...WISH }],
+  ["/api/console/dial", { callId: "call-1" }],
+  ["/api/console/stop-errand", { errandId: "errand-1" }],
+  ["/api/console/find", { words: "Luigi's" }],
+  ["/api/console/action", { action: "approveAndDial", payload: { callId: "call-1" } }],
+  ["/api/console/action", { action: "setAsksFirst", payload: { asks: false } }],
+  ["/api/console/action", { action: "allowCallsAgain", payload: { destination: WISH.who } }],
+];
+const callStart = (id: number) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "call_start", arguments: WISH } });
+
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Go is the only yes: a call that the person or an AI app they connected started goes out, and nothing else is asked"
+describe("Nobody but the person and the AI apps they connected starts a call", () => {
+  test("a web page, a stranger and a program that was never connected are turned away at every door that could call", async () => {
+    await withServe(["--test-voice", "--issuer", PUBLIC_ADDRESS], async ({ url, dir }) => {
+      const json = { "content-type": "application/json" };
+      const key = { "x-bluebox-console": loadConsoleKey(dir) };
+      const send = async (route: string, body: unknown, headers: Readonly<Record<string, string>>, type = json) =>
+        (await knock(`${url}${route}`, { method: "POST", headers: { ...type, ...headers }, body: JSON.stringify(body) })).status;
+      for (const [route, body] of CALLING_ROUTES) {
+        for (const [who, headers] of Object.entries(strangers)) expect(await send(route, body, { ...headers, ...key }), `${route} ${who}`).toBe(403);
+        expect(await send(route, body, { "sec-fetch-site": "cross-site", ...key }), route).toBe(403);
+        expect(await send(route, body, { host: "evil.example:4290", ...key }), route).toBe(403);
+        expect(await send(route, body, {}), route).toBe(401);
+        expect(await send(route, body, {}, { "content-type": "text/plain" }), route).toBe(401);
+        expect(await send(route, body, { "x-bluebox-console": "guess" }), route).toBe(401);
+        expect((await knock(`${url}${route}`, { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-headers": "x-bluebox-console" } })).status, route).toBe(403);
+      }
+      for (const authorization of ["", "Bearer guess", `Bearer ${key["x-bluebox-console"]}`]) {
+        const answer = await knock(`${url}/mcp`, { method: "POST", headers: { ...json, accept: "application/json, text/event-stream", ...(authorization === "" ? {} : { authorization }) }, body: callStart(1) });
+        expect(answer.status, authorization).toBe(401);
+      }
+      const { body } = await knock(`${url}/api/console/snapshot`, { headers: key });
+      expect(JSON.parse(body)).toMatchObject({ policy: { auditLog: [], addressBook: [], asksFirst: false }, call: { calls: [] }, metadata: { errands: [] } });
+      expect(await send("/api/console/call", WISH, key)).toBe(409);
+    });
+  }, 60_000);
+
+  // spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens / An AI app is connected with one click in Bluebox, and stays connected until the person takes it back"
+  test("one click on Connect lets an AI app call, without a question for each call, until the person takes it back", async () => {
+    await withServe(["--test-voice"], async ({ url, dir }) => {
+      const headers = { "content-type": "application/json", "x-bluebox-console": loadConsoleKey(dir) };
+      const act = async (action: string, payload: Record<string, unknown>) =>
+        JSON.parse((await knock(`${url}/api/console/action`, { method: "POST", headers, body: JSON.stringify({ action, payload }) })).body) as {
+          readonly pairing: { readonly sessions: readonly { readonly sessionId: string }[]; readonly tokens: readonly { readonly tokenId: string }[] };
+          readonly metadata: { readonly pairingRights: Readonly<Record<string, readonly string[]>> };
+        };
+      const registered = await knock(`${url}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: ["http://127.0.0.1:9999/back"] }) });
+      const { client_id: clientId } = JSON.parse(registered.body) as { readonly client_id: string };
+      const verifier = "v".repeat(43);
+      const challenge = createHash("sha256").update(verifier).digest("base64url");
+      const question = new URLSearchParams({ client_id: clientId, redirect_uri: "http://127.0.0.1:9999/back", response_type: "code", code_challenge: challenge, code_challenge_method: "S256" });
+      const page = await knock(`${url}/oauth/authorize?${question.toString()}`);
+      expect(page.body).toContain("Connect Claude to Bluebox?");
+      expect(page.body).toContain("Call people for you, without asking you again");
+      const token = /name="csrf_token" value="([^"]+)"/.exec(page.body)?.[1] ?? "";
+      const [waiting] = (await act("setRequireDisclosure", { required: true })).pairing.sessions;
+      const { metadata } = JSON.parse((await knock(`${url}/api/console/snapshot`, { headers })).body) as Awaited<ReturnType<typeof act>>;
+      expect(metadata.pairingRights[waiting?.sessionId ?? ""]).toContain("Call people for you, without asking you again");
+      await act("approvePairing", { sessionId: waiting?.sessionId });
+      const form = { "content-type": "application/x-www-form-urlencoded" };
+      const back = await fetch(`${url}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { ...form, origin: url }, body: new URLSearchParams({ csrf_token: token, decision: "approve" }) });
+      const code = new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? "";
+      const given = await knock(`${url}/oauth/token`, { method: "POST", headers: form, body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: clientId, redirect_uri: "http://127.0.0.1:9999/back", code_verifier: verifier }).toString() });
+      const { access_token: access } = JSON.parse(given.body) as { readonly access_token: string };
+      const start = (id: number) => knock(`${url}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${access}` }, body: callStart(id) });
+      const answer = await start(1);
+      expect(answer.status).toBe(200);
+      expect(answer.body).toContain("NO_KEY");
+      expect(answer.body).not.toMatch(/SCOPE_DENIED|HUMAN_CONFIRMATION/);
+      const { pairing } = await act("setRequireDisclosure", { required: true });
+      await act("revokeToken", { tokenId: pairing.tokens[0]?.tokenId });
+      expect((await start(2)).status).toBe(401);
+    });
+  }, 60_000);
+
+  test("an AI app on this computer reaches the open Bluebox, and hears it when none is open", async () => {
+    await withTmpDir(async (dir) => {
+      expect(await callsOfTheOpenBluebox(dir).start("Claude", WISH)).toEqual({ ok: false, error: "bluebox_closed", message: CLOSED_MESSAGE });
+    });
+    await withServe(["--test-voice"], async ({ dir }) => {
+      const calls = callsOfTheOpenBluebox(dir);
+      expect(await calls.start("Claude", WISH)).toMatchObject({ ok: false, error: "NO_KEY" });
+      expect(await calls.errands()).toEqual({ ok: true, gives: [] });
+      expect(await calls.stop("errand-1")).toMatchObject({ ok: false, error: "not_found" });
+      expect(await calls.dial("call-1")).toMatchObject({ ok: false, error: "action_rejected" });
     });
   }, 60_000);
 });
@@ -157,10 +252,10 @@ describe("When Bluebox cannot start or speak", () => {
         });
       });
       const noVoices = { HOME: dir, PATH: `${path.dirname(python)}:/usr/bin:/bin`, BLUEBOX_VOICE_PYTHON: "", BLUEBOX_VOICE_TEST_SYNTH: "" };
-      const speak = start(dir, ["voice", "speak", "hello", "--voice-port", free, "--out", path.join(dir, "hello.wav")], noVoices);
+      const speak = start(dir, ["voice", "speak", "hello", "--local", "--voice-port", free, "--out", path.join(dir, "hello.wav")], noVoices);
       expect(speak.status).toBe(1);
-      expect(speak.stderr).toContain("The voices are not running. Start Bluebox with: pnpm bluebox serve --spawn-voice");
-      const again = start(dir, ["voice", "speak", "hello", "--voice-port", free], noVoices);
+      expect(speak.stderr).toContain("The voices are not running. Start Bluebox with: pnpm bluebox serve --local --spawn-voice");
+      const again = start(dir, ["voice", "speak", "hello", "--local", "--voice-port", free], noVoices);
       expect(again.stderr).toBe(speak.stderr);
       const fresh = path.join(dir, "fresh");
       expect(start(fresh, ["voice", "speak", "hello", "--test-voice", "--out", path.join(dir, "hello.wav")], noVoices).status).toBe(0);

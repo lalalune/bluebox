@@ -5,17 +5,23 @@ import { isFresh } from "../../gen/cloud__access.ts"
 import { one, sql, together } from "../db.vibe"
 import type { Env } from "../env.vibe"
 import type { OpenHandlers, PersonHandlers } from "../handlers.vibe"
-import { Refused, readFields, textField, type Asked, type Person, type Reply } from "../http.vibe"
+import { Refused, afterwards, readFields, textField, type Asked, type Person, type Reply } from "../http.vibe"
 import { forgetKey } from "../links/links.vibe"
 import { closeMoney } from "../money/calls.vibe"
+import { deleteRemovedVoices } from "../voices/voices.vibe"
+import { askForTheLink, getInLine, leaveLine, tidyLine } from "./line.vibe"
 import { countTry } from "./tries.vibe"
 import { forgetOldMarks } from "./marks.vibe"
-import { addKey, addProject, closeAccess, ownProject, readName, removeOwn, viewAccount } from "./account.vibe"
+import { addKey, addProject, claimKey, closeAccess, newKeyCode, ownProject, readName, removeOwn, viewAccount } from "./account.vibe"
 import { addPasskey, newChallenge, usePasskey } from "./passkeys.vibe"
 import { cameFromOurPages } from "../session.vibe"
-import { NO_COOKIE, askCode, openSession, tryCode } from "./sign-in.vibe"
+import { NO_COOKIE, agreeAgain, askCode, openSession, tryCode } from "./sign-in.vibe"
 
 const LONGEST_TEXT = 320
+const LONGEST_CODE = 40
+const LONGEST_SECRET = 200
+const PROOF = /^[0-9a-f]{64}$/
+const APP_KEY_NAME = "My Mac"
 const LONGEST_WINDOW = 86_400
 
 effect function show(asked: Asked, person: Person): Reply<AccountView>!! {
@@ -51,11 +57,19 @@ effect function enter(asked: Asked, accountId: string): Reply<AccountView>!Refus
   }
 }
 
+function shownVersion({ agreed }: Readonly<Record<string, unknown>>): number | undefined {
+  return typeof agreed === "number" ? agreed : undefined
+}
+
 export const accessOpenCalls: OpenHandlers<
   | "POST /api/cloud/codes"
   | "POST /api/cloud/sessions"
   | "POST /api/cloud/passkeys/challenge"
   | "POST /api/cloud/passkeys/sign-in"
+  | "POST /api/cloud/keys/claim"
+  | "POST /api/cloud/line"
+  | "POST /api/cloud/line/link"
+  | "POST /api/cloud/line/leave"
 > = {
   "POST /api/cloud/codes": effect (asked) => {
     try fromOurPages(asked)
@@ -67,7 +81,7 @@ export const accessOpenCalls: OpenHandlers<
     const fields = try readFields(asked.request)
     const codeId = try textField(fields, "codeId", LONGEST_TEXT)
     const code = try textField(fields, "code", LONGEST_TEXT)
-    return try enter(asked, try tryCode(asked, codeId, code))
+    return try enter(asked, try tryCode(asked, codeId, code, shownVersion(fields)))
   },
   "POST /api/cloud/passkeys/challenge": effect (asked) => {
     try fromOurPages(asked)
@@ -75,7 +89,32 @@ export const accessOpenCalls: OpenHandlers<
   },
   "POST /api/cloud/passkeys/sign-in": effect (asked) => {
     try fromOurPages(asked)
-    return try enter(asked, try usePasskey(asked))
+    const fields = try readFields(asked.request)
+    const accountId = try usePasskey(asked, fields)
+    try agreeAgain(asked.env.DB, accountId, shownVersion(fields), asked.now)
+    return try enter(asked, accountId)
+  },
+  "POST /api/cloud/line": effect (asked) => {
+    try fromOurPages(asked)
+    try getInLine(asked, try textField(try readFields(asked.request), "email", LONGEST_TEXT))
+    return { gives: null }
+  },
+  "POST /api/cloud/line/link": effect (asked) => {
+    try fromOurPages(asked)
+    try askForTheLink(asked, try textField(try readFields(asked.request), "email", LONGEST_TEXT))
+    return { gives: null }
+  },
+  "POST /api/cloud/line/leave": effect (asked) => {
+    try fromOurPages(asked)
+    try leaveLine(asked, try textField(try readFields(asked.request), "token", LONGEST_SECRET))
+    return { gives: null }
+  },
+  "POST /api/cloud/keys/claim": effect (asked) => {
+    try countTry(asked, "claim-visitor")
+    const fields = try readFields(asked.request)
+    const code = try textField(fields, "code", LONGEST_CODE)
+    const secret = try textField(fields, "secret", LONGEST_SECRET)
+    return { gives: try claimKey(asked.env.DB, code, secret, asked.now) }
   },
 }
 
@@ -89,6 +128,7 @@ export const accessPersonCalls: PersonHandlers<
   | "POST /api/cloud/projects"
   | "POST /api/cloud/projects/:id/keys"
   | "DELETE /api/cloud/keys/:id"
+  | "POST /api/cloud/keys/code"
 > = {
   "GET /api/cloud/account": show,
   "DELETE /api/cloud/account": effect (asked, person) => {
@@ -96,6 +136,7 @@ export const accessPersonCalls: PersonHandlers<
     try closeCalls(asked.env, person.accountId, asked.now)
     try closeMoney(asked.env, person.accountId, asked.now)
     try closeAccess(asked.env, person.accountId, asked.now)
+    afterwards(asked, deleteRemovedVoices(asked.env, asked.now))
     return { gives: null, cookie: NO_COOKIE }
   },
   "DELETE /api/cloud/sessions": effect (asked, person) => {
@@ -103,7 +144,10 @@ export const accessPersonCalls: PersonHandlers<
     return { gives: null, cookie: NO_COOKIE }
   },
   "DELETE /api/cloud/sessions/all": effect (asked, person) => {
-    try together(asked.env.DB, [sql(asked.env.DB, "DELETE FROM sessions WHERE account_id = ?", person.accountId)])
+    try together(asked.env.DB, [
+      sql(asked.env.DB, "DELETE FROM sessions WHERE account_id = ?", person.accountId),
+      sql(asked.env.DB, "DELETE FROM key_codes WHERE project_id IN (SELECT id FROM projects WHERE account_id = ?)", person.accountId),
+    ])
     return { gives: null, cookie: NO_COOKIE }
   },
   "POST /api/cloud/passkeys": effect (asked, person) => {
@@ -135,6 +179,14 @@ export const accessPersonCalls: PersonHandlers<
     try forgetKey(asked.env, person.accountId, keyId)
     return try show(asked, person)
   },
+  "POST /api/cloud/keys/code": effect (asked, person) => {
+    try mayAddAWayIn(asked, person)
+    const { projectId, name = APP_KEY_NAME, proof } = try readFields(asked.request)
+    if ((projectId !== undefined && typeof projectId !== "string") || typeof proof !== "string" || !PROOF.test(proof)) {
+      throw new Refused({ code: "BAD_REQUEST" })
+    }
+    return { gives: try newKeyCode(asked.env.DB, person.accountId, projectId, try readName(name), proof, asked.now) }
+  },
 }
 
 export effect function tidyAccess(env: Env, now: number): void!! {
@@ -142,8 +194,10 @@ export effect function tidyAccess(env: Env, now: number): void!! {
     sql(env.DB, "DELETE FROM sign_in_codes WHERE expires_at <= ?", now),
     sql(env.DB, "DELETE FROM sessions WHERE expires_at <= ?", now),
     sql(env.DB, "DELETE FROM passkey_challenges WHERE expires_at <= ?", now),
+    sql(env.DB, "DELETE FROM key_codes WHERE expires_at <= ?", now),
     sql(env.DB, "DELETE FROM tries WHERE window <= ?", now - LONGEST_WINDOW),
     sql(env.DB, "UPDATE links SET code_hash = NULL, code_expires_at = NULL WHERE code_expires_at <= ?", now),
   ])
   try forgetOldMarks(env.DB, now)
+  try tidyLine(env, now)
 }

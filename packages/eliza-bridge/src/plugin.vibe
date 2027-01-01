@@ -517,7 +517,7 @@ function makeStatusProvider(
 ): ElizaProvider {
   return {
     name: "BLUEBOX_STATUS",
-    description: "Exposes Bluebox warm local voice engine readiness, available voices, calling safety posture, and active call summary.",
+    description: "Exposes Bluebox warm local voice engine readiness, available voices, whether calls ask first, and active call summary.",
     dynamic: true,
     get: async (runtime) => {
       const invoker = resolveRuntimeInvoker(options, runtime, getInitConfig)
@@ -526,20 +526,18 @@ function makeStatusProvider(
           invoker.health(),
           invoker.listVoices().catch(() => []),
         ])
-        const posture = typeof health.posture === "string" ? health.posture : "unknown"
-        const killSwitch = typeof health.killSwitch === "boolean" ? (health.killSwitch ? "ENGAGED" : "clear") : "unknown"
+        const asksFirst = typeof health.asksFirst === "boolean" ? (health.asksFirst ? "yes" : "no") : "unknown"
         const activeCalls = typeof health.activeCalls === "number" ? String(health.activeCalls) : "unknown"
         const lines = [
           `Bluebox Local Voice OS (${invoker.baseUrl})`,
-          `Posture: ${posture} | Kill Switch: ${killSwitch} | Active Calls: ${activeCalls}`,
+          `Asks the person before each call: ${asksFirst} | Active Calls: ${activeCalls}`,
           `Local Voices (${String(voices.length)}): ${voices.slice(0, 8).map((v) => v.id).join(", ") || "none"}`,
         ]
         return {
           text: lines.join("\n"),
           values: {
             blueboxAvailable: true,
-            blueboxPosture: posture,
-            blueboxKillSwitch: killSwitch !== "clear",
+            blueboxAsksFirst: asksFirst !== "no",
             blueboxVoiceCount: voices.length,
           },
           data: { health, voices },
@@ -547,7 +545,7 @@ function makeStatusProvider(
       } catch (cause) {
         const safeError = scrubSecrets(toErrorMessage(cause)).text
         return {
-          text: `Bluebox is offline, so its posture, kill switch and calls are unknown: ${safeError}`,
+          text: `Bluebox is offline, so its calls are unknown: ${safeError}`,
           values: { blueboxAvailable: false },
           data: { error: safeError },
         }

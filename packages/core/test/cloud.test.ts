@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   CLOUD_ITEMS,
   CLOUD_KEY_STARTS,
+  CLOUD_METERS,
   CLOUD_REFUSALS,
   LINK_SCOPES,
   Links,
@@ -17,24 +18,49 @@ describe("What the Mac program, the website and the hosted service agree on", ()
   test("shows every price and every charge in exact dollars", () => {
     expect(CLOUD_ITEMS.map((item) => [item, Plans.priceCents(item), formatMicros(Plans.creditMicros(item))])).toEqual([
       ["Link", 500, "$0.00"],
-      ["Pro", 2000, "$20.00"],
-      ["Scale", 6000, "$60.00"],
+      ["Starter", 900, "$9.00"],
+      ["Creator", 1900, "$19.00"],
+      ["Studio", 3900, "$39.00"],
       ["TopUp10", 1000, "$10.00"],
       ["TopUp25", 2500, "$25.00"],
       ["TopUp100", 10000, "$100.00"],
     ]);
-    expect(formatMicros(Plans.chargeMicros("SpokenLetters", 1))).toBe("$0.00003");
-    expect(formatMicros(Plans.chargeMicros("SpokenLetters", 1_000))).toBe("$0.03");
-    expect(formatMicros(Plans.chargeMicros("HeardSeconds", 60))).toBe("$0.006");
+    expect(formatMicros(Plans.chargeMicros("SpokenLetters", 1))).toBe("$0.0001");
+    expect(formatMicros(Plans.chargeMicros("SpokenLetters", 1_000))).toBe("$0.10");
+    expect(formatMicros(Plans.chargeMicros("HeardSeconds", 60))).toBe("$0.0108");
+    expect(formatMicros(Plans.chargeMicros("ThoughtTokens", 1_000))).toBe("$0.002");
+    expect(CLOUD_METERS.map((meter) => [meter, Plans.unitPriceMicros(meter), Plans.unitCostMicros(meter)])).toEqual([
+      ["SpokenLetters", 100, 45],
+      ["HeardSeconds", 180, 135],
+      ["ThoughtTokens", 2, 1],
+    ]);
     expect(formatMicros(-15_000_000)).toBe("-$15.00");
   });
 
-  test("keeps Scale and the $100 top-up off sale, and sells use only while speech is open", () => {
-    const offered = (links: boolean, speech: boolean) =>
-      CLOUD_ITEMS.filter((item) => Plans.isOffered(item, true, links, speech));
+  test("says how many voices each plan includes and about how many minutes its money buys", () => {
+    expect(
+      CLOUD_ITEMS.filter(Plans.isMonthly).map((item) => [
+        item,
+        Plans.voicesIncluded(item),
+        Plans.linksIncluded(item),
+        Plans.aboutMinutes(Plans.creditMicros(item)),
+      ]),
+    ).toEqual([
+      ["Link", 0, 1, 0],
+      ["Starter", 1, 0, 90],
+      ["Creator", 3, 0, 190],
+      ["Studio", 10, 1, 390],
+    ]);
+    expect([-1, 0, 99_999, 100_000, 199_999].map(Plans.aboutMinutes)).toEqual([0, 0, 0, 1, 1]);
+  });
+
+  test("keeps the $100 top-up off sale, and sells plans with money and top-ups while speaking is open", () => {
+    const offered = (links: boolean, speaking: boolean) =>
+      CLOUD_ITEMS.filter((item) => Plans.isOffered(item, true, links, speaking));
     expect(offered(false, false)).toEqual([]);
     expect(offered(true, false)).toEqual(["Link"]);
-    expect(offered(true, true)).toEqual(["Link", "Pro", "TopUp10", "TopUp25"]);
+    expect(offered(false, true)).toEqual(["Starter", "Creator", "Studio", "TopUp10", "TopUp25"]);
+    expect(offered(true, true)).toEqual(["Link", "Starter", "Creator", "Studio", "TopUp10", "TopUp25"]);
   });
 
   test("reads link messages strictly and never offers to dial, copy a voice or read contacts", () => {

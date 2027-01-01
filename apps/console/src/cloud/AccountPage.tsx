@@ -1,321 +1,74 @@
-// spec/cloud/access.md, "Story: Open an account and keep my keys to myself"; spec/core/link.md, "Story: Reach my own Bluebox from an online agent"; spec/cloud/money.md, "Story: Pay first, then use"
-import {
-  CLOUD_ADDRESS,
-  CLOUD_LIMITS,
-  CLOUD_VOICES,
-  PERMISSION_WORDS,
-  type AccountView,
-  type KeyView,
-  type LinkView,
-  type OfferView,
-  type ProjectView,
-  type WalletView,
-} from "@bluebox/core";
-import { cn, focusRing } from "@repo/ui";
-import { useState } from "react";
-import { OWN_BLUEBOX } from "../commands.ts";
-import { CopyButton } from "../components/CopyButton.tsx";
-import { SystemWindow } from "../components/shared.tsx";
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself"; spec/cloud/money.md, "Story: Pay first, then use"
+import { Plans, type AccountView, type OfferView, type WalletView } from "@bluebox/core";
+import { Panel } from "../components/shared.tsx";
+import { forgetWhatIsKeptHere } from "../keep.ts";
 import { useResource } from "../resource.ts";
+import { callCloud } from "./client.ts";
 import { leaveTo } from "./leave.ts";
-import { AskTwice, Command, LinkButton, Loaded, NameForm, Page, PageTitle, PressButton, Problem, ShownOnce, SignedIn } from "./parts.tsx";
+import { AskTwice, LinkButton, Loaded, NameForm, Page, PageTitle, PressButton, Problem, SignInAgain, SignedIn } from "./parts.tsx";
 import { addPasskey, passkeysWork } from "./passkeys.ts";
-import { arrivals, showAccount, showWallet, useWork, wallet } from "./state.ts";
+import { showAccount, useWork, wallet } from "./state.ts";
 import { WalletNotices } from "./WalletNotices.tsx";
-import { SPEECH_LIMITS, chargeWords, counted, dayWords, dollars, momentWords, usedWords } from "./words.ts";
+import { ITEM_NAMES, aboutMinutes, chargeWords, dayWords, dollars, momentWords, priceOf } from "./words.ts";
 
-const LINK_STATUS: Readonly<Record<LinkView["status"], string>> = {
-  LinkOnline: "Connected",
-  LinkOffline: "Your computer is not connected",
-  LinkRemoved: "Removed",
-};
+function leaveForGood(): void {
+  forgetWhatIsKeptHere();
+  leaveTo("/");
+}
 
-function MoneyWindow({ money, offer }: { readonly money: WalletView; readonly offer: OfferView }) {
+function PlanWindow({ money, offer }: { readonly money: WalletView; readonly offer: OfferView }) {
   const work = useWork();
+  const { item, paidUntil, ending, open } = money.plan;
   return (
     <section aria-label="Money" data-story='spec/cloud/money.md, "Story: Pay first, then use"'>
-      <SystemWindow title="Money" paneClassName="flex flex-col items-start gap-4 p-5 sm:p-7">
-        <dl className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+      <Panel title="Your plan" ariaLabel="Plan">
+        {item === null || !open ? (
+          <p className="text-lg">You have no plan.</p>
+        ) : (
           <div>
-            <dt>Left to spend</dt>
-            <dd className="text-3xl font-bold">
-              {dollars(money.left)}
-            </dd>
+            <p className="text-lg font-medium">
+              {ITEM_NAMES[item]}, {priceOf(item)}
+            </p>
+            <p className="text-muted-foreground">{ending ? `Cancelled. It works until ${dayWords(paidUntil)}.` : `Next payment ${dayWords(paidUntil)}.`}</p>
           </div>
-          <div>
-            <dt>Used today</dt>
-            <dd className="text-xl">
-              {dollars(money.usedToday)} of {dollars(money.dayLimitToday)}
-            </dd>
-          </div>
+        )}
+        <dl className="flex flex-col gap-1 rounded-lg bg-muted p-4">
+          <dt className="text-muted-foreground">Left to use</dt>
+          <dd>
+            <span className="block text-2xl font-semibold tracking-tight">{money.left > 0 ? `A${aboutMinutes(money.left).slice(1)}` : "Nothing"}</span>
+            <span className="text-muted-foreground">
+              That is <span>{dollars(money.left)}</span>. Today you used <span>{dollars(money.usedToday)}</span>.
+            </span>
+          </dd>
         </dl>
         {money.held > 0 ? <p>{dollars(money.held)} is set aside for work that is running now.</p> : null}
         <WalletNotices money={money} offer={offer} />
         <div className="flex flex-wrap gap-2">
-          <PressButton
-            busy={work.busy}
-            onPress={() => work.run("POST /api/cloud/wallet/stopped", { asks: { stopped: !money.stopped } }, showWallet)}
-          >
-            {money.stopped ? "Allow work again" : "Stop all work"}
-          </PressButton>
-          <LinkButton href="/calls" strong>
-            Calls
+          {open && item !== null ? (
+            <PressButton
+              busy={work.busy}
+              onPress={() =>
+                work.attempt(async () => {
+                  const reply = await callCloud("POST /api/cloud/portal", {});
+                  return reply.ok ? leaveTo(reply.gives.url) : reply.refusal.message;
+                })
+              }
+            >
+              Change card or cancel
+            </PressButton>
+          ) : null}
+          <LinkButton href="/plans" strong={!open}>
+            {open && item !== null && Plans.voicesIncluded(item) > 0 ? "Get more minutes" : "See the plans"}
           </LinkButton>
-          <LinkButton href="/billing">Billing</LinkButton>
+          <LinkButton href="/billing">Limits and billing</LinkButton>
         </div>
         <Problem message={work.problem} />
-      </SystemWindow>
+      </Panel>
     </section>
   );
 }
 
-function KeyRow({ apiKey }: { readonly apiKey: KeyView }) {
-  const work = useWork();
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3">
-      <span className="min-w-0">
-        <span className="block font-bold break-words">{apiKey.name}</span>
-        <span className="block text-muted-foreground">
-          ends in {apiKey.lastFour}, {usedWords(apiKey.usedAt)}
-        </span>
-      </span>
-      <AskTwice
-        action="Remove"
-        question={`Remove the key ${apiKey.name}? It stops working at once and cannot come back.`}
-        yes="Yes, remove it"
-        busy={work.busy}
-        onYes={() => work.run("DELETE /api/cloud/keys/:id", { params: { id: apiKey.id } }, showAccount)}
-      />
-      <Problem message={work.problem} />
-    </li>
-  );
-}
-
-function ConnectSteps({ code }: { readonly code: string }) {
-  const { origin } = window.location;
-  const command = `${OWN_BLUEBOX} connect ${code}${origin === CLOUD_ADDRESS ? "" : ` --cloud ${origin}`}`;
-  return (
-    <ShownOnce title="Run this on your own computer" text={command} copyLabel="Copy the connect command">
-      It works once, for {String(CLOUD_LIMITS.connectCodeSeconds / 60)} minutes. Bluebox must be running there. This page
-      shows it when your computer is connected. From the source, write <code data-sys="monaco">pnpm bluebox</code> in place of{" "}
-      <code data-sys="monaco">{OWN_BLUEBOX}</code>. In the container, write{" "}
-      <code data-sys="monaco">docker compose exec bluebox bluebox</code>.
-    </ShownOnce>
-  );
-}
-
-function KeyHelp({ open }: { readonly open: boolean }) {
-  const { origin } = window.location;
-  return (
-    <details open={open} className="border-2 border-border p-3">
-      <summary className={cn("cursor-pointer font-bold", focusRing)}>How to use a key</summary>
-      <div className="flex flex-col items-start gap-3 pt-3">
-        <p>
-          Send the key with each request to <code data-sys="monaco">{origin}/v1</code>. Paste one of these into a terminal and
-          put your key in place of YOUR_KEY.
-        </p>
-        <Command
-          name="Turn text into sound"
-          text={`curl ${origin}/v1/audio/speech -H "Authorization: Bearer YOUR_KEY" -d '{"voice": "luna", "input": "Hello"}' -o hello.wav`}
-        />
-        <Command
-          name="Turn a sound file into text"
-          text={`curl ${origin}/v1/audio/transcriptions -H "Authorization: Bearer YOUR_KEY" -F file=@hello.wav`}
-        />
-        <p>Voices: {CLOUD_VOICES.join(", ")}.</p>
-        <p>{SPEECH_LIMITS}</p>
-      </div>
-    </details>
-  );
-}
-
-function SignInAgain({ what }: { readonly what: string }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p>{what} needs a sign-in from the last hour.</p>
-      <LinkButton href="/sign-in?next=/account">Sign in again</LinkButton>
-    </div>
-  );
-}
-
-function LinkRow({ link, freshCode }: { readonly link: LinkView; readonly freshCode: string | undefined }) {
-  const [code, setCode] = useState<string>();
-  const work = useWork();
-  const shownCode = link.codeWaiting ? (code ?? freshCode) : undefined;
-  const newCode = () =>
-    work.run("POST /api/cloud/links/:id/code", { params: { id: link.id } }, (gives) => {
-      setCode(gives.code);
-      showAccount(gives.account);
-      arrivals.reload();
-    });
-  return (
-    <li className="flex flex-col gap-3 border-t border-border py-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <span className="font-bold break-words">{link.name}</span>
-        <span className={link.status === "LinkOnline" ? "text-ok" : "text-muted-foreground"}>
-          {link.claimed ? LINK_STATUS[link.status] : "Waiting for your computer"}
-        </span>
-      </div>
-
-      {link.claimed ? (
-        <>
-          <div className="flex items-center gap-2">
-            <code data-sys="monaco" className="min-w-0 flex-1 break-all">
-              {link.address}
-            </code>
-            <CopyButton text={link.address} variant="subtle" ariaLabel={`Copy the address of ${link.name}`} />
-          </div>
-          <p>Give this address to your online agent. You approve each agent before it can do anything.</p>
-          <p className="text-muted-foreground">
-            This month: {counted(link.requestsThisMonth, "request")}, {counted(link.minutesThisMonth, "minute")} in use.
-          </p>
-          <p className="text-muted-foreground">
-            Allowed: {link.allowed.length === 0 ? "nothing" : link.allowed.map((each) => PERMISSION_WORDS[each].toLowerCase()).join("; ")}.
-            You change this on your own computer.
-          </p>
-          <div>
-            <h4 className="font-bold">Agents</h4>
-            {link.agents.length === 0 ? <p className="text-muted-foreground">No agent is approved yet.</p> : null}
-            <ul aria-label={`Agents of ${link.name}`}>
-              {link.agents.map((agent) => (
-                <li key={agent.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="min-w-0">
-                    <span className="block break-words">{agent.name}</span>
-                    <span className="block text-muted-foreground">
-                      approved {dayWords(agent.approvedAt)}, {usedWords(agent.usedAt)}
-                    </span>
-                  </span>
-                  <AskTwice
-                    action="Remove"
-                    question={`Remove the agent ${agent.name}? It loses access at once.`}
-                    yes="Yes, remove it"
-                    busy={work.busy}
-                    onYes={() =>
-                      work.run(
-                        "DELETE /api/cloud/links/:id/agents/:agent",
-                        { params: { id: link.id, agent: agent.id } },
-                        showAccount,
-                      )
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
-      ) : null}
-
-      {shownCode === undefined ? null : <ConnectSteps code={shownCode} />}
-
-      <div className="flex flex-wrap gap-2">
-        {link.claimed ? (
-          <AskTwice
-            action="Move this link to another computer"
-            question={`Move the link ${link.name} to another computer? The computer connected now stops as soon as the new one connects.`}
-            yes="Yes, show the command"
-            busy={work.busy}
-            onYes={newCode}
-          />
-        ) : (
-          <PressButton busy={work.busy} onPress={newCode}>
-            New connect command
-          </PressButton>
-        )}
-        <AskTwice
-          action="Remove the link"
-          question={`Remove the link ${link.name}? Its address and every agent on it stop at once.`}
-          yes="Yes, remove it"
-          busy={work.busy}
-          onYes={() => work.run("DELETE /api/cloud/links/:id", { params: { id: link.id } }, showAccount)}
-        />
-      </div>
-      <Problem message={work.problem} />
-    </li>
-  );
-}
-
-function ProjectWindow({ project, mayAddKeys }: { readonly project: ProjectView; readonly mayAddKeys: boolean }) {
-  const [newKey, setNewKey] = useState<string>();
-  const [newLink, setNewLink] = useState<{ readonly id: string | undefined; readonly code: string }>();
-  const keyWork = useWork();
-  const linkWork = useWork();
-  return (
-    <SystemWindow title={project.name} ariaLabel={`Project ${project.name}`} paneClassName="flex flex-col gap-8 p-5 sm:p-7">
-      <section
-        aria-label={`Links in ${project.name}`}
-        data-story='spec/core/link.md, "Story: Reach my own Bluebox from an online agent"'
-        className="flex flex-col gap-3"
-      >
-        <h3 className="text-xl font-bold">
-          Links
-        </h3>
-        <p>A link lets online agents use the Bluebox on your own computer. Your computer must be awake.</p>
-        <ul>
-          {project.links.map((link) => (
-            <LinkRow key={link.id} link={link} freshCode={newLink?.id === link.id ? newLink.code : undefined} />
-          ))}
-        </ul>
-        <NameForm
-          label="Name of the computer"
-          button="Make a link"
-          hint="Desk Mac"
-          busy={linkWork.busy}
-          onName={(name, form) =>
-            linkWork.run("POST /api/cloud/projects/:id/links", { params: { id: project.id }, asks: { name } }, (gives) => {
-              const before = new Set(project.links.map(({ id }) => id));
-              const made = gives.account.projects.flatMap(({ links }) => links).find(({ id }) => !before.has(id));
-              setNewLink({ id: made?.id, code: gives.code });
-              showAccount(gives.account);
-              arrivals.reload();
-            }, form)
-          }
-        />
-        <Problem message={linkWork.problem} />
-      </section>
-
-      <section
-        aria-label={`Keys in ${project.name}`}
-        data-story='spec/cloud/access.md, "Story: Open an account and keep my keys to myself"'
-        className="flex flex-col gap-3"
-      >
-        <h3 className="text-xl font-bold">
-          Keys
-        </h3>
-        <p>A key lets your own programs use hosted speech and the links in this project. Keep it secret.</p>
-        {newKey === undefined ? null : (
-          <ShownOnce title="Your new key" text={newKey} copyLabel="Copy the new key">
-            Copy it now. We keep only a fingerprint of it, so we cannot show it again.
-          </ShownOnce>
-        )}
-        <ul>
-          {project.keys.map((apiKey) => (
-            <KeyRow key={apiKey.id} apiKey={apiKey} />
-          ))}
-        </ul>
-        <KeyHelp open={newKey !== undefined} />
-        {mayAddKeys ? (
-          <NameForm
-            label="Name of the key"
-            button="Make a key"
-            hint="Laptop"
-            busy={keyWork.busy}
-            onName={(name, form) =>
-              keyWork.run("POST /api/cloud/projects/:id/keys", { params: { id: project.id }, asks: { name } }, (gives) => {
-                setNewKey(gives.key);
-                showAccount(gives.account);
-              }, form)
-            }
-          />
-        ) : (
-          <SignInAgain what="A new key" />
-        )}
-        <Problem message={keyWork.problem} />
-      </section>
-    </SystemWindow>
-  );
-}
-
-function ChargesWindow() {
+function PaymentsWindow() {
   const reply = useResource(wallet);
   if (reply?.ok !== true) return null;
   const charges = reply.gives.lines.flatMap((line) => {
@@ -323,7 +76,7 @@ function ChargesWindow() {
     return words === undefined ? [] : [{ at: line.at, ...words }];
   });
   return (
-    <SystemWindow title="Charges" ariaLabel="Charges" paneClassName="p-5 sm:p-7">
+    <Panel title="Payments">
       {charges.length === 0 ? <p>No money has come in or gone out yet.</p> : null}
       <ul>
         {charges.map(({ at, what, amount }, index) => (
@@ -340,28 +93,35 @@ function ChargesWindow() {
           </li>
         ))}
       </ul>
-    </SystemWindow>
+    </Panel>
   );
 }
 
-function YouWindow({ person }: { readonly person: AccountView }) {
+function SignInWindow({ person }: { readonly person: AccountView }) {
   const work = useWork();
-  const money = useResource(wallet);
-  const lost = [
-    ...(money?.ok === true && money.gives.plan.open ? [" Your plan ends at once."] : []),
-    ...(money?.ok === true && money.gives.left > 0
-      ? [` You still have ${dollars(money.gives.left)} to spend. It goes with the account.`]
-      : []),
-  ].join("");
   return (
     <section aria-label="You" data-story='spec/cloud/access.md, "Story: Open an account and keep my keys to myself"'>
-      <SystemWindow title="You" paneClassName="flex flex-col gap-4 p-5 sm:p-7">
-        <p className="break-words">Signed in as {person.email}</p>
-        <div className="flex flex-col gap-2">
-          <h3 className="text-xl font-bold">
-            Passkeys
-          </h3>
-          <p>A passkey signs you in with your fingerprint, face or device code. No email needed.</p>
+      <Panel title="Signing in">
+        <div>
+          <p className="break-words">Signed in as {person.email}</p>
+          {person.agreed === null ? null : (
+            <p className="text-sm text-muted-foreground">
+              On {dayWords(person.agreed.at)} you said that you are 18 or older and agree to the <a href="/terms">terms</a> and the{" "}
+              <a href="/privacy">privacy page</a>, version {String(person.agreed.version)}.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <PressButton busy={work.busy} onPress={() => work.run("DELETE /api/cloud/sessions", {}, leaveForGood)}>
+            Sign out
+          </PressButton>
+          <PressButton off={work.busy} onPress={() => work.run("DELETE /api/cloud/sessions/all", {}, leaveForGood)}>
+            Sign out on every device
+          </PressButton>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-border pt-5">
+          <h3 className="text-lg font-semibold">Sign in faster with your face or fingerprint</h3>
+          <p className="text-muted-foreground">Then you need no code from your email. This is also called a passkey.</p>
           <ul>
             {person.passkeys.map((passkey) => (
               <li key={passkey.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3">
@@ -380,12 +140,12 @@ function YouWindow({ person }: { readonly person: AccountView }) {
             ))}
           </ul>
           {!passkeysWork() ? null : !person.mayAddKeys ? (
-            <SignInAgain what="A new passkey" />
+            <SignInAgain what="A new passkey" next="/account" />
           ) : (
             <NameForm
-              label="Name of the passkey"
-              button="Add a passkey"
-              hint="This laptop"
+              label="Name of this device"
+              button="Switch it on"
+              hint="My phone"
               busy={work.busy}
               onName={(name, form) =>
                 work.attempt(async () => {
@@ -398,67 +158,56 @@ function YouWindow({ person }: { readonly person: AccountView }) {
             />
           )}
         </div>
-        <div className="flex flex-wrap gap-2 border-t-2 border-border pt-4">
-          <PressButton busy={work.busy} onPress={() => work.run("DELETE /api/cloud/sessions", {}, () => leaveTo("/"))}>
-            Sign out
-          </PressButton>
-          <PressButton busy={work.busy} onPress={() => work.run("DELETE /api/cloud/sessions/all", {}, () => leaveTo("/"))}>
-            Sign out on every device
-          </PressButton>
-          {person.owner ? <LinkButton href="/desk">Owner page</LinkButton> : null}
-          <AskTwice
-            action="Delete account"
-            question={`Delete account and everything in it? Links and keys stop at once. This cannot be undone.${lost}`}
-            yes="Yes, delete it"
-            busy={work.busy}
-            onYes={() => work.run("DELETE /api/cloud/account", {}, () => leaveTo("/"))}
-          />
-        </div>
         <Problem message={work.problem} />
-      </SystemWindow>
+      </Panel>
     </section>
   );
 }
 
-function NewProjectWindow() {
+function LeaveWindow() {
   const work = useWork();
+  const money = useResource(wallet);
+  const lost = [
+    ...(money?.ok === true && money.gives.plan.open ? [" Your plan ends at once."] : []),
+    ...(money?.ok === true && money.gives.left > 0 ? [` You still have ${dollars(money.gives.left)} to spend. It goes with the account.`] : []),
+  ].join("");
   return (
-    <SystemWindow title="New project" ariaLabel="New project" paneClassName="flex flex-col gap-3 p-5 sm:p-7">
-      <p>Projects keep keys and links apart. All of them share one balance.</p>
-      <NameForm
-        label="Name of the project"
-        button="Make a project"
-        hint="Reception"
-        busy={work.busy}
-        onName={(name, form) => work.run("POST /api/cloud/projects", { asks: { name } }, showAccount, form)}
-      />
+    <Panel title="Leave Bluebox">
+      <p className="text-muted-foreground">This deletes your voices, your keys and your account.</p>
+      <div>
+        <AskTwice
+          action="Delete account"
+          question={`Delete account and everything in it? Your voices, links and keys stop at once. This cannot be undone.${lost}`}
+          yes="Yes, delete it"
+          busy={work.busy}
+          onYes={() => work.run("DELETE /api/cloud/account", {}, leaveForGood)}
+        />
+      </div>
       <Problem message={work.problem} />
-    </SystemWindow>
+    </Panel>
   );
-}
-
-function LookForComputers() {
-  useResource(arrivals);
-  return null;
 }
 
 export default function AccountPage() {
   return (
-    <Page>
+    <Page at="/account">
       <SignedIn next="/account">
         {(person, offer) => (
           <>
-            <LookForComputers />
             <PageTitle>Your account</PageTitle>
             <Loaded from={wallet} next="/account">
-              {(money) => <MoneyWindow money={money} offer={offer} />}
+              {(money) => <PlanWindow money={money} offer={offer} />}
             </Loaded>
-            {person.projects.map((project) => (
-              <ProjectWindow key={project.id} project={project} mayAddKeys={person.mayAddKeys} />
-            ))}
-            <NewProjectWindow />
-            <ChargesWindow />
-            <YouWindow person={person} />
+            <PaymentsWindow />
+            <SignInWindow person={person} />
+            <Panel title="For developers">
+              <p className="text-muted-foreground">Keys for the Bluebox program on your Mac, and links that let online agents reach it.</p>
+              <div className="flex flex-wrap gap-2">
+                <LinkButton href="/keys">Keys and links</LinkButton>
+                {person.owner ? <LinkButton href="/desk">Owner page</LinkButton> : null}
+              </div>
+            </Panel>
+            <LeaveWindow />
           </>
         )}
       </SignedIn>

@@ -1,4 +1,4 @@
-// spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"; spec/console/index.md, "Story: Choose between running Bluebox myself and paying for hosting"; spec/console/index.md, "Story: Start calling as myself from any page"
+// spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"; spec/console/index.md, "Story: Choose between running Bluebox myself and paying for hosting"
 import { always } from "@antithesishq/bombadil";
 import { extract } from "@antithesishq/bombadil/browser";
 
@@ -14,13 +14,19 @@ const homeHref = extract(
   (state) => state.document.querySelector('a[aria-label="bluebox Home"]')?.getAttribute("href") ?? "",
 );
 
-const buyingButtons = extract((state) => state.document.querySelectorAll('a[href^="/billing"]').length);
+const buyingButtons = extract(
+  (state) =>
+    state.document.querySelectorAll('a[href^="/billing"]').length +
+    Array.from(state.document.querySelectorAll("button")).filter((button) => /^(?:Pay|Add) \$/.test(button.textContent)).length,
+);
 
 export const nothingIsSoldAwayFromTheHostedService = always(() => buyingButtons.current === 0);
 
 export const homeBrandAlwaysLinksToRoot = always(() => homeHref.current === "/");
 
-export const theFrontPageAlwaysOffersAStart = always(() => pathname.current !== "/" || startCount.current > 0);
+export const allNineAgentLaunchersStayVisible = always(
+  () => pathname.current !== "/developers" || launcherCount.current === 9,
+);
 
 export const zeroPersonalDataLeaks = always(
   () =>

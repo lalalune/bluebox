@@ -1,34 +1,50 @@
-import { defineCommand, parsePortFlag } from "../runner.ts";
+import { LOCAL_FLAG, defineCommand, parsePortFlag, refuseLocalFlags, type CliContext } from "../runner.ts";
+
+async function askForName(ctx: CliContext): Promise<string> {
+  const { createInterface } = await import("node:readline/promises");
+  const lines = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    ctx.io.writeErr('Your name, please. The other side hears it first: "Hi, I\'m an AI, calling for Dave."\n');
+    return await lines.question("Your name: ");
+  } finally {
+    lines.close();
+  }
+}
 
 export const callCommand = defineCommand({
   name: "call",
-  summary: "Rehearse, prepare, dial, live-stream, inspect, hang up, or emergency-kill Bluebox phone calls",
-  usage: "bluebox call <rehearse|prepare|dial|live|status|hangup|kill-all> [--data-dir <dir>] [--to <number-or-contact>] [--objective <text>] [--voice <id>] [--mode Rehearsal|MacContinuity|Carrier] [--llm-url <url>] [--id <callId>] [--confirm] [--dry-run] [--auto-ui] [--json]",
+  summary: "Call somebody, practise, look at calls, hang up, or stop everything",
+  usage: "bluebox call <rehearse|prepare|dial|live|status|hangup|kill-all> [--data-dir <dir>] [--to <number-or-contact>] [--objective <text>] [--for <your name>] [--voice <id>] [--mode Rehearsal|MacContinuity|Carrier] [--id <callId>] [--confirm] [--dry-run] [--auto-ui] [--json]",
   flags: {
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory" },
     to: { kind: "string", description: "Destination phone number (E.164/NANP) or macOS Contact name (for live)" },
     objective: { kind: "string", description: "Plain-English purpose of the call" },
-    voice: { kind: "string", short: "v", description: "Voice ID (default af_heart)" },
+    "hold-minutes": { kind: "string", description: "How long to wait on hold, 1 to 25 minutes (default 20)" },
+    for: { kind: "string", description: "For live: your name. The other side hears it first: \"Hi, I'm an AI, calling for Dave.\" Bluebox remembers it" },
+    voice: { kind: "string", short: "v", description: "Id of one of your voices (default: your newest one)" },
     mode: { kind: "string", description: "Call mode: Rehearsal | MacContinuity | Carrier" },
     id: { kind: "string", description: "Call ID (for dial, status, hangup, or prepare). For live: a prepared call, whose number, task, voice and kind are used" },
     "idempotency-key": { kind: "string", description: "Optional idempotency key" },
     "caller-turn": { kind: "string", description: "Simulated caller turn for rehearsal" },
-    "llm-url": { kind: "string", description: "Explicit OpenAI-compatible brain URL (for call live and rehearse)" },
-    "llm-model": { kind: "string", description: "Explicit brain model ID (for call live and rehearse)" },
+    "llm-url": { kind: "string", description: "Address of your own OpenAI-compatible brain (for call live and rehearse, with --local)" },
+    "llm-model": { kind: "string", description: "Name of its model (with --local)" },
     "sip-host": { kind: "string", description: "Direct SIP trunk host (Telnyx, Twilio SIP, VoIP.ms, SignalWire)" },
     "sip-port": { kind: "string", description: "Direct SIP trunk UDP port (default 5060)" },
     "sip-user": { kind: "string", description: "Direct SIP trunk username" },
     "sip-from": { kind: "string", description: "Direct SIP caller ID / From number" },
-    "bluebox-url": { kind: "string", description: "Bluebox daemon URL (default http://127.0.0.1:4290)" },
+    "bluebox-url": { kind: "string", description: "Address of the voices on this computer (default http://127.0.0.1:4290, with --local)" },
     monitor: { kind: "string", description: "Optional local monitor speaker device (omitted by default to keep calls silent and avoid AEC echo)" },
     "audible-tap": { kind: "boolean", description: "Keep tapped Phone/FaceTime audio audible on speakers instead of muting locally" },
     output: { kind: "string", description: "Virtual mic device (default BlackHole 2ch)" },
-    "dry-run": { kind: "boolean", description: "Verify contact, policy, and brain latency without dialing" },
+    "dry-run": { kind: "boolean", description: "Try the number, the voice and the first words without calling anybody" },
     "auto-ui": { kind: "boolean", description: "Attempt non-activating AXPress via bluebox-phone-ui for Phone Call/End" },
-    confirm: { kind: "boolean", description: "For hangup: you closed the phone line by hand. Bluebox still presses End first, and when it cannot see the line itself it asks you with Touch ID or password" },
+    local: LOCAL_FLAG,
+    confirm: { kind: "boolean", description: "For hangup: you closed the phone line by hand. Bluebox still presses End first, and takes your word only when it cannot see the line itself" },
   },
   run: async ({ flags, positionals }, ctx) => {
     const sub = positionals[0] ?? "status";
+    const refused = flags.local ? undefined : refuseLocalFlags(flags, ["llm-url", "llm-model", "bluebox-url"]);
+    if (refused !== undefined) return refused;
     if (sub === "live") {
       if (flags.mode !== undefined && flags.mode !== "Carrier" && flags.mode !== "MacContinuity") {
         return {
@@ -47,10 +63,10 @@ export const callCommand = defineCommand({
 
     const [
       { Call, DEFAULT_VOICE_ID, REHEARSAL_DEFAULT_DESTINATION, isVoiceId },
-      { createApprovalDesk, createCallOrchestrator, describeStrandedCall, spendApproval },
+      { createCallOrchestrator, describeStrandedCall, spendApproval },
       { createLiveCallBrain },
       { Effect },
-      { GENERAL_CALL_TASK, createCliTransports, createCliVoiceClient, describeStillRunning, resolveDataDir, withBlueboxStore },
+      { GENERAL_CALL_TASK, approvalDeskOf, createCliTransports, createCliVoiceClient, describeStillRunning, resolveDataDir, withBlueboxStore },
     ] = await Promise.all([
       import("@bluebox/core"),
       import("@bluebox/phone"),
@@ -65,15 +81,17 @@ export const callCommand = defineCommand({
     const dataDir = resolveDataDir(flags["data-dir"], ctx.cwd);
 
     return withBlueboxStore(dataDir, async (store) => {
-      const approvals = (ctx.makeApprovalDesk ?? createApprovalDesk)(store);
+      const approvals = approvalDeskOf(ctx, store);
       const orchestrator = createCallOrchestrator({
         store,
         brain: await createLiveCallBrain({
+          dataDir,
+          local: flags.local,
           ...(flags["llm-url"] ? { explicitUrl: flags["llm-url"] } : {}),
           ...(flags["llm-model"] ? { explicitModel: flags["llm-model"] } : {}),
         }),
         approvals,
-        transports: createCliTransports(dataDir, createCliVoiceClient({ dataDir })),
+        transports: createCliTransports(dataDir, createCliVoiceClient({ dataDir, local: flags.local })),
       });
 
       if (sub === "status") {
@@ -177,7 +195,11 @@ export const callCommand = defineCommand({
       }
 
       if (sub === "live") {
-        const { runLiveCallCommand, takePreparedCall } = await import("./call-live.ts");
+        const [{ runLiveCallCommand, takePreparedCall }, { noteInWords, writeCallNote }, { readHostedAccess }] = await Promise.all([
+          import("./call-live.ts"),
+          import("../call-note.ts"),
+          import("../hosted.ts"),
+        ]);
         const destination = flags.to ?? positionals[1];
         if (flags.id !== undefined && [destination, flags.objective, flags.voice, flags.mode].some((given) => given !== undefined)) {
           return {
@@ -195,14 +217,17 @@ export const callCommand = defineCommand({
         const sipPortRes = flags["sip-port"]
           ? parsePortFlag(flags["sip-port"], 5060, { allowZero: false, flagName: "--sip-port" })
           : undefined;
-        return runLiveCallCommand(
+        let placed = "";
+        const result = await runLiveCallCommand(
           store,
           {
             to: destination ?? "",
             voiceId: flags.voice ?? DEFAULT_VOICE_ID,
             objective: flags.objective ?? GENERAL_CALL_TASK,
+            holdMinutes: Math.floor(Number(flags["hold-minutes"] ?? 0)) || 0,
             blueboxUrl: flags["bluebox-url"] ?? process.env.BLUEBOX_URL ?? "http://127.0.0.1:4290",
             dataDir,
+            local: flags.local,
             ...(modeChoice ? { mode: modeChoice } : {}),
             ...(flags["sip-host"] ? { sipHost: flags["sip-host"] } : {}),
             ...(sipPortRes?.ok ? { sipPort: sipPortRes.value } : {}),
@@ -215,10 +240,19 @@ export const callCommand = defineCommand({
             audibleTap: flags["audible-tap"] === true,
             ...(flags.monitor ? { monitorDevice: flags.monitor } : {}),
             outputDevice: flags.output ?? "BlackHole 2ch",
+            ...(flags.for === undefined ? {} : { callerName: flags.for }),
+            ...(process.stdin.isTTY && !ctx.json ? { askForName: () => askForName(ctx) } : {}),
+            onPlaced: (callId) => {
+              placed = callId;
+            },
             ...prepared?.options,
           },
           ctx,
         );
+        if (placed === "") return result;
+        const note = await writeCallNote({ store, callId: placed, access: () => (flags.local ? undefined : readHostedAccess(dataDir)) });
+        if (note === undefined || !result.ok) return result;
+        return { ...result, data: { ...(result.data as object), ...note }, lines: [...(result.lines ?? []), `What came out: ${noteInWords(note)}`] };
       }
 
       if (sub === "hangup") {
@@ -257,7 +291,7 @@ export const callCommand = defineCommand({
           ok: true,
           data: result,
           lines: [
-            `Kill switch engaged; terminated ${String(result.killedCallIds.length)} call(s), leaseReleased=${String(result.releasedLease)}`,
+            `Stopped. ${String(result.killedCallIds.length)} call(s) ended. The next call works at once.`,
           ],
         };
       }

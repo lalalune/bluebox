@@ -3,10 +3,14 @@ import type { D1Database } from "@cloudflare/workers-types"
 import type { WalletView } from "@bluebox/core"
 import { dayLimitOn, left, heldNow } from "../../gen/cloud__money.ts"
 import type { OpenHandlers, OwnerHandlers, PersonHandlers } from "../handlers.vibe"
+import { invite, letTheNextIn } from "../access/line.vibe"
 import { countTry } from "../access/tries.vibe"
+import { viewFree } from "../free/calls.vibe"
 import { Refused, afterwards, readFields, textField, type Asked, type Person, type PlainRoute } from "../http.vibe"
 import { hangUpLinks } from "../links/links.vibe"
-import { deskView, finishNote, isDeskSwitch, setDeskSwitch, setHold, setHouseLimit } from "./desk.vibe"
+import { setNever } from "../never/never.vibe"
+import { deleteRemovedVoices, deleteVoicesOfHeld } from "../voices/voices.vibe"
+import { deskView, finishNote, isDeskSwitch, setDeskSwitch, setFreeLimit, setHold, setHouseLimit } from "./desk.vibe"
 import { readDesk, readPlan } from "./gate.vibe"
 import { arrived, buy, customerPage, hasArrived, offer } from "./sale.vibe"
 import { paymentsAreTests } from "./stripe.vibe"
@@ -50,8 +54,9 @@ effect function walletView(db: D1Database, accountId: string, now: number): Wall
     tryPromise(() =>
       db
         .prepare(
-          `SELECT at, kind, meter, units, amount, project_id AS projectId FROM wallet_lines
-           WHERE account_id = ? AND NOT (kind = 'payment' AND amount = 0) ORDER BY seq DESC LIMIT ?`,
+          `SELECT at, CASE WHEN kind = 'finish' AND amount = 0 THEN 'release' ELSE kind END AS kind,
+             meter, units, amount, project_id AS projectId
+           FROM wallet_lines WHERE account_id = ? AND NOT (kind = 'payment' AND amount = 0) ORDER BY seq DESC LIMIT ?`,
         )
         .bind(accountId, MOST_LINES)
         .all<WalletView["lines"][number]>(),
@@ -67,12 +72,13 @@ effect function walletView(db: D1Database, accountId: string, now: number): Wall
     frozen: wallet.frozen,
     disputed: disputed !== null && disputed.count > 0,
     plan: { item, paidUntil, ending, open },
+    freeCall: try viewFree(db, { accountId, mac: undefined, hasEverPaid: wallet.payments.length > 0 }, now),
     lines,
   }
 }
 
 export const moneyOpenCalls: OpenHandlers<"GET /api/cloud/offer"> = {
-  "GET /api/cloud/offer": effect ({ env }) => ({ gives: try offer(env) }),
+  "GET /api/cloud/offer": effect ({ env, now }) => ({ gives: try offer(env, now) }),
 }
 
 export const moneyPersonCalls: PersonHandlers<
@@ -155,10 +161,40 @@ export const moneyOwnerCalls: OwnerHandlers = {
     }
     return { gives: try deskView(env, now) }
   },
+  "POST /api/cloud/desk/free-limit": effect ({ env, now, request }) => {
+    const { micros } = try readFields(request)
+    if (typeof micros !== "number") {
+      throw new Refused({ code: "BAD_REQUEST" })
+    }
+    try setFreeLimit(env.DB, micros)
+    if ((try readDesk(env.DB)).freeLimit !== micros) {
+      throw new Refused({ code: "BAD_REQUEST" })
+    }
+    return { gives: try deskView(env, now) }
+  },
   "POST /api/cloud/desk/freeze": effect ({ env, now, request }) => {
     const fields = try readFields(request)
     const accountId = try setHold(env.DB, try textField(fields, "email", 254), try flag(fields, "frozen"), now)
     try hangUpLinks(env, now, accountId)
+    return { gives: try deskView(env, now) }
+  },
+  "POST /api/cloud/desk/let-in": effect (asked) => {
+    try letTheNextIn(asked)
+    return { gives: try deskView(asked.env, asked.now) }
+  },
+  "POST /api/cloud/desk/invite": effect (asked) => {
+    try invite(asked, try textField(try readFields(asked.request), "email", 254))
+    return { gives: try deskView(asked.env, asked.now) }
+  },
+  "POST /api/cloud/desk/voices": effect (asked) => {
+    const { env, now, request } = asked
+    try deleteVoicesOfHeld(env.DB, try textField(try readFields(request), "email", 254), now)
+    afterwards(asked, deleteRemovedVoices(env, now))
+    return { gives: try deskView(env, now) }
+  },
+  "POST /api/cloud/desk/never": effect ({ env, now, request }) => {
+    const fields = try readFields(request)
+    try setNever(env, try textField(fields, "number", 40), try flag(fields, "on"), now)
     return { gives: try deskView(env, now) }
   },
   "POST /api/cloud/desk/done": effect ({ env, now, request }) => {

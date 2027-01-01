@@ -1,20 +1,29 @@
 // spec/cloud/money.md, "Story: Pay first, then use"; spec/cloud/money.md, "Story: Buy a plan or a top-up and get exactly that"
 import type { D1Database } from "@cloudflare/workers-types"
 import { CLOUD_LIMITS } from "@bluebox/core"
+import { many, one, sql, together } from "../db.vibe"
+import { eachOnItsOwn } from "../each.vibe"
 import type { Env } from "../env.vibe"
 import type { Refused } from "../http.vibe"
 import { settledForOwner, tellOwner } from "./attention.vibe"
 import { isEnding, settlePayment, syncPlan } from "./payments.vibe"
 import { PaymentIntent, Reversal, Subscription, listStripe, stripeReady } from "./stripe.vibe"
-import { dayOf, release, type Held } from "./wallet.vibe"
+import { costOf, dayOf, release, type Held } from "./wallet.vibe"
 
 const COMPARED_SECONDS = 604_800
 const ON_ITS_WAY_SECONDS = 600
 const CLOCK_SLACK_MS = 60_000
 const REMEMBERED_SECONDS = 2_592_000
 const MOST_JOBS_AT_ONCE = 100
+const MOST_SETTLED_IN_ONE_GO = 50
+const SETTLED_AT_ONCE = 5
 const LATE_NOTE = "stripe:late"
 const UNFINISHED_NOTE = "stripe:unfinished"
+
+interface Unsettled {
+  readonly kind: "payment" | "plan"
+  readonly id: string
+}
 
 interface Known {
   readonly id: string
@@ -23,31 +32,31 @@ interface Known {
   readonly asOf: number
 }
 
-effect function giveBackOpenJobs(db: D1Database, now: number): void!! {
-  const { results } = try orDie(
-    tryPromise(() =>
-      db
-        .prepare(
-          `SELECT wallets.account_id AS accountId, job.hold_id AS holdId, job.amount AS amount, job.day AS day
-           FROM wallets
-           JOIN json_each(wallets.state, '$.holds') AS open
-           JOIN wallet_lines AS job
-             ON job.account_id = wallets.account_id AND job.kind = 'hold'
-             AND job.hold_id = json_extract(open.value, '$.id')
-           WHERE json_array_length(wallets.state, '$.holds') > 0 AND job.service IS NOT 'Calls' AND job.at <= ?
-           LIMIT ?`,
-        )
-        .bind(now - CLOUD_LIMITS.staleHoldSeconds, MOST_JOBS_AT_ONCE)
-        .all<Pick<Held, "accountId" | "holdId" | "amount" | "day">>(),
-    ),
-  )
-  for (const job of results) {
-    release(db, job, now) catch effect (refused) => {
-      if (refused.code !== "BAD_REQUEST") {
-        try logWarning(`A job left open was not given back: ${refused.code}`)
-      }
+type OpenJob = Pick<Held, "accountId" | "holdId" | "amount" | "day" | "meter"> & { readonly units: number }
+
+effect function giveBack(db: D1Database, job: OpenJob, now: number): void!! {
+  release(db, job, now, { lost: costOf(job.meter, job.units) }) catch effect (refused) => {
+    if (refused.code !== "BAD_REQUEST") {
+      try logWarning(`A job left open was not given back: ${refused.code}`)
     }
   }
+}
+
+effect function giveBackOpenJobs(db: D1Database, now: number): void!! {
+  const open = try many<OpenJob>(
+    db,
+    `SELECT wallets.account_id AS accountId, job.hold_id AS holdId, job.amount AS amount, job.day AS day, job.meter AS meter, job.units AS units
+     FROM wallets
+     JOIN json_each(wallets.state, '$.holds') AS open
+     JOIN wallet_lines AS job
+       ON job.account_id = wallets.account_id AND job.kind = 'hold'
+       AND job.hold_id = CASE WHEN open.type = 'object' THEN json_extract(open.value, '$.id') END
+     WHERE json_array_length(wallets.state, '$.holds') > 0 AND job.at <= ?
+     ORDER BY RANDOM() LIMIT ?`,
+    now - CLOUD_LIMITS.staleHoldSeconds,
+    MOST_JOBS_AT_ONCE,
+  )
+  try eachOnItsOwn(open, "A job left open was not given back", (job) => giveBack(db, job, now))
 }
 
 effect function paymentsToSettle(env: Env, now: number): readonly string[]!Refused {
@@ -112,60 +121,89 @@ effect function plansToSync(env: Env): readonly string[]!Refused {
   ]
 }
 
-effect function compareWithStripe(env: Env, now: number): void!Refused {
+effect function asJson(ids: readonly string[]): string!! {
+  return try orDie(Effect.try(() => JSON.stringify(ids)))
+}
+
+effect function listWhoDiffers(env: Env, now: number): boolean!Refused {
+  const { DB: db } = env
+  const day = dayOf(now)
+  const state = try one<{ readonly day: number }>(db, "SELECT compared_day AS day FROM stripe_state WHERE id = 1")
+  if (state === null || state.day >= day) {
+    return false
+  }
+  const payments = try asJson(try paymentsToSettle(env, now))
+  const plans = try asJson(try plansToSync(env))
+  try together(db, [
+    sql(db, "INSERT OR IGNORE INTO unsettled (kind, id) SELECT 'payment', value FROM json_each(?)", payments),
+    sql(db, "INSERT OR IGNORE INTO unsettled (kind, id) SELECT 'plan', value FROM json_each(?)", plans),
+    sql(db, "DELETE FROM stripe_events WHERE received_at < ?", now - REMEMBERED_SECONDS),
+    sql(db, "UPDATE stripe_state SET compared_day = ? WHERE id = 1", day),
+  ])
+  return true
+}
+
+effect function settleWhoIsLeft(env: Env, now: number): number!! {
+  const { DB: db } = env
+  const left = try many<Unsettled>(db, "SELECT kind, id FROM unsettled ORDER BY RANDOM() LIMIT ?", MOST_SETTLED_IN_ONE_GO)
   let repaired = 0
-  for (const paymentId of try paymentsToSettle(env, now)) {
-    repaired += (try settlePayment(env, paymentId, now)) ? 1 : 0
+  try Effect.exit(
+    eachOnItsOwn(
+      left,
+      "A payment or a plan was not settled with Stripe",
+      effect ({ kind, id }) => {
+        if (kind === "payment") {
+          const isRepaired = try settlePayment(env, id, now)
+          repaired += isRepaired ? 1 : 0
+        } else {
+          try syncPlan(env, id, now)
+          repaired += 1
+        }
+        try together(db, [sql(db, "DELETE FROM unsettled WHERE kind = ? AND id = ?", kind, id)])
+      },
+      SETTLED_AT_ONCE,
+    ),
+  )
+  return repaired
+}
+
+effect function compareWithStripe(env: Env, now: number): void!! {
+  if (!stripeReady(env)) {
+    return
   }
-  for (const accountId of try plansToSync(env)) {
-    try syncPlan(env, accountId, now)
-    repaired += 1
+  const { DB: db } = env
+  const listed = try Effect.exit(listWhoDiffers(env, now))
+  if (Exit.isFailure(listed)) {
+    try logError("The daily comparison with Stripe could not be made", listed.cause)
   }
-  if (repaired === 0) {
-    try settledForOwner(env.DB, [LATE_NOTE], now)
+  const repaired = try settleWhoIsLeft(env, now)
+  if (repaired > 0) {
+    try tellOwner(
+      db,
+      LATE_NOTE,
+      `Some messages from Stripe did not arrive. The daily comparison put ${repaired} right. Check the webhook in Stripe.`,
+      now,
+    )
+  } else if (Exit.isSuccess(listed) && listed.value) {
+    try settledForOwner(db, [LATE_NOTE], now)
+  }
+  const waiting = try one<Unsettled>(db, "SELECT kind, id FROM unsettled LIMIT 1")
+  if (Exit.isSuccess(listed) && waiting === null) {
+    try settledForOwner(db, [UNFINISHED_NOTE], now)
     return
   }
   try tellOwner(
-    env.DB,
-    LATE_NOTE,
-    `Some messages from Stripe did not arrive. The daily comparison put ${repaired} right. Check the webhook in Stripe.`,
+    db,
+    UNFINISHED_NOTE,
+    "The daily comparison with Stripe is not finished for everybody. Whoever is left is tried again every five minutes. Look at the logs in Cloudflare.",
     now,
   )
 }
 
-effect function forgetOldEvents(db: D1Database, now: number): void!! {
-  try orDie(
-    tryPromise(() => db.prepare("DELETE FROM stripe_events WHERE received_at < ?").bind(now - REMEMBERED_SECONDS).run()),
-  )
-}
-
-effect function compareOnceADay(env: Env, now: number): void!! {
-  const day = dayOf(now)
-  if (!stripeReady(env)) {
-    return
-  }
-  const { meta } = try orDie(
-    tryPromise(() =>
-      env.DB.prepare("UPDATE stripe_state SET compared_day = ?1 WHERE id = 1 AND compared_day < ?1").bind(day).run(),
-    ),
-  )
-  if (meta.changes === 0) {
-    return
-  }
-  const done =
-    (compareWithStripe(env, now) |> Effect.as(%, true)) catch effect () => {
-      try orDie(tryPromise(() => env.DB.prepare("UPDATE stripe_state SET compared_day = 0 WHERE id = 1").run()))
-      return false
-    }
-  if (done) {
-    try forgetOldEvents(env.DB, now)
-    try settledForOwner(env.DB, [UNFINISHED_NOTE], now)
-  } else {
-    try tellOwner(env.DB, UNFINISHED_NOTE, "The daily comparison with Stripe did not finish. It is tried again every five minutes.", now)
-  }
-}
-
 export effect function tidyMoney(env: Env, now: number): void!! {
-  try giveBackOpenJobs(env.DB, now)
-  try compareOnceADay(env, now)
+  const jobs = try Effect.exit(giveBackOpenJobs(env.DB, now))
+  try compareWithStripe(env, now)
+  if (Exit.isFailure(jobs)) {
+    try Effect.failCause(jobs.cause)
+  }
 }

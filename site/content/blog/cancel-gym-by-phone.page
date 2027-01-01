@@ -1,0 +1,88 @@
+---
+path: /blog/cancel-gym-by-phone
+week: 1
+search: cancel gym membership by phone
+title: Cancel a gym by phone: which chains allow it
+description: Some gyms take a phone call, some want a letter, some want to see your face. What each chain says itself, with the day we checked.
+h1: Joining took a minute. Now try leaving.
+lead: You can join a gym at 3 in the morning, on your phone, in bed, next to a pizza. Leaving is a different sport. Our friend Dave tried it by phone. [He is still a member](/dave).
+card: What the gyms say on their own pages, and the words for the call.
+needs: gymsCheckedByHand
+waits: A person has to open every gym's page first and then write the day into data/truth.json.
+next: /blog/what-to-say, /blog/get-your-refund-by-phone, /blog/stop-waiting-on-hold, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+It depends on the chain, and often on the single club. Crunch and Equinox name the phone as a way to cancel. Gold's Gym has a form, and then somebody from your gym contacts you. Your contract beats every page on the internet, including this one. And take the phone number from the contract, never from a search result.
+:::
+
+## What the chains say themselves
+
+| Gym | By phone? | What else they take |
+| --- | --- | --- |
+| Crunch | Yes, you call your own club{{^crunch}} | In person. Some clubs let you do it in the member portal. The rules differ by place |
+| Equinox | Yes, through its concierge{{^equinox}} | In the club, by letter, by email or in your account. How early you must say it differs by state |
+| Gold's Gym | Not as the way to start{{^golds-faq}} | {{golds}}. Each gym handles it by itself, and somebody from yours contacts you to finish it |
+| Orangetheory | Ask your studio | The page for leaving tells you to {{orange}} |
+
+We only list chains whose own page we could read. Planet Fitness and 24 Hour Fitness did not let our reader in, so they are not here. Other websites have opinions about them, and the opinions do not agree with each other.
+
+## The one that got sued
+
+In {{ftc-la}} the US consumer agency FTC took LA Fitness to court. It says that members had to cancel in person or by mail, that in the club only one certain employee could do it, and that staff were trained to refuse when people asked by phone or email. The company calls the claims {{la-reply}} and says that members can cancel online now. In April 2026 the judge said in a first, tentative order that the case goes on, and the company asked him to think again{{^la-2026}}. We found no final decision.
+
+So if a gym tells you that you must come in and find Kyle, and Kyle works Tuesdays from 10 to 11: it is not you.
+
+## Watch out for the wrong number
+
+We searched for how to cancel a few big gyms. The results were full of pages with a phone number right in the headline. One of them gave the same number for LA Fitness and for 24 Hour Fitness. Two rival gyms do not share a phone.
+
+We don't know who picks up there. We are fairly sure it is not a gym. Do not call such a number, and give nobody there your card. The right number stands in your contract, on your bank statement or on the club's own page.
+
+## The words
+
+::: script
+You: Hi, this is Ann Miller. I want to cancel my membership, please, from the end of this month.
+They: Oh no. Can I ask why?
+You: I don't use it any more. What do you need from me to cancel it now?
+They: I could freeze it for three months.
+You: That's kind, but no. Please cancel it.
+They: You have to do that in person.
+You: Okay. Where does it say that in my contract? And who do I ask for, and when is that person there?
+You, at the end: Could you send me that by email while we're both here?
+:::
+
+"Freeze" is a trap with good manners. In three months you will pay again, and you will not have gone either.
+
+You can put your own name in and copy the text [here](/blog/what-to-say).
+
+## Before you call, and after
+
+- Have your member number, the contract, and the card or account they charge.
+- Look in the contract for two things: how you may cancel, and how many days before.
+- Look for a yearly fee. You want to be gone before that day, not after it.
+- Write down who you talked to, when, and what they said.
+- Ask for it in writing. If nothing comes, send a letter yourself, with proof that it arrived. Old-fashioned, and hard to argue with.
+- Look at your bank statement next month. If they charge you anyway, [here is what to do](/blog/get-your-refund-by-phone).
+
+## Can an AI do it for you?
+
+It can make the call and say the words. It cannot stand in the club, and it cannot sign a letter. Where a gym wants to see your face, it will have to be your face.
+
+::: unless open
+Bluebox is made for calls like this one, and it is not open yet. We don't claim that it can cancel at every gym. Nobody honest can.
+:::
+
+## Questions
+
+::: faq
+Q: Can I just stop paying?
+A: Then you still have a contract, and now also a debt. Cancel first, in writing. After that you can argue about money with a clear head.
+Q: The gym says it never got my cancellation. Now what?
+A: This is why you wrote down the name and the day. Send it again with proof that it arrives, and say in it when you called the first time and with whom.
+Q: I moved away. Does that help?
+A: Often it does. Many contracts have a rule for moving. Look for the word "relocation", and expect to show a paper with your new address.
+:::
+
+::: bluebox

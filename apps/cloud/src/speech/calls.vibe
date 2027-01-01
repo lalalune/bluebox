@@ -1,44 +1,55 @@
-// spec/core/plans.md, "Story: See what hosting costs"; spec/cloud/money.md, "Story: Pay first, then use / Money is set aside before the work and charged once, only when the work succeeds"
+// spec/core/plans.md, "Story: See what hosting costs"; spec/cloud/ears.md, "Story: Be heard right and at once"; spec/cloud/voices.md, "Story: Speak with my own copied voice"; spec/cloud/money.md, "Story: Pay first, then use / Money is set aside before the work and charged once, only when the work succeeds"
 import type { D1Database } from "@cloudflare/workers-types"
-import { CLOUD_LIMITS, CLOUD_VOICES, base64Encode } from "@bluebox/core"
-import { bearerOf, readKey, type KeyHolder } from "../access/account.vibe"
-import { hasRoom, isUsedUp } from "../access/tries.vibe"
+import { CLOUD_LIMITS } from "@bluebox/core"
+import { bearerOf } from "../access/account.vibe"
+import { hearWords } from "../free/free.vibe"
 import { Refused, json, readBytes, readFields, type Asked, type PlainRoute } from "../http.vibe"
-import { readDesk } from "../money/gate.vibe"
+import { standingOfKey, whoPaysFor, whoPaysForEars, type Standing } from "../money/standing.vibe"
 import { finish, hold, release, type Held, type Job } from "../money/wallet.vibe"
 import { rawResponse } from "../reply.ts"
-import { LISTENING_MODEL, SPEAKING_MODEL, askModel, bytesOf, evenIfTheyLeave, hasModels, readForm } from "./model.ts"
-import { readWav, secondsOf, writeWav } from "./wav.vibe"
+import { voicesToUse, whoMaySpeak } from "../voices/ready.ts"
+import { hearPiece } from "./ears.ts"
+import { listenLive } from "./live.vibe"
+import { evenIfTheyLeave, hasModels, readForm } from "./model.ts"
+import { say, type Format } from "./speak.vibe"
+import { readText } from "./text.vibe"
+import { hasVoiceService } from "./voice-service.ts"
+import { readWav, secondsOf } from "./wav.vibe"
 
-const SOUND_RATE = 24_000
 const MODEL_SECONDS = 55
 const FORM_EXTRA_BYTES = 100_000
 const LONGEST_TEXT_FIELD = 64
 const FILE_TOO_LARGE = `This file is too large. The most is ${CLOUD_LIMITS.speechFileBytes / 1_000_000} MB.`
 
-const TOO_MANY_FAILED =
-  "100 of your jobs failed today, so no more are started. Nothing was charged for them. It starts again at midnight UTC."
+const NO_VOICE_YET = "You have no voice yet. Make one on the website first."
+const OWN_VOICE_NEEDS_A_PLAN = "Your own voice needs a plan. The free call speaks with a ready voice."
+const NO_SUCH_VOICE = "You have no voice with this id. GET /v1/voices lists yours."
+const ONLY_THIS_OUTPUT = `"output_format" can be {"container":"raw","encoding":"pcm_s16le","sample_rate":${CLOUD_LIMITS.speechSampleRate}}, or the same with the container "wav".`
 
-effect function whoPays(asked: Asked, open: "speakingOpen" | "listeningOpen"): KeyHolder!Refused {
-  const desk = try readDesk(asked.env.DB)
-  if (desk.stopped) {
-    throw new Refused({ code: "STOPPED" })
-  }
-  if (!desk[open] || !hasModels(asked.env)) {
-    throw new Refused({ code: "NOT_OPEN" })
-  }
-  const holder = try readKey(asked.env.DB, bearerOf(asked.request), asked.now)
-  if (holder === null) {
-    throw new Refused({ code: "SIGN_IN", why: "This key does not work. Send it as: Authorization: Bearer <your key>" })
-  }
-  return holder
+type Fields = Readonly<Record<string, unknown>>
+type Service = "speakingOpen" | "listeningOpen"
+
+export function keyOf(request: Request): string {
+  return bearerOf(request) || (request.headers.get("x-api-key")?.trim() ?? "")
+}
+
+export effect function whoPays(asked: Asked, open: Service): Standing!Refused {
+  const isSetUp = open === "speakingOpen" ? hasVoiceService(asked.env) : hasModels(asked.env)
+  return try standingOfKey(asked, keyOf(asked.request), effect (desk) => {
+    if (desk.stopped) {
+      throw new Refused({ code: "STOPPED" })
+    }
+    if (!desk[open] || !isSetUp) {
+      throw new Refused({ code: "NOT_OPEN" })
+    }
+  })
 }
 
 function wrong(why: string): Refused {
   return new Refused({ code: "BAD_REQUEST", why })
 }
 
-effect function model<A>(work: () => Promise<A>): A!Refused {
+effect function model<A>(work: (signal: AbortSignal) => Promise<A>): A!Refused {
   return (tryPromise(work) |> timeout(%, `${MODEL_SECONDS} seconds`)) catch effect () => {
     throw new Refused({ code: "PROVIDER_FAILED" })
   }
@@ -51,67 +62,74 @@ effect function settle<A>(db: D1Database, held: Held, work: A!Refused, now: numb
     return done
   } catch effect () => {
     release(db, held, now) catch () => undefined
-    try hasRoom(db, "job-failed", held.accountId, now)
     throw new Refused({ code: "PROVIDER_FAILED" })
   }
 }
 
 effect function paid<A>(
   asked: Asked,
-  open: "speakingOpen" | "listeningOpen",
   job: Pick<Job, "service" | "meter" | "mostUnits">,
   work: A!Refused,
-): A!Refused {
-  const payer = try whoPays(asked, open)
-  if (try isUsedUp(asked.env.DB, "job-failed", payer.accountId, asked.now)) {
-    throw new Refused({ code: "TOO_OFTEN", why: TOO_MANY_FAILED })
+): { readonly done: A; readonly free: string | undefined }!Refused {
+  const { accountId, projectId, known, free } = try whoPaysForEars(asked, try whoPays(asked, "listeningOpen"))
+  const held = try hold(asked.env.DB, { accountId, projectId, ...job, ...(free === undefined ? {} : { free }) }, asked.now, known)
+  return { done: try evenIfTheyLeave(asked.later, settle(asked.env.DB, held, work, asked.now)), free }
+}
+
+interface Wish {
+  readonly text: string
+  readonly voiceId: string | undefined
+  readonly format: Format
+}
+
+effect function speakWith(asked: Asked, read: (fields: Fields) => Wish!Refused): Response!Refused {
+  const fields = try readFields(asked.request)
+  const standing = try whoPays(asked, "speakingOpen")
+  const { text, voiceId, format } = try read(fields)
+  const payer = try whoPaysFor(asked, standing, "Speaks")
+  const copies = whoMaySpeak(asked.env, { own: payer.free === undefined ? payer.voices : [], gone: payer.gone }, voiceId)
+  if (copies === undefined && payer.voices.some(({ id }) => id === voiceId)) {
+    throw new Refused({ code: "NO_PLAN", why: OWN_VOICE_NEEDS_A_PLAN })
   }
-  const held = try hold(asked.env.DB, { ...payer, ...job }, asked.now)
-  return try evenIfTheyLeave(asked.later, settle(asked.env.DB, held, work, asked.now))
+  if (copies === undefined) {
+    throw new Refused({ code: "NOT_FOUND", why: voiceId === undefined ? NO_VOICE_YET : NO_SUCH_VOICE })
+  }
+  return try say(asked, payer, copies, text, format)
+}
+
+effect function readVoice(value: unknown): string!Refused {
+  const id = typeof value === "object" && value !== null ? (value as Fields).id : value
+  if (typeof id !== "string" || id === "") {
+    throw wrong('Put the id of one of your voices in "voice". GET /v1/voices lists them.')
+  }
+  return id
 }
 
 effect function speak(asked: Asked): Response!Refused {
-  try whoPays(asked, "speakingOpen")
-  const { input, voice = CLOUD_VOICES[0], response_format: format = "wav" } = try readFields(asked.request)
-  const letters = typeof input === "string" ? Array.from(input).length : 0
-  if (letters === 0) {
-    throw wrong('Put the text to speak in "input".')
-  }
-  if (!CLOUD_VOICES.some((known) => known === voice)) {
-    throw wrong(`There is no such voice here. "voice" can be: ${CLOUD_VOICES.join(", ")}.`)
-  }
-  if (format !== "wav") {
-    throw wrong('Only WAV works here. Leave out "response_format" or set it to "wav".')
-  }
-  if (letters > CLOUD_LIMITS.speechLetters) {
-    throw new Refused({
-      code: "TOO_LARGE",
-      why: `This text has ${letters} letters. The most in one request is ${CLOUD_LIMITS.speechLetters}.`,
-    })
-  }
-  const samples = try paid(
+  return try speakWith(
     asked,
-    "speakingOpen",
-    { service: "Speaking", meter: "SpokenLetters", mostUnits: letters },
-    effect {
-      const sound = try model(async () =>
-        bytesOf(
-          await askModel(asked.env, SPEAKING_MODEL, {
-            text: input,
-            speaker: voice,
-            encoding: "linear16",
-            container: "none",
-            sample_rate: SOUND_RATE,
-          }),
-        ),
-      )
-      if (sound.byteLength < 2) {
-        throw new Refused({ code: "PROVIDER_FAILED" })
+    effect ({ input, voice, response_format: format = "wav" }) => {
+      const text = try readText(input, "input")
+      if (format !== "wav" && format !== "pcm") {
+        throw wrong('"response_format" can be "wav" or "pcm".')
       }
-      return sound
+      return { text, voiceId: voice === undefined || voice === null ? undefined : try readVoice(voice), format }
     },
   )
-  return rawResponse(200, writeWav({ rate: SOUND_RATE, channels: 1, samples }), { "content-type": "audio/wav" })
+}
+
+effect function speakBytes(asked: Asked): Response!Refused {
+  return try speakWith(
+    asked,
+    effect ({ transcript, voice, output_format: output }) => {
+      const text = try readText(transcript, "transcript")
+      const { container, encoding, sample_rate: rate } = (typeof output === "object" && output !== null ? output : {}) as Fields
+      if ((container !== "raw" && container !== "wav") || encoding !== "pcm_s16le" || rate !== CLOUD_LIMITS.speechSampleRate) {
+        throw wrong(ONLY_THIS_OUTPUT)
+      }
+      return { text, voiceId: try readVoice(voice), format: container === "raw" ? "pcm" : "wav" }
+    },
+  )
 }
 
 effect function listen(asked: Asked): Response!Refused {
@@ -126,10 +144,11 @@ effect function listen(asked: Asked): Response!Refused {
   if (form.file === undefined) {
     throw wrong('Send the sound as a file in the field "file".')
   }
-  if (!["", "json", "text"].includes(form.format)) {
+  const { response_format: format = "", language = "" } = form.fields
+  if (!["", "json", "text"].includes(format)) {
     throw wrong('"response_format" can be "json" or "text".')
   }
-  if (form.language.length > LONGEST_TEXT_FIELD) {
+  if (language.length > LONGEST_TEXT_FIELD) {
     throw wrong('"language" is too long. Write it like "en".')
   }
   if (form.file.byteLength > CLOUD_LIMITS.speechFileBytes) {
@@ -139,37 +158,46 @@ effect function listen(asked: Asked): Response!Refused {
   if (sound === undefined) {
     throw wrong("Only 16-bit WAV files work here, with one or two channels and 8,000 to 48,000 samples a second.")
   }
-  const text = try paid(
+  const { done: text, free } = try paid(
     asked,
-    "listeningOpen",
     { service: "Listening", meter: "HeardSeconds", mostUnits: secondsOf(sound) },
-    effect {
-      const heard = (try model(() =>
-        askModel(asked.env, LISTENING_MODEL, {
-          audio: base64Encode(writeWav(sound)),
-          ...(form.language === "" ? {} : { language: form.language }),
-        }),
-      )) as { readonly text?: unknown } | null | undefined
-      if (typeof heard?.text !== "string") {
-        throw new Refused({ code: "PROVIDER_FAILED" })
-      }
-      return heard.text.trim()
-    },
+    model((signal) => hearPiece(asked.env, sound, language, signal)),
   )
-  return form.format === "text"
+  if (free !== undefined && text.trim() !== "") {
+    try hearWords(asked.env.DB, free, asked.now)
+  }
+  return format === "text"
     ? rawResponse(200, text, { "content-type": "text/plain; charset=utf-8" })
     : json(200, { text })
 }
 
-effect function listVoices(asked: Asked): Response!Refused {
-  try whoPays(asked, "speakingOpen")
+effect function paysForLive(asked: Asked): Standing!Refused {
+  return try whoPaysForEars(asked, try whoPays(asked, "listeningOpen"))
+}
+
+effect function hearLive(asked: Asked): Response!Refused {
+  return try listenLive(asked, () => paysForLive(asked))
+}
+
+effect function voicesOfKey(asked: Asked): Response!Refused {
+  const { voices: own, gone, plan } = try whoPays(asked, "speakingOpen")
   return json(200, {
-    data: CLOUD_VOICES.map((id) => ({ id, name: `${id.charAt(0).toUpperCase()}${id.slice(1)}`, language: "en" })),
+    data: voicesToUse(asked.env, { own, gone }).map(({ id, name, kind, line, language, createdAt }) => ({
+      id,
+      name,
+      kind,
+      line,
+      language,
+      created_at: createdAt,
+      ...(kind === "own" && !plan.open ? { needs_plan: true } : {}),
+    })),
   })
 }
 
 export const speechRoutes: readonly PlainRoute[] = [
-  { method: "GET", path: "/v1/voices", run: listVoices },
+  { method: "GET", path: "/v1/voices", run: voicesOfKey },
   { method: "POST", path: "/v1/audio/speech", run: speak },
+  { method: "POST", path: "/tts/bytes", run: speakBytes },
   { method: "POST", path: "/v1/audio/transcriptions", run: listen },
+  { method: "GET", path: "/v1/audio/live", run: hearLive },
 ]

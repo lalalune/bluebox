@@ -1,0 +1,110 @@
+---
+path: /blog/whose-number
+week: 1
+search: ai that calls from my own number
+title: AI that calls from your own number: who really does it
+description: Mitra, CALL-E, Genspark, Google on Pixel and more: whose number each one shows, what it costs and what you need. Every row has a source and a day.
+h1: Whose number is that AI calling from?
+lead: An AI calls the dentist for you. The dentist looks at the screen before picking up. What does it say there? That depends on the app, so we looked it up.
+card: Yours, theirs, or one from a pool. Ten callers, one table.
+weMakeIt: We make Bluebox, the last row. Keep one eyebrow up.
+next: /blog/how-to-make-a-phone-call-with-ai, /blog/can-chatgpt-call-a-shop, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+Several AI callers show your own number. Google does it on its newer Pixel phones. Vita, Genspark, OpenCall and DialMCP do it after you prove the number is yours. Mitra and Dropcall say they do. CALL-E normally calls from a shared pool. Bluebox is made to call over your own iPhone, so it is your number, because it is your phone. It is not open yet.
+:::
+
+## What the other side sees
+
+::: screens
+Your number | Ann Miller | AM | They know you, so your name comes up. If they don't know you, they can still call you back.
+The company's number | (415) 555-0142 | ? | It belongs to the maker of the AI. Whoever calls it back does not get you.
+A number from a pool | (415) 555-0199 | ?! | Today it calls for you. Yesterday it called for somebody else, and who knows about what.
+:::
+
+## Three ways to get a number onto a call
+
+**It uses your phone.** Your own phone dials, over your own plan. Nothing is copied and nothing has to be proved. Google does this on the {{pixel}}. Bluebox does it with an iPhone and a Mac.
+
+**You prove that the number is yours.** The app sends you a code. You type it in. After that a computer somewhere makes the call and shows your number.
+
+**It uses its own number.** Quick, and nothing to set up. The other side sees a stranger.
+
+And then there are the apps that say "your number" and leave the how to your imagination.
+
+## Who shows what
+
+| Tool | They see | You need | Price |
+| --- | --- | --- | --- |
+| Google Call for Me | Your number, over your own line{{^pixel}} | A {{=pixel}}, a US SIM card, a Google AI plan | The cheapest Google AI plan was {{google-ai-price}} in June |
+| Vita | Your number, after a code{{^vita}} | An iPhone and a US number | Free in its beta |
+| Mitra | "Your own number". How is not stated{{^mitra}} | An iPhone | Free to install. Mitra Pro is listed at {{mitra-pro}} |
+| Dropcall | "Your real phone number". How is not stated{{^dropcall}} | An iPhone | {{dropcall}}, among other plans |
+| OpenCall | Your number, after you verify it{{^opencall}} | An iPhone | From {{opencall-starter}} for 20 minutes a week |
+| Genspark | Your number, after you verify it, on {{genspark}} | A browser | {{genspark-price}}, and each call uses credits |
+| DialMCP | Your number, after a code by text message{{^dialmcp}} | An assistant such as Claude or Codex | {{=dialmcp}} |
+| CALL-E | One from {{calle-pool}}. Or your own phone line, if you can connect one | An AI assistant, or its website | {{calle-minute}} for one minute |
+| Telebee, called ClawCall until December | A US or Canadian number that comes with the plan{{^telebee}} | An assistant such as ChatGPT or Claude | {{telebee-price}}, after a free trial |
+| Bluebox | Your number, over your own iPhone | An iPhone and a Mac with an Apple chip | Not open yet. Planned: the first call is free, up to 3 minutes. Then {{minute}} a minute, in plans from {{starter}} a month |
+
+"Not stated" means we did not find it on the page we link. It does not mean no. ChatGPT, Gemini, Grok, Muse and Claude have [a table of their own](/blog/can-chatgpt-call-a-shop).
+
+Our price looks small in this table. It is also the only one you can't buy yet. Please see it that way.
+
+If you can build a Mac app yourself, {{phone-assistant}} is a prototype with open code that calls over your own iPhone, too.
+
+## You want the Pixel thing. You have an iPhone.
+
+Google's Call for Me is good. It shows you what it is going to say, calls from your number, presses the keys, waits, talks, and tells everybody that it is an AI{{^pixel}}. We looked twice for something to be snippy about.
+
+It runs only on the {{=pixel}}. Google's page says nothing about the iPhone. What is left for you today: the Gemini app calls US businesses from a Google number{{^gemini-web}}, [Apple's Hold Assist waits](/blog/stop-waiting-on-hold) while you do the talking, and the apps in the table do the rest. You could also buy the Pixel. People have changed phones for a nicer green.
+
+## If you are looking at Mitra
+
+It has {{mitra}} in the App Store. We have none, because nobody can use us yet. Take it if you miss calls all day, have no Mac, or need something this week. It also picks up when people call you, which Bluebox does not do.
+
+Wait for us if you have a newer Mac anyway, dread two or three calls a month, and don't mind paying later. {{first-call}} You can [get in line](/get).
+
+## If you are looking at CALL-E
+
+Take it if you want an AI that calls today, out of ChatGPT or another assistant, and you don't mind whose number they see. You get {{calle-start}} of credit to try it, and you can read every call afterwards.
+
+Look elsewhere if they should see *you*. There is a way to connect your own line, called SIP. If you know what SIP is, you are fine. If you read it as a sip of something, it is not for you.
+
+## Six questions before you trust any of them
+
+Ours too:
+
+1. Does it say **at the start** that it is an AI, and for whom it calls?
+2. Whose number do they see, and who picks up when they call back?
+3. What does a minute cost, and does the music count?
+4. What does it do when it is stuck? A good one stops and tells you. A bad one makes something up.
+5. Is the call recorded, and who can listen?
+6. If it can copy a voice: only yours, and only after you said yes?
+
+If the answer to number one is "they won't notice", close the page.
+
+Bluebox opens with "{{first-words}}" It keeps no recording. When you press Go, it shows you who it will call, with name and number, gives you three seconds to stop it, and calls. It asks nothing else. What it can't do yet stands [on the page with the truth](/truth).
+
+## Why the number matters
+
+A plumber does not pick up. He calls back twenty minutes later, from a roof. If the AI called from your number, your phone rings, and you have a plumber. If it called from a pool, he reaches a number that has moved on with its life.
+
+Do more people pick up when they see your number? We don't know. We have not measured it, so there is no percentage here.
+
+There is a catch, too. Your number means your name. If the AI is rude, you were rude. If it calls the same bakery nine times, the bakery blocks you, and it is your birthday cake.
+
+## Questions
+
+::: faq
+Q: Can an app show my number without asking me?
+A: The ones in the table that explain it ask for a code first, or use your own phone. If an app offers to show any number you type in, close it. That is a tool for a different kind of person.
+Q: Do these calls use up my phone plan?
+A: When your own phone dials, yes. It is a normal call. When a computer calls and only shows your number, the app pays for the line and you pay the app.
+Q: Did you try them all?
+A: No. We read their own pages on the day you see at the sources. If something is wrong here, it changed, or we were.
+:::
+
+::: bluebox

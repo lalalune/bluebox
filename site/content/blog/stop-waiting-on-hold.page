@@ -1,0 +1,93 @@
+---
+path: /blog/stop-waiting-on-hold
+week: 1
+search: how to avoid waiting on hold
+title: How to stop waiting on hold: what works today
+description: The callback, the best hour to call, and the button on your iPhone or Pixel that listens to the music for you. Free ways first, with sources.
+h1: Your call is important to us. Prove it.
+lead: If it were, somebody would pick up. Until then, here is how to let a machine listen to the pan flute. We know a man who waited himself. His name is Dave. [It did not end well](/dave).
+card: Who waits, who talks, and who gives up first.
+next: /blog/what-to-say, /blog/get-your-refund-by-phone, /blog/cancel-gym-by-phone, /blog/can-chatgpt-call-a-shop
+updated: 2026-12-31
+---
+
+::: short
+You can't jump the line, but you can leave it. Take the call back if they offer one. Call early, and not on a Monday. And if you own an iPhone or a Pixel, press the button that waits for you. It is free, and easy to miss.
+:::
+
+## The button you already have
+
+**On an iPhone it is called Hold Assist.** Call, and when the music starts, tap More and then Hold Assist. Put the phone down with the ringer on. When a person comes, it rings and shows you what they said{{^apple-hold}}. It works on an iPhone 12 or newer, on Macs too, though not in every country.
+
+**On a Pixel it is called Hold for Me.** It works on the {{pixel-hold}}, in the US, Britain, Canada, Australia and Japan. You switch it on once in the settings, and then again in each call. Google says honestly that it does not notice every person who comes back. So stay in the same house.
+
+Neither of them dials, presses the menu or talks. You do that. But the forty minutes in the middle are gone.
+
+## Tools that also talk
+
+| | Dials | Presses the menu | Waits | Talks | Stops when |
+| --- | --- | --- | --- | --- | --- |
+| Hold Assist, Hold for Me | You | You | Your phone | You | Not stated |
+| Google Call for Me, on newer Pixels | It | It | It{{^pixel}} | It | Not stated |
+| Genspark | It | It | It{{^genspark}} | It | About 7 minutes of silence. Music is not silence |
+| DialMCP | It | It | It{{^dialmcp}} | It | 10 minutes, for the whole call |
+| CallForMe | It | It | It{{^callforme}} | It | 30 minutes, for the whole call{{^callforme-price}} |
+| Vita, in its beta | It | It | It{{^vita}} | It | Not stated |
+| Telebee | It | It | It{{^telebee}} | It | Not stated |
+| CALL-E | It | It | It{{^calle-start}} | It | Not stated |
+
+::: unless holdTestPassed
+Our own Bluebox is not in this table. We have built it, but no real call has shown it, so it is not proven yet. Until one has, we don't promise it.
+:::
+
+::: when holdTestPassed
+Our own Bluebox waits and presses the menu as well. It waits 20 minutes unless you say otherwise, 25 at most, and no call lasts longer than 30. That line is not from a help page. It is from our own calls.
+:::
+
+## Take the call back
+
+Some lines offer to call you when it is your turn. Take it, always. {{irs-wait}}, for example, may offer it when the wait is longer than 15 minutes.
+
+Then keep the ringer on and pick up numbers you don't know. This is the one day of the year when you do that. If you miss it, you start again.
+
+## When to call
+
+- **Early.** The shortest waits are around {{bankrate-hold}}, says a maker of software for call centers.
+- **Not on Monday.** Everybody's weekend broke at the same time. The tax office says the same about Mondays and Tuesdays, and that it gets better from Wednesday{{^irs-wait}}.
+- **Sunday, if they are open.** The same study found the shortest lines there{{^bankrate-hold}}.
+
+## How to get to a person
+
+- Wait for the last choice. "For anything else" is where the people are.
+- Say "representative", clearly, once or twice. Some machines give up before you do.
+- Try 0. Sometimes it works. Sometimes it hangs up on you, which is also an answer.
+- When you have a person, ask first: "If we get cut off, what is your direct number?"
+
+Have your customer number and the address on the bill in front of you. And stay near the phone for the part where they check who you are. A password or a code by text is for your own mouth. [Never give it to a helper](/blog/calls-to-make-yourself), with skin or without.
+
+## If you call to cancel
+
+You may have read about a US rule that makes leaving as easy as joining. It is not there. A court struck it down, and in {{ftc-negative}} the agency FTC asked the public what to do next.
+
+Two things are there. Companies that sell subscriptions must make {{ftc-cancel}}, says the FTC. And in California, since {{cooley}}, a company that lets you cancel by phone has to pick up promptly, or call back within one business day when you leave a message.
+
+If they go on charging you, dispute it with your card company, and do it in writing as well. [How that works](/blog/get-your-refund-by-phone).
+
+## Write down five things
+
+The day and the time. The number you called. The name. What they promised, and until when. The case number.
+
+Also how long you waited. It is of no use, but it feels good to have it in writing.
+
+## Questions
+
+::: faq
+Q: Is there an app that waits on hold for me?
+A: You may own one. Hold Assist is on newer iPhones, Hold for Me on Pixels. Both are free, and you do the talking. If it should dial and talk as well, look at the table above. Those are the claims of their makers, we did not test them. [How to send an AI to the phone](/blog/how-to-make-a-phone-call-with-ai).
+Q: Why does the music stop and then a recording comes?
+A: To make you hope. We found no other reason.
+Q: What is the longest call an AI ever made for somebody?
+A: One company that watches calls to businesses saw one of {{invoca-longest}}. It was a fight about a phone bill. Somewhere there is a person who spent that time in the garden.
+:::
+
+::: bluebox

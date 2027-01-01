@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - site
 
 patchedDependencies:
   vibelang-vite@0.0.16: patches/vibelang-vite@0.0.16.patch

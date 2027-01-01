@@ -1,4 +1,4 @@
-import type { AccountView, CloudCalls } from "@bluebox/core";
+import { CLOUD_WORDS_VERSION, type AccountView, type CloudCalls } from "@bluebox/core";
 import { SESSION_COOKIE } from "../src/session.vibe";
 import { PUBLIC_URL, type RunningCloud } from "./cloud.ts";
 import type { FakeMail } from "./fake-mail.ts";
@@ -54,9 +54,24 @@ export class Visitor {
     };
   }
 
+  async send(
+    path: string,
+    body: string | Uint8Array,
+    headers: Readonly<Record<string, string>> = {},
+    signal?: AbortSignal,
+  ): Promise<Awaited<ReturnType<RunningCloud["fetch"]>>> {
+    return this.#cloud.fetch(path, {
+      method: "POST",
+      headers: { origin: this.#origin, "x-bluebox": "1", "cf-connecting-ip": this.#address, cookie: this.cookie, ...headers },
+      body,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
   async enter(mail: FakeMail, email: string): Promise<AccountView> {
+    const seen = mail.letters.filter(({ to }) => to === email).length;
     const { codeId } = (await this.ask("POST /api/cloud/codes", { email })).body;
-    const answer = await this.ask("POST /api/cloud/sessions", { codeId, code: await mail.codeFor(email) });
+    const answer = await this.ask("POST /api/cloud/sessions", { codeId, code: await mail.codeFor(email, seen), agreed: CLOUD_WORDS_VERSION });
     this.keep(answer.cookie);
     return answer.body;
   }

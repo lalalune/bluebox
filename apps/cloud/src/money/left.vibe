@@ -1,0 +1,32 @@
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself / A key belongs to one account for ever and never works again once it is removed"
+import { Plans, sha256Hex } from "@bluebox/core"
+import { left } from "../../gen/cloud__money.ts"
+import { macIn } from "../access/marks.vibe"
+import { one } from "../db.vibe"
+import { viewFree } from "../free/calls.vibe"
+import { json, type Asked, type PlainRoute, type Refused } from "../http.vibe"
+import { keyOf } from "../speech/calls.vibe"
+import { mustWork } from "./gate.vibe"
+import { standingOfKey } from "./standing.vibe"
+
+const OWN_MAC = "SELECT email FROM api_keys JOIN accounts ON accounts.id = ?2 WHERE hash = ?1 AND own_mac = 1"
+
+effect function whatIsLeft(asked: Asked): Response!Refused {
+  const key = keyOf(asked.request)
+  const { accountId, known, plan } = try standingOfKey(asked, key, effect () => undefined)
+  const wallet = try mustWork(known.wallet)
+  const mayCall = plan.open && plan.item !== null && Plans.voicesIncluded(plan.item) > 0
+  const print = macIn(asked.request)
+  const free = mayCall || print === undefined ? null : try viewFree(asked.env.DB, { accountId, mac: print, hasEverPaid: wallet.payments.length > 0 }, asked.now)
+  const mac = try one<{ readonly email: string | null }>(asked.env.DB, OWN_MAC, sha256Hex(key), accountId)
+  return json(200, {
+    left_micros: Math.max(0, left(wallet)),
+    plan: mayCall ? plan.item : null,
+    paid_until: mayCall ? plan.paidUntil : null,
+    ending: mayCall && plan.ending,
+    email: mac?.email ?? null,
+    free_call: free === null ? null : { answer: free.answer, tries_left: free.triesLeft },
+  })
+}
+
+export const leftRoutes: readonly PlainRoute[] = [{ method: "GET", path: "/v1/left", run: whatIsLeft }]

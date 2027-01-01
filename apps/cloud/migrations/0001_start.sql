@@ -82,7 +82,7 @@ CREATE TABLE desk (
   listening_open INTEGER NOT NULL DEFAULT 0 CHECK (listening_open IN (0, 1)),
   day INTEGER NOT NULL DEFAULT 0 CHECK (day >= 0),
   day_total INTEGER NOT NULL DEFAULT 0 CHECK (day_total >= 0),
-  day_limit INTEGER NOT NULL DEFAULT 50000000 CHECK (day_limit >= 0)
+  day_limit INTEGER NOT NULL DEFAULT 200000000 CHECK (day_limit >= 0)
 );
 
 INSERT INTO desk (id) VALUES (1);
@@ -103,7 +103,7 @@ CREATE TABLE wallet_lines (
   hold_id INTEGER,
   unspent INTEGER NOT NULL DEFAULT 0 CHECK (unspent >= 0),
   service TEXT CHECK (service IN ('Speaking', 'Listening')),
-  meter TEXT CHECK (meter IN ('SpokenLetters', 'HeardSeconds')),
+  meter TEXT CHECK (meter IN ('SpokenLetters', 'HeardSeconds', 'ThoughtTokens')),
   units INTEGER NOT NULL DEFAULT 0 CHECK (units >= 0),
   project_id TEXT,
   payment_id TEXT,
@@ -166,7 +166,7 @@ CREATE TABLE payments (
 
 CREATE TABLE plans (
   account_id TEXT PRIMARY KEY REFERENCES accounts (id),
-  item TEXT NOT NULL CHECK (item IN ('Link', 'Pro', 'Scale')),
+  item TEXT NOT NULL CHECK (item IN ('Link', 'Starter', 'Creator', 'Studio')),
   subscription_id TEXT NOT NULL UNIQUE,
   paid_until INTEGER NOT NULL DEFAULT 0,
   ending INTEGER NOT NULL DEFAULT 0 CHECK (ending IN (0, 1)),

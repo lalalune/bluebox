@@ -10,13 +10,15 @@ export interface Heard {
   readonly method: string;
   readonly path: string;
   readonly body: Buffer;
+  readonly bearer: string;
+  readonly headers: http.IncomingHttpHeaders;
 }
 
 export interface Said {
   readonly status?: number;
   readonly type?: string;
   readonly location?: string;
-  readonly body?: string | Uint8Array;
+  readonly body?: string | Uint8Array | AsyncIterable<Uint8Array>;
 }
 
 export async function standIn(answer: (heard: Heard) => Said | Promise<Said>, port = 0): Promise<StandIn> {
@@ -25,12 +27,23 @@ export async function standIn(answer: (heard: Heard) => Said | Promise<Said>, po
     request.on("data", (part: Buffer) => parts.push(part));
     request.on("end", () => {
       void (async () => {
-        const said = await answer({ method: request.method ?? "GET", path: request.url ?? "/", body: Buffer.concat(parts) });
+        const bearer = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
+        const { method = "GET", url: path = "/", headers } = request;
+        const said = await answer({ method, path, body: Buffer.concat(parts), bearer, headers });
         response.writeHead(said.status ?? 200, {
           "content-type": said.type ?? "application/json",
           ...(said.location === undefined ? {} : { location: said.location }),
         });
-        response.end(said.body ?? "{}");
+        if (typeof said.body !== "object" || said.body instanceof Uint8Array) {
+          response.end(said.body ?? "{}");
+          return;
+        }
+        try {
+          for await (const part of said.body) response.write(part);
+          response.end();
+        } catch {
+          response.destroy();
+        }
       })();
     });
   });

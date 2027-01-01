@@ -1,0 +1,99 @@
+.bb-form {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 560px;
+  font-size: clamp(14px, 1.1vw, 20px);
+  line-height: 1.3;
+  user-select: text;
+}
+
+.bb-form label {
+  font-weight: 700;
+}
+
+.bb-field {
+  display: flex;
+  align-items: center;
+  padding: 5px;
+  border-radius: 99px;
+  background: var(--bb-cream);
+}
+
+.bb-field input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 8px 0 18px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--bb-black);
+  font: 600 18px/1 var(--bb-say);
+  letter-spacing: -0.01em;
+  outline: none;
+  touch-action: manipulation;
+}
+
+.bb-field input::placeholder {
+  color: #0f0c0a99;
+  opacity: 1;
+}
+
+.bb-field button {
+  flex: none;
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--bb-blue);
+  color: var(--bb-cream);
+  font: 700 17px/1 var(--bb-say);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bb-field:focus-within {
+  outline: 3px solid var(--bb-black);
+  outline-offset: 2px;
+}
+
+.bb-field button:focus-visible {
+  outline: 3px solid var(--bb-black);
+  outline-offset: -6px;
+}
+
+.bb-form a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bb-form b {
+  overflow-wrap: anywhere;
+}
+
+@media (width <= 380px) {
+  .bb-field input {
+    padding: 0 6px 0 14px;
+    font-size: 16px;
+  }
+
+  .bb-field button {
+    padding: 0 14px;
+    font-size: 15px;
+  }
+}
+
+@media (width <= 340px) {
+  .bb-field input {
+    padding: 0 4px 0 12px;
+  }
+
+  .bb-field button {
+    padding: 0 11px;
+  }
+}

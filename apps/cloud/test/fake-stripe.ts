@@ -7,8 +7,9 @@ export const FAKE_WEBHOOK_SECRET = "fake-webhook-secret";
 
 export const FAKE_PRICES = {
   STRIPE_PRICE_LINK_MONTHLY: "price_link",
-  STRIPE_PRICE_PRO_MONTHLY: "price_pro",
-  STRIPE_PRICE_SCALE_MONTHLY: "price_scale",
+  STRIPE_PRICE_STARTER_MONTHLY: "price_starter",
+  STRIPE_PRICE_CREATOR_MONTHLY: "price_creator",
+  STRIPE_PRICE_STUDIO_MONTHLY: "price_studio",
   STRIPE_PRICE_TOPUP_10: "price_topup10",
   STRIPE_PRICE_TOPUP_25: "price_topup25",
 } as const;
@@ -54,6 +55,9 @@ function refuse(status: number, code: string, message: string): Answer {
   return { status, body: { error: { type: "invalid_request_error", code, message } } };
 }
 
+const SHORTEST_ORDER_SECONDS = 1_800;
+const LONGEST_ORDER_SECONDS = 86_400;
+
 const ALLOWED_FIELDS: Readonly<Record<string, RegExp>> = {
   "POST /v1/customers": /^(email|metadata\[\w+\])$/,
   "GET /v1/products": /^(active|limit|starting_after)$/,
@@ -64,7 +68,7 @@ const ALLOWED_FIELDS: Readonly<Record<string, RegExp>> = {
   "GET /v1/webhook_endpoints": /^(limit|starting_after)$/,
   "POST /v1/webhook_endpoints": /^(url|description|api_version|enabled_events\[\d+\])$/,
   "POST /v1/checkout/sessions":
-    /^(mode|customer|client_reference_id|line_items\[0\]\[(price|quantity)\]|success_url|cancel_url|managed_payments\[enabled\])$/,
+    /^(mode|customer|client_reference_id|line_items\[0\]\[(price|quantity)\]|success_url|cancel_url|expires_at|managed_payments\[enabled\])$/,
   "GET /v1/checkout/sessions": /^(customer|status|payment_intent|subscription|limit|starting_after|expand\[\])$/,
   "GET /v1/checkout/sessions/:id": /^expand\[\]$/,
   "POST /v1/checkout/sessions/:id/expire": /^$/,
@@ -77,6 +81,7 @@ const ALLOWED_FIELDS: Readonly<Record<string, RegExp>> = {
   "GET /v1/subscriptions": /^(customer|status|limit|starting_after)$/,
   "GET /v1/subscriptions/:id": /^$/,
   "DELETE /v1/subscriptions/:id": /^$/,
+  "POST /v1/subscriptions/:id": /^cancel_at_period_end$/,
   "POST /v1/billing_portal/configurations":
     /^features\[(customer_update|invoice_history|payment_method_update|subscription_cancel)\](\[(enabled|mode)\]|\[allowed_updates\]\[\d\])$/,
   "POST /v1/billing_portal/sessions": /^(customer|configuration|return_url)$/,
@@ -125,8 +130,9 @@ export class FakeStripe {
 
   constructor() {
     this.addPrice("price_link", 500, true);
-    this.addPrice("price_pro", 2000, true);
-    this.addPrice("price_scale", 6000, true);
+    this.addPrice("price_starter", 900, true);
+    this.addPrice("price_creator", 1900, true);
+    this.addPrice("price_studio", 3900, true);
     this.addPrice("price_topup10", 1000, false);
     this.addPrice("price_topup25", 2500, false);
     this.addPrice("price_elsewhere", 2000, false);
@@ -639,6 +645,8 @@ export class FakeStripe {
         return this.get(id ?? "").status === "open"
           ? ok(this.change(id ?? "", { status: "expired", url: null }))
           : refuse(400, "checkout_session_not_open", "Only open sessions can be expired.");
+      case "POST /v1/subscriptions/:id":
+        return ok(this.change(id ?? "", { cancel_at_period_end: fields.get("cancel_at_period_end") === "true" }));
       case "DELETE /v1/subscriptions/:id":
         return ok(this.change(id ?? "", { status: "canceled", canceled_at: this.now(), ended_at: this.now() }));
       case "POST /v1/billing_portal/configurations":
@@ -695,6 +703,10 @@ export class FakeStripe {
     if (!(fields.get("success_url") ?? "").startsWith("http") || this.get(fields.get("customer") ?? "").object !== "customer") {
       return refuse(400, "parameter_missing", "success_url and customer are needed.");
     }
+    const secondsOpen = Number(fields.get("expires_at") ?? Date.now() / 1_000 + LONGEST_ORDER_SECONDS) - Date.now() / 1_000;
+    if (secondsOpen < SHORTEST_ORDER_SECONDS || secondsOpen > LONGEST_ORDER_SECONDS) {
+      return refuse(400, "parameter_invalid", "expires_at must be between 30 minutes and 24 hours from now.");
+    }
     const id = this.next("cs_test");
     return {
       status: 200,
@@ -710,7 +722,7 @@ export class FakeStripe {
           client_reference_id: fields.get("client_reference_id"),
           currency: price.currency,
           customer: fields.get("customer"),
-          expires_at: this.now() + 86_400,
+          expires_at: this.now() + Math.round(secondsOpen),
           invoice: null,
           livemode: false,
           managed: fields.get("managed_payments[enabled]") === "true",

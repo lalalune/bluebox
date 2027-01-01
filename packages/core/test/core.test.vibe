@@ -1,4 +1,4 @@
-// spec/core/index.md, "Story: Align audio lease, local voice streaming, dialing policy, recording consent, and pairing tokens across core subsystems"; spec/voice/index.md, "Story: Run synthesis jobs safely against active voices and a warm daemon"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/core/index.md, "Story: Align audio lease, local voice streaming, dialing policy, recording consent, and pairing tokens across core subsystems"; spec/voice/index.md, "Story: Run synthesis jobs safely against active voices and a warm daemon"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { assert, describe, it } from "@effect/vitest"
 import {
   BLUEBOX_VERSION,
@@ -17,7 +17,9 @@ import {
   containsSecretText,
   formatPhoneDisplay,
   isLocalRequest,
+  kindOfNumber,
   normalizePhoneNumber,
+  saysNeverCallAgain,
   scrubSecrets,
   sha256Bytes,
   sha256Hex,
@@ -96,6 +98,22 @@ describe('Core shared pure primitives (spec/core/index.md, "Story: Align audio l
     assert.strictEqual(timingSafeEqualStrings("voice · 🎙️", "voice · 🔇"), false)
   })
 
+  // spec/policy/index.md, "Story: Press Go, and Bluebox calls / Emergency numbers, numbers that cost extra and numbers that are none are never called, and a call abroad says so"
+  it("knows emergency numbers, numbers that cost extra, numbers abroad and numbers that are none", () => {
+    const kinds = {
+      OrdinaryNumber: ["(415) 555-0123", "+14155550123", "1-800-555-0199", "+1 787 555 0100"],
+      AbroadNumber: ["+44 20 7946 0958", "+49 30 901820", "876-555-0100", "+16715550100", "684-555-0100"],
+      EmergencyNumber: ["911", "9-1-1", "988", "112", "999", "+911"],
+      ExtraCostNumber: ["900-555-0134", "415-976-0134", "500-555-0134", "700-555-0134", "710-555-0134", "+44 900 123 4567", "+49 900 1 123456", "+979 123 456 789", "+881 612 345 678"],
+      NotANumber: ["", "Luigi's", "555-0123", "411", "411-555-0134", "212-911-5555", "+1 415 055 0123", "+04155550199", "+123456"],
+    } as const
+    for (const [kind, numbers] of Object.entries(kinds)) {
+      for (const number of numbers) {
+        assert.strictEqual(kindOfNumber(number), kind, number)
+      }
+    }
+  })
+
   it("normalizes and formats NANP and E.164 phone numbers strictly", () => {
     assert.strictEqual(normalizePhoneNumber("(415) 555-0199"), "+14155550199")
     assert.strictEqual(normalizePhoneNumber("415.555.0199"), "+14155550199")
@@ -119,7 +137,7 @@ describe('Core shared pure primitives (spec/core/index.md, "Story: Align audio l
     assert.strictEqual(formatPhoneDisplay("  rehearsal-desk  "), "rehearsal-desk")
   })
 
-  it('scrubs provider API keys and tokens without false positives (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
+  it('scrubs provider API keys and tokens without false positives (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', () => {
     const dirty = [
       "cartesia=sk_car_abcdef1234567890",
       "pair=bbx_9876543210abcdef",
@@ -163,7 +181,7 @@ describe('Core shared pure primitives (spec/core/index.md, "Story: Align audio l
     }
   })
 
-  it('scrubs Stripe API keys and webhook signing secrets in scrubSecrets (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', () => {
+  it('scrubs Stripe API keys and webhook signing secrets in scrubSecrets (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', () => {
     const fakeLiveKey = ["sk", "live", "1234567890abcdef"].join("_")
     const fakeTestKey = ["sk", "test", "abcdef1234567890"].join("_")
     const fakeWhSecret = ["wh", "sec", "_9876543210fedcba"].join("")
@@ -224,27 +242,20 @@ describe('Generated state machines wired with @bluebox/core helpers (spec/call/i
 
       provide Policy.machine() {
         const policyMachine = try Policy.Machine
-        try policyMachine.send({ type: "addAllowlistNumber", destination: normalized, humanConfirmed: true })
-        try policyMachine.send({ type: "setPosture", nextPosture: "Supervised", humanConfirmed: false })
         const policyState = try policyMachine.send({
           type: "evaluateDial",
           destination: normalized,
-          humanConfirmed: true,
+          startedBy: "ThePerson",
+          kind: kindOfNumber(normalized),
+          taskKind: "OrdinaryTask",
+          stopWasPressed: false,
+          personSaidYes: false,
         })
         try Effect.try(() => {
           assert.strictEqual(policyState.auditLog.length, 1)
           assert.strictEqual(policyState.auditLog[0]?.permitted, true)
-          assert.strictEqual(
-            CoreSpec.liveDialAllowedByPolicy(
-              policyState.posture,
-              policyState.killSwitch,
-              policyState.allowlist,
-              normalized,
-              true,
-              "MacContinuity",
-            ),
-            true,
-          )
+          assert.deepStrictEqual(policyState.addressBook, [normalized])
+          assert.strictEqual(CoreSpec.liveDialAllowedByPolicy("AConnectedApp", kindOfNumber(normalized), false, 0, "OrdinaryTask", false, policyState.asksFirst, false, "MacContinuity"), true)
         })
       }
 
@@ -314,4 +325,42 @@ describe('Generated state machines wired with @bluebox/core helpers (spec/call/i
       }
     },
   )
+})
+
+describe('Somebody who says never to call again (spec/policy/index.md, "Story: Press Go, and Bluebox calls / Somebody who says never to call again is not called again")', () => {
+  it("hears a no for good, and not a no for now", () => {
+    for (const words of [
+      "Never call me again.",
+      "Please don't call here again!",
+      "Don\u2019t ever call this number again",
+      "Stop calling me.",
+      "Do not call us anymore",
+      "Take me off your list",
+      "please remove my number from your calling list",
+      "Put me on your do not call list",
+      "Lose my number.",
+      "No me llame m\u00e1s",
+      "No vuelva a llamar",
+      "Rufen Sie mich nie wieder an",
+      "Ne m'appelez plus jamais",
+    ]) {
+      assert.strictEqual(saysNeverCallAgain(words), true, words)
+    }
+    for (const words of [
+      "Please don't call before nine.",
+      "Don't call me sir.",
+      "You can call me again tomorrow",
+      "Never call after five, we are closed",
+      "Don't call again until Monday",
+      "Don't call us today, we're closed",
+      "Can I put you on the waiting list?",
+      "He never called me back",
+      "If this is an emergency, hang up and dial 911",
+      "We never call anyone back on Sundays",
+      "I can't take you off the list for the hotel",
+      "Rufen Sie bitte morgen wieder an",
+    ]) {
+      assert.strictEqual(saysNeverCallAgain(words), false, words)
+    }
+  })
 })

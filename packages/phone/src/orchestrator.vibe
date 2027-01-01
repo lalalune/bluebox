@@ -1,4 +1,4 @@
-// spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/core/index.md, "Story: Align audio lease, local voice streaming, dialing policy, recording consent, and pairing tokens across core subsystems"
+// spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Press Go, and Bluebox calls / Stop ends everything that runs and is planned, and the next Go works at once"; spec/core/index.md, "Story: Align audio lease, local voice streaming, dialing policy, recording consent, and pairing tokens across core subsystems"
 import {
   AI_DISCLOSURE_LINE,
   Call,
@@ -126,7 +126,6 @@ export interface HangupCallResult {
 }
 
 export interface EmergencyKillAllResult {
-  readonly killSwitchEngaged: boolean
   readonly killedCallIds: readonly string[]
   readonly stillRunning: readonly { readonly callId: string; readonly detail: string }[]
   readonly releasedLease: boolean
@@ -202,7 +201,7 @@ export interface CallOrchestratorHandle {
       AudioLeaseConflictError |
       SecretVaultError
   )
-  emergencyKillAll(reason?: string): EmergencyKillAllResult!(Policy.Rejected | Call.Rejected | StorageError)
+  emergencyKillAll(reason?: string): EmergencyKillAllResult!StorageError
 }
 
 interface OrchestratorRuntime {
@@ -215,23 +214,6 @@ interface OrchestratorRuntime {
 
 const KILL_ALL_PASSES = 3
 const KILL_ALL_BUDGET_MS = 4000
-
-function explainPolicyDenial(
-  policy: Policy.PolicyState,
-  destination: string,
-  approvalDetail: string,
-): string {
-  if (policy.killSwitch) {
-    return "Emergency kill switch is engaged"
-  }
-  if (policy.posture === "LocalSafe") {
-    return "LocalSafe safety posture prohibits live outbound dialing"
-  }
-  if (!policy.allowlist.includes(destination)) {
-    return `Destination ${destination} is not on the approved allowlist`
-  }
-  return approvalDetail !== "" ? approvalDetail : "Outbound dialing denied by calling safety policy"
-}
 
 function makeTransportContext(
   store: BlueboxStoreHandle,
@@ -456,6 +438,7 @@ effect function runDialCall(
   const unavailable = transport.unavailableReason
   const decision = try askToDial({
     policyMachine: rt.store.policyMachine,
+    lastStop: () => rt.store.lastStop(),
     unavailable,
     ask: (subject) => rt.approvals.request(subject),
     subject: { action: "call", destination: plan.destination, text: plan.objective, mode: plan.mode },
@@ -465,15 +448,10 @@ effect function runDialCall(
     },
   })
   if (!decision.allowed) {
-    if (unavailable !== undefined && decision.detail === unavailable) {
+    if (unavailable !== undefined && decision.why === "not_available") {
       throw new PhoneTransportError({ transport: transport.name, operation: "dial", detail: unavailable })
     }
-    throw new PolicyDeniedError({
-      destination: plan.destination,
-      posture: decision.policy.posture,
-      killSwitch: decision.policy.killSwitch,
-      reason: explainPolicyDenial(decision.policy, plan.destination, decision.detail),
-    })
+    throw new PolicyDeniedError({ destination: plan.destination, why: decision.why, reason: decision.detail })
   }
   return try placeCall({ store: rt.store, transport, plan, approval: decision.approval })
 }
@@ -629,7 +607,7 @@ effect function runRehearseCall(
     try syncCallRecord(rt.store, liveSession, { remoteCallId: dialRes.remoteCallId })
 
     const policyState = try rt.store.policyMachine.get()
-    if (policyState.requireDisclosure) {
+    if (Call.saysItIsAnAi("Rehearsal", policyState.requireDisclosure)) {
       const spoken = try transport.speak(makeTransportContext(rt.store, liveSession, prepared.record, false), AI_DISCLOSURE_LINE)
       synthesizedBytes += spoken.byteLength
       try rt.store.callMachine.send({ type: "appendTurn", callId, speaker: "TurnAgent" })
@@ -681,9 +659,7 @@ effect function runRehearseCall(
   }
 }
 
-type StoppedCalls = Omit<EmergencyKillAllResult, "killSwitchEngaged">
-
-effect function stopCallsInFolder(rt: OrchestratorRuntime, reason: string): StoppedCalls!StorageError {
+effect function stopCallsInFolder(rt: OrchestratorRuntime, reason: string): EmergencyKillAllResult!StorageError {
   const sessions = (try rt.store.callMachine.get()).calls.filter((call) => !Call.isTerminalCall(call.status))
   const owned = try rt.store.listOwnedRunningCalls()
   const stranded = try rt.store.listStrandedCalls()
@@ -737,8 +713,8 @@ effect function stopCallsInFolder(rt: OrchestratorRuntime, reason: string): Stop
   }
 }
 
-effect function stopCallsInOtherFolder(rt: OrchestratorRuntime, dataDir: string, reason: string): StoppedCalls!! {
-  const stopped: StoppedCalls = effect {
+effect function stopCallsInOtherFolder(rt: OrchestratorRuntime, dataDir: string, reason: string): EmergencyKillAllResult!! {
+  const stopped: EmergencyKillAllResult = effect {
     const store = try openBlueboxStore(dataDir)
     return try ensuring(defectAsFailure(stopCallsInFolder({ ...rt, store }, reason)), store.close())
   } catch (err) => ({
@@ -758,18 +734,20 @@ effect function stopCallsInOtherFolder(rt: OrchestratorRuntime, dataDir: string,
 effect function runEmergencyKillAll(
   rt: OrchestratorRuntime,
   reason = "emergency-kill-all",
-): EmergencyKillAllResult!(Policy.Rejected | Call.Rejected | StorageError) {
-  rt.store.recordStop() catch () => undefined
-  if (!(try rt.store.policyMachine.get()).killSwitch) {
-    try rt.store.policyMachine.send({ type: "engageKillSwitch" })
+): EmergencyKillAllResult!StorageError {
+  let isWrittenDown = true
+  rt.store.recordStop() catch () => {
+    isWrittenDown = false
   }
   const stopped = [try stopCallsInFolder(rt, reason)]
   const otherFolders: readonly string[] = rt.store.listOtherCallFolders() catch () => []
   for (const dataDir of otherFolders) {
     stopped.push(try stopCallsInOtherFolder(rt, dataDir, reason))
   }
+  if (!isWrittenDown) {
+    throw new StorageError({ operation: "emergencyKillAll", detail: "The calls that ran were ended, but the stop could not be written down. A call that was just starting may still go out." })
+  }
   return {
-    killSwitchEngaged: true,
     killedCallIds: stopped.flatMap((folder) => folder.killedCallIds),
     stillRunning: stopped.flatMap((folder) => folder.stillRunning),
     releasedLease: stopped.some((folder) => folder.releasedLease),

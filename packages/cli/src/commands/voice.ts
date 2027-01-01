@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { SampleRate } from "@bluebox/voice";
-import { defineCommand, parsePortFlag } from "../runner.ts";
+import { LOCAL_FLAG, defineCommand, parsePortFlag, refuseLocalFlags } from "../runner.ts";
 
 const VALID_SAMPLE_RATES = new Set<number>([8000, 16000, 22050, 24000, 44100, 48000]);
 const MAX_AUDIO_FILE_BYTES = 50 * 1024 * 1024;
@@ -29,13 +29,13 @@ function readBoundedAudioFile(
 
 export const voiceCommand = defineCommand({
   name: "voice",
-  summary: "List voices, inspect voice daemon health, synthesize speech, transcribe audio, or clone a consented voice",
-  usage: "bluebox voice <list|health|speak|transcribe|clone> [--data-dir <dir>] [--voice-port <port>] [--voice <id>] [--model <id>] [--out <file>] [--file <path>] [--name <name>] [--consent] [--test-voice] [--json]",
+  summary: "List your voices, say a text with one of them, or write down what a sound file says",
+  usage: "bluebox voice <list|health|speak|transcribe|clone> [--data-dir <dir>] [--voice <id>] [--out <file>] [--file <path>] [--test-voice] [--local [--voice-port <port>] [--model <id>] [--name <name>] [--consent]] [--json]",
   flags: {
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory" },
-    "voice-port": { kind: "string", description: "Voice daemon port (default 4291)" },
-    voice: { kind: "string", short: "v", description: "Voice ID (default af_heart)" },
-    model: { kind: "string", short: "m", description: "Model ID (paradee-8m, kokoro-82m, phonon-2)" },
+    "voice-port": { kind: "string", description: "Port of the voices on this computer (default 4291, with --local)" },
+    voice: { kind: "string", short: "v", description: "Id of one of your voices (default: your newest one)" },
+    model: { kind: "string", short: "m", description: "Model of the voices on this computer (with --local)" },
     out: { kind: "string", short: "o", description: "Output WAV file path for speak" },
     file: { kind: "string", short: "f", description: "Input audio file path for transcribe or clone" },
     name: { kind: "string", short: "n", description: "Cloned voice display name" },
@@ -43,9 +43,12 @@ export const voiceCommand = defineCommand({
     "sample-rate": { kind: "string", description: "Sample rate (8000|16000|22050|24000|44100|48000)" },
     consent: { kind: "boolean", description: "Confirm explicit recorded speaker consent for voice cloning" },
     "test-voice": { kind: "boolean", description: "Use deterministic local test synthesizer/STT" },
+    local: LOCAL_FLAG,
   },
   run: async ({ flags, positionals }, ctx) => {
     const sub = positionals[0] ?? "list";
+    const refused = flags.local || flags["test-voice"] ? undefined : refuseLocalFlags(flags, ["voice-port", "model"]);
+    if (refused !== undefined) return refused;
     const portCheck = parsePortFlag(flags["voice-port"], 4291, { allowZero: false, flagName: "--voice-port" });
     if (!portCheck.ok) {
       return { ok: false, exitCode: 2, message: portCheck.message };
@@ -76,19 +79,22 @@ export const voiceCommand = defineCommand({
         dataDir,
         voicePort,
         testMode: flags["test-voice"],
+        local: flags.local,
         machine: store.voiceMachine,
       });
+      const place = client.mode === "cloud" ? "The hosted voice" : `Voice daemon (${client.baseUrl})`;
 
       if (sub === "health") {
         const health = await Effect.runPromise(client.health());
         if (!health.ok) {
-          return { ok: false, message: `Voice daemon (${client.baseUrl}) is ${health.status}`, data: health };
+          const why = client.mode === "cloud" ? health.engines.tts[0]?.detail : undefined;
+          return { ok: false, message: why ?? `${place} is ${health.status}`, data: health };
         }
         return {
           ok: true,
           data: health,
           lines: [
-            `Voice daemon (${client.baseUrl}): ${health.status} (mode=${client.mode}, warmup=${String(health.warmupMs)}ms)`,
+            `${place}: ${health.status} (mode=${client.mode}, warmup=${String(health.warmupMs)}ms)`,
             `  TTS: ${health.engines.tts.map((e) => `${e.id}:${e.ready ? "ready" : "off"}`).join(", ") || "none"}`,
             `  STT: ${health.engines.stt.map((e) => `${e.id}:${e.ready ? "ready" : "off"}`).join(", ") || "none"}`,
           ],
@@ -98,25 +104,27 @@ export const voiceCommand = defineCommand({
       if (sub === "list") {
         const voices = await Effect.runPromise(
           client.listVoices().pipe(
-            Effect.catch(() =>
-              store.voiceMachine.get().pipe(
-                Effect.map((st) =>
-                  st.voices
-                    .filter((v) => v.active)
-                    .map((v) => ({
-                      id: v.voiceId,
-                      name: v.name,
-                      description: "",
-                      language: v.language,
-                      is_public: v.access === "VoicePublic",
-                      access: v.access === "VoicePublic" ? ("public" as const) : ("private" as const),
-                      created_at: "",
-                      engine: v.engine,
-                      cloned: v.cloned,
-                      consent_recorded: v.consentRecorded,
-                    })),
-                ),
-              ),
+            Effect.catch((trouble) =>
+              client.mode === "cloud"
+                ? Effect.fail(trouble)
+                : store.voiceMachine.get().pipe(
+                    Effect.map((st) =>
+                      st.voices
+                        .filter((v) => v.active)
+                        .map((v) => ({
+                          id: v.voiceId,
+                          name: v.name,
+                          description: "",
+                          language: v.language,
+                          is_public: v.access === "VoicePublic",
+                          access: v.access === "VoicePublic" ? ("public" as const) : ("private" as const),
+                          created_at: "",
+                          engine: v.engine,
+                          cloned: v.cloned,
+                          consent_recorded: v.consentRecorded,
+                        })),
+                    ),
+                  ),
             ),
           ),
         );
@@ -194,6 +202,10 @@ export const voiceCommand = defineCommand({
       }
 
       if (sub === "clone") {
+        if (client.mode === "cloud") {
+          const { COPY_VOICE_MESSAGE } = await import("../hosted-voice-client.ts");
+          return { ok: false, exitCode: 1, message: COPY_VOICE_MESSAGE };
+        }
         const fileArg = flags.file ?? positionals[1];
         const name = flags.name?.trim() ?? "";
         if (!fileArg || name === "") {

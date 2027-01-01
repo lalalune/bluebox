@@ -1,0 +1,31 @@
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Somebody who says never to call again is not called again"
+const WHOM = "(?:me|us|here|this (?:number|phone|line|house|place)|(?:my|our) (?:number|phone|line|house|home|cell))"
+const FOR_GOOD = "(?:again|any ?more|ever|ever again)"
+const ONLY_FOR_NOW = "(?! (?:before|until|till|after|today|tonight|tomorrow|at|on|in the|during|between|unless|for (?:a|an|the|another)|this (?:week|month)|so (?:early|late)|that|if|with|sir|ma am|dude|bro|names?))"
+
+const SAYS_NEVER: readonly RegExp[] = [
+  new RegExp(`\\b(?:never|don t you ever|do not ever|don t ever) (?:call|phone|ring|contact|dial) (?:${WHOM}|back|again)\\b${ONLY_FOR_NOW}`, "u"),
+  new RegExp(`\\b(?:don t|do not|please don t|stop) (?:call|calling|phone|phoning|ring|ringing|contact|contacting) (?:(?:${WHOM}|back) )?${FOR_GOOD}\\b${ONLY_FOR_NOW}`, "u"),
+  new RegExp(`\\bstop (?:calling|phoning|ringing|contacting) ${WHOM}\\b${ONLY_FOR_NOW}`, "u"),
+  /\b(?:take|get|remove|delete) (?:me|us|this number|(?:my|our) (?:number|name)) (?:off|from|out of) (?:of )?(?:your|the|this|that) (?:\w+ ){0,2}(?:list|database|system|records)\b/u,
+  /\bput (?:me|us|this number|(?:my|our) number) on (?:your|the) (?:do not call|don t call|no call) list\b/u,
+  /\b(?:lose|forget|delete) (?:my|our|this) number\b/u,
+  /\bno (?:me|nos) (?:llame|llamen|llames) (?:mas|nunca|nunca mas|otra vez|de nuevo)\b/u,
+  /\bno (?:vuelva|vuelvan|vuelvas) a llamar(?:me|nos)?\b/u,
+  /\brufen sie (?:mich|uns|hier|diese nummer|bitte)* ?(?:\w+ )?(?:nie|niemals|nicht|nie wieder|nicht mehr) (?:wieder |mehr )?(?:hier |mich |uns )?an\b/u,
+  /\b(?:ne (?:m |nous )?(?:appelez|rappelez)|ne me rappelez) (?:plus|plus jamais|jamais)\b/u,
+]
+
+function plain(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+}
+
+export function saysNeverCallAgain(heard: string): boolean {
+  const words = plain(heard)
+  return SAYS_NEVER.some((never) => never.test(words))
+}

@@ -10,6 +10,7 @@ import {
   scrubSecrets,
   toErrorMessage,
   tryParseJsonRecord,
+  type AppCalls,
 } from "@bluebox/core"
 import {
   type ApprovalDesk,
@@ -193,6 +194,7 @@ export interface StoreBlueboxBackendOptions {
   readonly oauthPersistPath?: string
   readonly searchContacts?: ContactsSearchExecutor
   readonly approvals?: ApprovalDesk
+  readonly appCalls?: AppCalls
 }
 
 effect function rehearseViaStoreTransport(
@@ -413,6 +415,8 @@ export effect function makeStoreBlueboxBackend(
       return [...owned, ...stranded].map((record) => record.callId)
     },
     approveLiveCall: (subject) => approvals.request(subject),
+    lastStop: () => store.lastStop(),
+    appCalls: () => options.appCalls,
     effect placeCall(input) {
       return try placeViaStoreTransport(store, transports, input)
     },

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Bluebox single-turn voice helper for in-chat AI agents (`bluebox talk --once`).
 
-Speaks an optional prompt via Bluebox TTS (`/tts/bytes`, Kokoro/Paradee/clone),
-optionally captures a single user utterance via speech-band (250-3600 Hz)
-adaptive VAD, transcribes locally via `/stt/transcribe` (Parakeet-v3), and
-emits exactly one JSON object on stdout.
+Speaks an optional prompt via `/tts/bytes`, optionally captures a single user
+utterance via speech-band (250-3600 Hz) adaptive VAD, has it written down, and
+emits exactly one JSON object on stdout. With `--hosted` the address is the
+hosted service, otherwise a voice worker on this computer.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from bluebox_client import (
     resolve_device,
     synthesize,
     transcribe,
+    transcribe_hosted,
 )
 
 DEFAULT_VOICE_URL = os.environ.get("BLUEBOX_VOICE_URL", "http://127.0.0.1:4291")
@@ -228,10 +229,10 @@ def listen_utterance(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bluebox_voice_turn.py",
-        description="Single-turn local Bluebox voice helper (TTS + adaptive speech-band VAD + Parakeet-v3 STT).",
+        description="Single-turn Bluebox voice helper: says a text, listens for one answer and writes it down.",
     )
     parser.add_argument("--say", default="", help="Optional text to speak via Bluebox TTS before listening")
-    parser.add_argument("--listen", action="store_true", help="Record one user utterance and transcribe locally")
+    parser.add_argument("--listen", action="store_true", help="Record one user utterance and write it down")
     parser.add_argument("--voice", default=DEFAULT_VOICE_ID, help=f"Voice ID (default {DEFAULT_VOICE_ID})")
     parser.add_argument("--model", default=DEFAULT_MODEL_ID, help=f"TTS model ID (default {DEFAULT_MODEL_ID})")
     parser.add_argument(
@@ -250,6 +251,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--silence-ms", type=float, default=1750.0, help="Trailing silence in ms to end utterance (default 1750)")
     parser.add_argument("--max-speech-sec", type=float, default=20.0, help="Maximum single utterance seconds (default 20)")
     parser.add_argument("--no-chime", action="store_true", help="Disable open/close listening chimes")
+    parser.add_argument("--hosted", action="store_true", help="The voice URL is the hosted service, not a voice worker on this computer")
     parser.add_argument(
         "--api-key-env",
         nargs="?",
@@ -297,10 +299,10 @@ def main(argv: list[str] | None = None) -> int:
         result: dict[str, Any] = {"ok": True, "voice": voice_id, "model": model_id}
 
         if say_text:
-            speech = synthesize(voice_url, say_text, voice_id=voice_id, model_id=model_id, api_key=api_key)
+            speech = synthesize(voice_url, say_text, voice_id=voice_id, model_id=None if args.hosted else model_id, api_key=api_key)
             play_float32(*decode_wav(speech.wav), output_device=out_dev)
             result["ttsLatencyMs"] = round(speech.client_ms, 1)
-            result["ttsEngine"] = speech.engine
+            result["ttsEngine"] = "hosted" if args.hosted else speech.engine
             if args.listen:
                 time.sleep(0.18)
 
@@ -317,7 +319,11 @@ def main(argv: list[str] | None = None) -> int:
             result["timedOut"] = timed_out
             result["vad"] = vad_stats
             if wav_bytes:
-                heard = transcribe(voice_url, wav_bytes, model=DEFAULT_STT_MODEL, api_key=api_key)
+                heard = (
+                    transcribe_hosted(voice_url, wav_bytes, api_key=api_key)
+                    if args.hosted
+                    else transcribe(voice_url, wav_bytes, model=DEFAULT_STT_MODEL, api_key=api_key)
+                )
                 result["heard"] = heard.text
                 result["sttLatencyMs"] = round(heard.server_ms, 1)
                 result["sttEngine"] = heard.engine

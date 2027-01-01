@@ -1,8 +1,13 @@
 export * as Call from "../gen/call.effect.vibe"
 export * as CoreSpec from "../gen/core.effect.vibe"
+export * as Hold from "../gen/call__hold.effect.vibe"
 export * as Pairing from "../gen/pairing.effect.vibe"
 export * as Policy from "../gen/policy.effect.vibe"
 export * as Voice from "../gen/voice.effect.vibe"
+export * as WishRules from "../gen/call__errand.effect.vibe"
+export * as TalkRules from "../gen/call__talk.effect.vibe"
+export * as QuickRules from "../gen/call__quick.effect.vibe"
+export * as HomeRules from "../gen/core__home.effect.vibe"
 
 export {
   AI_DISCLOSURE_LINE,
@@ -42,6 +47,7 @@ export {
 
 export {
   CLOUD_ADDRESS,
+  CLOUD_BRAIN_MODEL,
   CLOUD_ITEMS,
   CLOUD_KEY_STARTS,
   CLOUD_LIMITS,
@@ -55,9 +61,15 @@ export {
   type DemoView,
   CLOUD_METERS,
   CLOUD_REFUSALS,
-  CLOUD_VOICES,
+  CLOUD_WORDS_VERSION,
+  FREE_CALL_HEADER,
+  FREE_CALL_IS_USED,
+  STARTS_AT,
   LINK_SCOPES,
   PERMISSION_WORDS,
+  READY_VOICE_PREVIEW,
+  VOICE_PREVIEW,
+  VOICE_SCRIPT,
   Links,
   Plans,
   type AccountView,
@@ -65,28 +77,48 @@ export {
   type CloudCalls,
   type DeskSwitch,
   type DeskView,
+  type FreeCallView,
   type KeyView,
   type LinkMessage,
   type LinkView,
+  type MailGoesTo,
   type OfferView,
   type OpenCalls,
   type OwnerCalls,
   type OwnLinkView,
   type PersonCalls,
   type ProjectView,
+  type ReadyVoiceView,
   type RefusalBody,
   type RefusalCode,
+  type SpeakAsk,
+  type VoiceCheckWhy,
+  type VoiceView,
+  type VoicesView,
   type WalletLineKind,
   type WalletView,
   formatMicros,
   isPermission,
   parseLinkMessage,
   rightsInWords,
+  voicePage,
 } from "./cloud.vibe"
+
+export type { FindAsk, FindView, FoundPlace } from "./find.vibe"
+export { MAC_PROOF, macWord } from "./mac.vibe"
+export { hoursThere, timeThere, type PlaceOnThePhone, type TimeThere } from "./clock.vibe"
+export { kindOfNumber } from "./numbers.vibe"
+export { saysNeverCallAgain } from "./never.vibe"
+export { REFUSED_TASKS, taskInWords, whyThisTaskIsRefused, type RefusedTask } from "./ordinary.vibe"
+export type { AppAnswer, AppCalls, ErrandPlace, ErrandView, FreeCallNote, PlaceToCall, PlaceToPick, SavedErrand, StartView, WishAsk, WishView } from "./wish.vibe"
+
+export { aiSentence, cleanCallerName } from "./console.vibe"
 
 export type {
   ConsoleActionRequest,
   ConsoleAuditEvent,
+  ConsoleCallEnd,
+  ConsoleCallNote,
   ConsoleEngineStatus,
   ConsoleSnapshot,
   ConsoleTranscriptTurn,

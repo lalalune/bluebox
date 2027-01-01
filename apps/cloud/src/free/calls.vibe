@@ -1,0 +1,62 @@
+// spec/cloud/free.md, "Story: Try one real call before I pay"
+import type { D1Database } from "@cloudflare/workers-types"
+import type { FreeCallView, Plans } from "@bluebox/core"
+import { freeCallsMayStart } from "../../gen/cloud__desk.ts"
+import { freeCallIsThere, freeMoneyLeft, mostTries, type FreeMoney } from "../../gen/cloud__free.ts"
+import { readKey } from "../access/account.vibe"
+import { macIn, marksOf } from "../access/marks.vibe"
+import { Refused, json, readFields, type Asked, type PlainRoute } from "../http.vibe"
+import { deskState, readDesk } from "../money/gate.vibe"
+import { keyOf } from "../speech/calls.vibe"
+import { endIt, freeOn, readFree } from "./free.vibe"
+
+const SAY_WHO = 'Write {"reached": true} or {"reached": false}.'
+
+const TODAY: Readonly<Record<FreeMoney, Plans.FreeCallAnswer>> = {
+  OneMoreFits: "ItIsThere",
+  UsedUpForToday: "UsedUpForToday",
+  TooManyAtOnce: "TooManyAtOnce",
+}
+
+export effect function viewFree(
+  db: D1Database,
+  { accountId, mac, hasEverPaid }: { readonly accountId: string; readonly mac: string | undefined; readonly hasEverPaid: boolean },
+  now: number,
+): FreeCallView!! {
+  const { ofTheAccount, ofTheMac, running } = try readFree(db, try marksOf(db, accountId, mac))
+  const triesLeft = Math.max(0, mostTries - Math.max(ofTheAccount.tries, ofTheMac.tries))
+  if (!freeCallIsThere(ofTheAccount, ofTheMac, hasEverPaid)) {
+    return { answer: "ItIsUsedUp", triesLeft: 0 }
+  }
+  const desk = try readDesk(db)
+  if (!freeCallsMayStart(deskState(desk))) {
+    return { answer: "NoFreeCalls", triesLeft }
+  }
+  if (running !== undefined) {
+    return { answer: "ItIsThere", triesLeft }
+  }
+  const { spent, setAside } = try freeOn(db, now)
+  return { answer: TODAY[freeMoneyLeft(spent, setAside, desk.freeLimit)], triesLeft }
+}
+
+// spec/cloud/free.md, "Story: Try one real call before I pay / One free call belongs to one email address and one Mac, and only a call that reached somebody uses it up"
+effect function isOver(asked: Asked): Response!Refused {
+  const { env, now, request } = asked
+  const { reached } = try readFields(request)
+  const known = try readKey(env.DB, keyOf(request), now)
+  if (known === null) {
+    throw new Refused({ code: "SIGN_IN" })
+  }
+  const mac = macIn(request)
+  if (typeof reached !== "boolean" || mac === undefined) {
+    throw new Refused({ code: "BAD_REQUEST", why: SAY_WHO })
+  }
+  const { accountId } = known
+  const who = try marksOf(env.DB, accountId, mac)
+  try endIt(env.DB, who, reached, now)
+  const { ofTheAccount, ofTheMac } = try readFree(env.DB, who)
+  const isUsed = ofTheAccount.isUsed || ofTheMac.isUsed
+  return json(200, { used: isUsed, tries_left: isUsed ? 0 : Math.max(0, mostTries - Math.max(ofTheAccount.tries, ofTheMac.tries)) })
+}
+
+export const freeRoutes: readonly PlainRoute[] = [{ method: "POST", path: "/v1/free-call/over", run: isOver }]

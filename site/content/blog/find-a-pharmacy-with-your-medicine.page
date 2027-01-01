@@ -1,0 +1,89 @@
+---
+path: /blog/find-a-pharmacy-with-your-medicine
+week: 1
+search: how to find a pharmacy with my medication in stock
+title: How to find a pharmacy with your medication in stock
+description: Why no website can tell you, why some pharmacies won't say it on the phone, what to ask, and how a prescription moves to another pharmacy.
+h1: Your medicine is on a shelf. Nobody will tell you which one.
+lead: You can see on a map where your pizza is. Your medicine is "out of stock", "maybe Thursday", or "we can't say that on the phone". Here is what works.
+card: What to ask, why they won't say, and how a prescription changes pharmacies.
+next: /blog/what-to-say, /blog/book-a-doctor-without-calling, /blog/calls-to-make-yourself, /blog/make-calls-for-a-parent
+updated: 2026-12-31
+freshDays: 45
+---
+
+::: short
+No public website shows what stands on a pharmacy's shelf. Ask them one by one, with the exact name, strength, form and number of pills. When one has it, ask at once how your prescription gets there. If nobody has it, ask your doctor what else would work. Don't skip or stretch doses on your own.
+:::
+
+This page is about the United States, and it is not medical advice. Your doctor and your pharmacist know you. We don't.
+
+## First: is it short everywhere?
+
+Look at {{fda-list}}. On December 31, 2026 several medicines for ADHD were on it: the tablets behind the name Adderall, the capsules behind Vyvanse, and some long-acting forms of methylphenidate. If yours is there, it is not your pharmacy's fault, and calling thirty of them may not help.
+
+For weight and diabetes medicine it is better than it was. The FDA said that the shortage of semaglutide was over in {{fda-glp1}}, and that of tirzepatide a little earlier. It also says that a single pharmacy can still run out.
+
+It is a big problem and not a small one: {{ajmc}} medicines were short in the US in the middle of 2026. About {{ajmc-controlled}} of them were controlled ones, the kind with extra rules.
+
+## Why they won't say it on the phone
+
+**There may be nothing to sell.** {{adderall-dea}} how much of some ingredients may be made at all. A pharmacy can't simply order more.
+
+**They may not want to say it.** In 2023 a newspaper in Baltimore wrote about a patient who called around for her ADHD medicine. Large chains such as {{banner}} did not tell her by phone if they had it, because it is a controlled one. Every shop has its own rules. Some tell nobody, some tell people they know. Nobody makes an exception for a friendly voice, and nobody makes one for an AI either.
+
+If they say "we don't discuss that on the phone", take it. Ask: "What is the best way to find out?" Sometimes the answer is to come in, or to have the prescription sent first.
+
+## How to ask, step by step
+
+1. **Copy the label.** Name, strength, form (tablet, capsule, long-acting) and how many. "The blue ones" is not enough, sadly.
+2. **Make a list.** Your own pharmacy first, then other shops of the same chain, then small independent ones, supermarkets, and the mail pharmacy of your insurance.
+3. **Call at a quiet hour.** We would try the middle of the morning, and not a Monday.
+4. **Write down** the answer, the name and the time. After the fourth call they all sound alike.
+
+::: script
+You: Hi, I have a prescription for [name], [strength], [form], [number] pills. Could you fill that today?
+They: We're out of that one.
+You: Do you know when you get more, or can you order it?
+They: Hard to say.
+You: Do you have another strength, or the other brand? I'd ask my doctor before I change anything.
+You, if they have it: Great. How should the prescription get to you? And can you put it aside until I come?
+:::
+
+## Getting the prescription to the right place
+
+For a medicine without extra rules, ask the new pharmacy. They do this every day.
+
+For a controlled one there is a federal rule since {{dea-transfer}}. An electronic prescription that was never filled can move to another pharmacy **once**, when you ask for it, and only if your state allows it. The two pharmacists do it between them. A paper prescription can't move this way.
+
+If that does not work, there is the older way: your doctor cancels the first prescription and sends a new one to the pharmacy that has it. Call that office with everything ready, the name and address of the pharmacy too. It is the shortest call of the whole day.
+
+## If nobody has it
+
+The FDA says to talk with your doctor or pharmacist about {{fda-advice}}. Take your notes with you. "Three places had the 10, nobody had the 20" helps your doctor more than "it's impossible".
+
+And you don't have to make all the calls alone:
+
+- Ask the doctor's office. They often know who had it yesterday.
+- Ask your own pharmacist where they would look.
+- Give half of the list to somebody who loves you.
+- Call the number on your insurance card and ask about delivery by mail.
+
+## Can an AI make these calls?
+
+The simple question, yes, where a pharmacy answers it at all. Don't give it more than the name of the medicine and the strength. No birthday, no diagnosis, no insurance number. As soon as they want to know who you are, it is your call. [Why we think so](/blog/calls-to-make-yourself).
+
+## Questions
+
+::: faq
+Q: Is there a website that shows who has my medicine?
+A: The FDA's list shows what is short in the whole country. It does not know the shelf in your street. A few services sell such searches. We have not tested them.
+Q: Why won't they tell me if they have Adderall?
+A: It is a controlled medicine, and many pharmacies don't talk about their stock of those on the phone. Ask how else you can find out.
+Q: Can my prescription for Adderall move to another pharmacy?
+A: Once, if it is electronic, was never filled, and your state allows it{{^dea-transfer}}. Otherwise your doctor sends a new one.
+Q: What if I run out before I find it?
+A: Call your doctor today, not when the bottle is empty. Some medicines must not be stopped from one day to the next.
+:::
+
+::: bluebox

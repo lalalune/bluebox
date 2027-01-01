@@ -1,16 +1,48 @@
 // spec/cloud/access.md, "Story: Open an account and keep my keys to myself"
+import type { D1Database } from "@cloudflare/workers-types"
+import { one, sql, together } from "../db.vibe"
 import { standInAddress, type Env } from "../env.vibe"
 import { tellOwner } from "../money/attention.vibe"
 import { DAY_SECONDS } from "../money/wallet.vibe"
 import { postJson } from "../reply.ts"
 
+const BROKEN = "mail:broken"
+const BROKEN_SECONDS = 900
+
 export function mailWorks(env: Env): boolean {
   return env.CLOUD_MAIL_FROM !== "" && (standInAddress(env.CLOUD_MAIL_API) !== undefined || env.MAIL !== undefined)
 }
 
+export effect function sendMail(
+  env: Env,
+  letter: { readonly to: string; readonly subject: string; readonly text: string },
+): boolean!! {
+  const mail = { from: env.CLOUD_MAIL_FROM, ...letter }
+  const standIn = standInAddress(env.CLOUD_MAIL_API)
+  return tryPromise(async () => {
+    if (standIn === undefined) {
+      await env.MAIL?.send(mail)
+      return true
+    }
+    return (await postJson(standIn, mail)).ok
+  }) catch () => false
+}
+
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself / When no more sign-in mails go out, the page says so and shows the line"
+export effect function noteMail(db: D1Database, wasSent: boolean, now: number): void!! {
+  try together(db, [
+    wasSent
+      ? sql(db, "DELETE FROM tries WHERE what = ?", BROKEN)
+      : sql(db, "INSERT INTO tries (what, window) VALUES (?, ?) ON CONFLICT (what, window) DO UPDATE SET count = count + 1", BROKEN, now),
+  ])
+}
+
+export effect function mailIsBroken(db: D1Database, now: number): boolean!! {
+  return (try one(db, "SELECT 1 FROM tries WHERE what = ? AND window > ? LIMIT 1", BROKEN, now - BROKEN_SECONDS)) !== null
+}
+
 export effect function sendCode(env: Env, to: string, code: string, now: number): void!! {
-  const mail = {
-    from: env.CLOUD_MAIL_FROM,
+  const sent = try sendMail(env, {
     to,
     subject: "Your Bluebox code",
     text: [
@@ -19,16 +51,8 @@ export effect function sendCode(env: Env, to: string, code: string, now: number)
       `Type it on ${new URL(env.CLOUD_PUBLIC_URL).host}. It works once, for ten minutes.`,
       "If you did not ask for it, do nothing. Never give this code to anybody.",
     ].join("\n"),
-  }
-  const standIn = standInAddress(env.CLOUD_MAIL_API)
-  const sent =
-    tryPromise(async () => {
-      if (standIn === undefined) {
-        await env.MAIL?.send(mail)
-        return true
-      }
-      return (await postJson(standIn, mail)).ok
-    }) catch () => false
+  })
+  try noteMail(env.DB, sent, now)
   if (!sent) {
     try tellOwner(
       env.DB,

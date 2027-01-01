@@ -14,6 +14,11 @@ export effect function many<Row>(db: D1Database, text: string, ...values: readon
   return (try orDie(tryPromise(() => sql(db, text, ...values).all<Row>()))).results
 }
 
+export effect function allAtOnce(db: D1Database, questions: readonly D1PreparedStatement[]): readonly (readonly unknown[])[]!! {
+  const answers = try orDie(tryPromise(() => db.batch([...questions])))
+  return answers.map((answer) => answer.results)
+}
+
 export effect function together(db: D1Database, work: readonly D1PreparedStatement[]): readonly number[]!! {
   const done = try orDie(tryPromise(() => db.batch([...work])))
   return done.map((result) => result.meta.changes)

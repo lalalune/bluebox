@@ -7,15 +7,15 @@ import type { Env } from "../env.vibe"
 import { Refused, type Person } from "../http.vibe"
 import { dropLink, viewLinks } from "../links/links.vibe"
 import { markOf } from "./marks.vibe"
-import { newId, newSecret } from "./secrets.ts"
+import { newConnectCode, newId, newSecret, readConnectCode } from "./secrets.ts"
 
 const NAME_LETTERS = 80
 const PASSKEYS_PER_ACCOUNT = 10
 const SEEN_EVERY_SECONDS = 3_600
 
-export effect function readName(raw: unknown): string!Refused {
+export effect function readName(raw: unknown, longest = NAME_LETTERS): string!Refused {
   const name = typeof raw === "string" ? raw.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() : ""
-  if (name === "" || name.length > NAME_LETTERS) {
+  if (name === "" || name.length > longest) {
     throw new Refused({ code: "BAD_REQUEST" })
   }
   return name
@@ -30,8 +30,13 @@ export effect function viewAccount(
 ): AccountView!! {
   const { DB: db } = env
   const { accountId } = person
-  const { passkeys, projects, keys, links } = try all(
+  const { yes, passkeys, projects, keys, links } = try all(
     {
+      yes: one<{ readonly version: number; readonly at: number | null }>(
+        db,
+        "SELECT agreed_version AS version, agreed_at AS at FROM accounts WHERE id = ?",
+        accountId,
+      ),
       passkeys: many<AccountView["passkeys"][number]>(
         db,
         `SELECT id, name, created_at AS createdAt FROM passkeys
@@ -60,6 +65,7 @@ export effect function viewAccount(
     email: person.email,
     owner: person.owner,
     mayAddKeys: isFresh(person.signedInAt, now),
+    agreed: typeof yes?.at === "number" ? { version: yes.version, at: yes.at } : null,
     passkeys,
     projects: projects.map((project) => ({
       ...project,
@@ -94,13 +100,13 @@ export effect function ownProject(db: D1Database, accountId: string, projectId: 
   }
 }
 
-export effect function addKey(db: D1Database, projectId: string, name: string, now: number): string!Refused {
+export effect function addKey(db: D1Database, projectId: string, name: string, now: number, isOwnMac = false): string!Refused {
   const key = newSecret(CLOUD_KEY_STARTS.api)
   const [added] = try together(db, [
     sql(
       db,
-      `INSERT INTO api_keys (id, project_id, name, hash, last_four, created_at)
-       SELECT ?, ?, ?, ?, ?, ?
+      `INSERT INTO api_keys (id, project_id, name, hash, last_four, created_at, own_mac)
+       SELECT ?, ?, ?, ?, ?, ?, ?
        WHERE (SELECT COUNT(*) FROM api_keys WHERE project_id = ? AND removed_at IS NULL) < ?`,
       newId("key"),
       projectId,
@@ -108,6 +114,7 @@ export effect function addKey(db: D1Database, projectId: string, name: string, n
       sha256Hex(key),
       key.slice(-4),
       now,
+      isOwnMac ? 1 : 0,
       projectId,
       CLOUD_LIMITS.keysPerProject,
     ),
@@ -116,6 +123,72 @@ export effect function addKey(db: D1Database, projectId: string, name: string, n
     throw new Refused({ code: "BAD_REQUEST" })
   }
   return key
+}
+
+export effect function newKeyCode(
+  db: D1Database,
+  accountId: string,
+  wanted: string | undefined,
+  name: string,
+  proof: string,
+  now: number,
+): { readonly code: string; readonly expiresAt: number }!Refused {
+  const project = try one<{ readonly id: string; readonly keys: number }>(
+    db,
+    `SELECT id, (SELECT COUNT(*) FROM api_keys WHERE project_id = projects.id AND removed_at IS NULL) AS keys
+     FROM projects WHERE account_id = ?1 AND (?2 IS NULL OR id = ?2) ORDER BY rowid LIMIT 1`,
+    accountId,
+    wanted ?? null,
+  )
+  if (project === null) {
+    throw new Refused({ code: "NOT_FOUND" })
+  }
+  if (project.keys >= CLOUD_LIMITS.keysPerProject) {
+    throw new Refused({
+      code: "BAD_REQUEST",
+      why: `This project has ${CLOUD_LIMITS.keysPerProject} keys, and that is the most. Remove one first.`,
+    })
+  }
+  const code = newConnectCode()
+  const expiresAt = now + CLOUD_LIMITS.connectCodeSeconds
+  try together(db, [
+    sql(
+      db,
+      `INSERT INTO key_codes (code_hash, project_id, name, proof_hash, expires_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (project_id) DO UPDATE SET
+         code_hash = excluded.code_hash, name = excluded.name,
+         proof_hash = excluded.proof_hash, expires_at = excluded.expires_at`,
+      sha256Hex(code),
+      project.id,
+      name,
+      proof,
+      expiresAt,
+    ),
+  ])
+  return { code, expiresAt }
+}
+
+export effect function claimKey(
+  db: D1Database,
+  raw: string,
+  secret: string,
+  now: number,
+): { readonly key: string; readonly email: string }!Refused {
+  const taken = try one<{ readonly projectId: string; readonly name: string; readonly email: string }>(
+    db,
+    `DELETE FROM key_codes WHERE code_hash = ?1 AND proof_hash = ?2 AND expires_at > ?3 AND EXISTS (
+       SELECT 1 FROM projects JOIN accounts ON accounts.id = projects.account_id
+       WHERE projects.id = key_codes.project_id AND accounts.closed_at IS NULL)
+     RETURNING project_id AS projectId, name,
+       (SELECT email FROM accounts JOIN projects ON projects.account_id = accounts.id WHERE projects.id = project_id) AS email`,
+    sha256Hex(readConnectCode(raw) ?? ""),
+    sha256Hex(secret),
+    now,
+  )
+  if (taken === null) {
+    throw new Refused({ code: "NOT_ALLOWED" })
+  }
+  return { key: try addKey(db, taken.projectId, taken.name, now, true), email: taken.email }
 }
 
 export effect function removeOwn(
@@ -145,25 +218,31 @@ export function bearerOf(request: Request): string {
   return /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1] ?? ""
 }
 
-export effect function readKey(db: D1Database, key: string, now: number): (KeyHolder | null)!! {
+export interface KnownKey extends KeyHolder {
+  readonly ownMac: number
+  readonly usedAt: number | null
+}
+
+export const KEY_HOLDER = `SELECT api_keys.id AS keyId, api_keys.name AS keyName, project_id AS projectId, account_id AS accountId, used_at AS usedAt, own_mac AS ownMac
+  FROM api_keys JOIN projects ON projects.id = project_id JOIN accounts ON accounts.id = account_id
+  WHERE hash = ? AND removed_at IS NULL AND closed_at IS NULL`
+
+export effect function noteUse(db: D1Database, { keyId, usedAt }: KnownKey, now: number): void!! {
+  if (usedAt === null || now - usedAt >= SEEN_EVERY_SECONDS) {
+    try together(db, [sql(db, "UPDATE api_keys SET used_at = ? WHERE id = ?", now, keyId)])
+  }
+}
+
+export effect function readKey(db: D1Database, key: string, now: number): (KnownKey | null)!! {
   if (!key.startsWith(CLOUD_KEY_STARTS.api)) {
     return null
   }
-  const known = try one<KeyHolder & { readonly usedAt: number | null }>(
-    db,
-    `SELECT api_keys.id AS keyId, api_keys.name AS keyName, project_id AS projectId, account_id AS accountId, used_at AS usedAt
-     FROM api_keys JOIN projects ON projects.id = project_id JOIN accounts ON accounts.id = account_id
-     WHERE hash = ? AND removed_at IS NULL AND closed_at IS NULL`,
-    sha256Hex(key),
-  )
+  const known = try one<KnownKey>(db, KEY_HOLDER, sha256Hex(key))
   if (known === null) {
     return null
   }
-  const { usedAt, ...holder } = known
-  if (usedAt === null || now - usedAt >= SEEN_EVERY_SECONDS) {
-    try together(db, [sql(db, "UPDATE api_keys SET used_at = ? WHERE id = ?", now, holder.keyId)])
-  }
-  return holder
+  try noteUse(db, known, now)
+  return known
 }
 
 export effect function closeAccess(env: Env, accountId: string, now: number): void!! {
@@ -186,9 +265,13 @@ export effect function closeAccess(env: Env, accountId: string, now: number): vo
     ),
     sql(db, "DELETE FROM sessions WHERE account_id = ?", accountId),
     sql(db, "DELETE FROM passkey_challenges WHERE account_id = ?", accountId),
+    sql(db, `DELETE FROM key_codes WHERE project_id ${inAccount}`, accountId),
     sql(db, "UPDATE passkeys SET removed_at = ?, name = '', public_key = '' WHERE account_id = ?", now, accountId),
     sql(db, `UPDATE api_keys SET removed_at = ?, name = '' WHERE project_id ${inAccount}`, now, accountId),
     sql(db, "UPDATE projects SET name = '' WHERE account_id = ?", accountId),
+    sql(db, "UPDATE voices SET name = '', removed_at = COALESCE(removed_at, ?) WHERE account_id = ?", now, accountId),
+    sql(db, "DELETE FROM voice_sentences WHERE account_id = ?", accountId),
+    sql(db, "DELETE FROM waste WHERE account_id = ?", accountId),
   ])
   for (const link of links) {
     try dropLink(env, link.id, now)

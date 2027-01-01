@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import vibelang from "vibelang-vite";
 import { defineConfig, type Connect, type Plugin } from "vite";
-import { prerenderSite } from "./prerender.ts";
+import type * as homeStandInModule from "./test/home-stand-in.ts";
 import type * as standInModule from "./test/stand-in.ts";
 
 const SKILL_FILE = path.resolve(import.meta.dirname, "../../skills/bluebox/SKILL.md");
@@ -56,7 +56,7 @@ function serveBlueboxSkill(): Plugin {
 
 const COPIED_IN = ["tailwindcss", "vibestack"];
 const LICENSE_FILE = /^(?:licen[cs]e|notice|copying|third[-_]party)/i;
-const LOGOS = `The names and logos of other products belong to their owners.`;
+const LOGOS = "The names and logos of other products belong to their owners.";
 
 function packageFolder(moduleId: string): string | undefined {
   const file = moduleId.replace(/^\0/, "").split("?")[0] ?? "";
@@ -112,7 +112,7 @@ function serveStandInCloud(): Plugin {
           return;
         }
         const method = req.method ?? "GET";
-        const body = method === "GET" || method === "HEAD" ? undefined : new Uint8Array(await buffer(req));
+        const body = method === "GET" ? undefined : new Uint8Array(await buffer(req));
         const headers = { "x-bluebox": String(req.headers["x-bluebox"] ?? ""), "content-type": String(req.headers["content-type"] ?? "") };
         const answer = await standIn.answer(new Request(url, { method, headers, body }));
         if (answer === undefined) {
@@ -121,7 +121,36 @@ function serveStandInCloud(): Plugin {
         }
         res.statusCode = answer.status;
         res.setHeader("content-type", answer.headers.get("content-type") ?? "application/json");
-        res.end(new Uint8Array(await answer.arrayBuffer()));
+        for await (const part of answer.body ?? []) res.write(part);
+        res.end();
+      });
+    },
+  };
+}
+
+function serveStandInHome(): Plugin {
+  return {
+    name: "bluebox-stand-in-home",
+    apply: "serve",
+    async configureServer(server) {
+      const { HomeStandIn, sceneOf } = (await server.ssrLoadModule("/test/home-stand-in.ts")) as typeof homeStandInModule;
+      let home = new HomeStandIn();
+      home.playsAlong = true;
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+        const scene = sceneOf(url.pathname);
+        if (scene !== undefined) {
+          home = scene;
+          res.writeHead(302, { location: "/" }).end();
+          return;
+        }
+        const method = req.method ?? "GET";
+        const answer = await home.answer(new Request(url, { method, ...(method === "POST" || method === "DELETE" ? { body: new Uint8Array(await buffer(req)) } : {}) }));
+        if (answer === undefined) {
+          next();
+          return;
+        }
+        res.writeHead(answer.status, { "content-type": "application/json" }).end(await answer.text());
       });
     },
   };
@@ -129,7 +158,7 @@ function serveStandInCloud(): Plugin {
 
 export default defineConfig(({ mode }) => ({
   plugins: [
-    ...(mode === "stand-in" ? [serveStandInCloud()] : []),
+    ...(mode === "stand-in" ? [serveStandInCloud()] : mode === "stand-in-home" ? [serveStandInHome()] : []),
     serveBlueboxSkill(),
     shipLicenses(),
     prerenderSite(),

@@ -1,6 +1,6 @@
-# Local Voice Engine & Synthesis Registry
+# Hosted Voice, Local Engines & Synthesis Registry
 
-Bluebox manages a warm local voice daemon (`Paradee-8M`, `Kokoro-82M`, `Qwen3-TTS` cloning, `FluidAudio` CoreML, and optional `Cartesia` cloud fallback) alongside local and cloud STT engines (`Phonon-2`, `Faster-Whisper`, `FluidAudio`, and `Cartesia`). Every registered voice has a unique ID, cloned voices require explicit speaker consent, voices cannot be deleted while active synthesis jobs reference them, and completed or failed synthesis jobs remain terminal forever.
+The voice, the ears and the brain of Bluebox are hosted and work with the person's own key. For developers who ask for them by name, Bluebox can also manage a warm local voice daemon (`Paradee-8M`, `Kokoro-82M`, `Qwen3-TTS` cloning, `FluidAudio` CoreML, and optional `Cartesia` cloud fallback) alongside local and cloud STT engines (`Phonon-2`, `Faster-Whisper`, `FluidAudio`, and `Cartesia`). Every registered voice has a unique ID, cloned voices require explicit speaker consent, voices cannot be deleted while active synthesis jobs reference them, and completed or failed synthesis jobs remain terminal forever.
 
 ## Story: Track daemon readiness and register or clone voices with consent
 
@@ -294,4 +294,27 @@ pure val eval_witness_sometimesFailedSynthesisAllowsVoiceDeletion = (
   ("failSynthesis", "job-1"),
   ("deleteVoice", "af_heart")
 )
+```
+
+## Story: Speak, listen and think with my own Bluebox key
+
+> As a person who uses Bluebox at home, I want to enter my key once and get the voice, the ears and the brain from the hosted service, so that my computer installs no models and is only the bridge to my own phone line.
+
+### Everything that speaks, listens or thinks is hosted, and nothing local steps in for it
+
+A person gets a key on the account page and enters it once at a prompt that does not show it, or sets `BLUEBOX_KEY`. Bluebox keeps the key in the data folder, in a file that only this person can read, and sends it only to the address it was saved with. It never appears in an argument list, a log or a message. Without a key nothing speaks, listens, practices or calls, and one sentence says where to get one. A missing key, an empty wallet or a hosted service that does not answer never starts a local engine instead. The local engines stay for developers, who name them with `--local` each time.
+
+```quint
+type EngineSource = HostedEngines | LocalEngines | NoEngines
+
+pure def engineSource(hasKey: bool, askedForLocal: bool): EngineSource =
+  if (askedForLocal) LocalEngines
+  else if (hasKey) HostedEngines
+  else NoEngines
+
+pure def lawLocalEnginesRunOnlyWhenAskedForByName(hasKey: bool, askedForLocal: bool): bool =
+  (engineSource(hasKey, askedForLocal) == LocalEngines) iff askedForLocal
+
+pure def lawWithoutAKeyNothingStepsIn(askedForLocal: bool): bool =
+  not(askedForLocal) implies (engineSource(false, askedForLocal) == NoEngines)
 ```

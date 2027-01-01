@@ -1,61 +1,66 @@
 // spec/console/index.md, "Story: Choose between running Bluebox myself and paying for hosting"
 import type { ReactNode } from "react";
-import { CONSOLE_LINE, INSTALL_LINE, START_LINE } from "../commands.ts";
-import { SystemWindow } from "../components/shared.tsx";
-import { Command, Page, PageTitle } from "./parts.tsx";
+import { CONSOLE_LINE, INSTALL_LINE, KEY_LINE, START_LINE } from "../commands.ts";
+import { Panel } from "../components/shared.tsx";
+import { Command, Lead, Page, PageTitle } from "./parts.tsx";
 
 const SCRIPT_TO_READ = "https://github.com/NubsCarson/bluebox/blob/main/scripts/install.sh";
 
 function Way({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <SystemWindow title={title} ariaLabel={title} paneClassName="flex flex-col items-start gap-4 p-5 sm:p-7">
-      {children}
-    </SystemWindow>
+    <Panel title={title}>{children}</Panel>
   );
 }
 
 export default function RunPage() {
   return (
-    <Page>
-      <SystemWindow title="Run it yourself" ariaLabel="Run it yourself" paneClassName="flex flex-col gap-4 p-5 sm:p-7">
-        <PageTitle>Run it yourself, for free</PageTitle>
-        <p>You get all of Bluebox. It needs no account and does not call us. Pick one of these two.</p>
-      </SystemWindow>
+    <Page at="/run">
+      <PageTitle>Run it yourself</PageTitle>
+      <Lead>
+        This is the open Bluebox program for your own computer. It is the bridge to your own phone line. The voice, the listening and the answers come from our
+        hosted service, so it needs your Bluebox key.
+      </Lead>
 
-      <Way title="On your Mac or Linux computer">
-        <p>Best on a Mac with an Apple chip. Real calls need a Mac. On Linux you get voices and practice calls.</p>
-        <p>Paste this into a terminal:</p>
+      <Way title="On your Mac">
+        <p>Real calls need a Mac and an iPhone with the same Apple account. On a Linux computer you get practice calls only.</p>
+        <p>Paste this into the app Terminal:</p>
         <Command name="Install" text={INSTALL_LINE} />
         <p>
-          It downloads what it needs, builds Bluebox and sets up the voices. That takes about 4 GB. It never asks for your
+          It downloads the program and what it needs to carry the sound. That takes a few minutes. It brings no voices of its own, and it never asks for your
           password.{" "}
           <a href={SCRIPT_TO_READ} target="_blank" rel="noopener noreferrer">
             Read the script first
           </a>{" "}
           if you like.
         </p>
-        <p>Then start it:</p>
+        <p>
+          Then enter your key once. You make it on the page <a href="/keys">Keys and links</a>. It does not show while you paste it, and only you can read the
+          file it is kept in.
+        </p>
+        <Command name="Enter your key" text={KEY_LINE} />
+        <p>Then start it, and leave the window open:</p>
         <Command name="Start" text={START_LINE} />
-        <p>In a second terminal, open the Control Panel to see your voices, your safety settings and your calls:</p>
+        <p>In a second window, open the Control Panel to see your safety settings and your calls:</p>
         <Command name="Open the Control Panel" text={CONSOLE_LINE} />
         <p>To update, run the first line again. Then stop Bluebox and start it again.</p>
-        <p>
-          To remove it, delete ~/.local/share/bluebox and ~/.local/bin/bluebox. Your calls, settings and the voices are in
-          ~/.bluebox. Delete that too if you want to keep nothing. The voice models are in ~/.cache/kokoro-onnx and
-          ~/.cache/huggingface. Other programs may use the second one.
+        <p>Without a key Bluebox calls nobody. Your first call is free. After it, what is spoken, heard and answered is paid from your plan.</p>
+        <p className="break-words">
+          To remove it, delete ~/.local/share/bluebox and ~/.local/bin/bluebox. Your calls, your settings and your key are in ~/.bluebox. Delete that too if you
+          want to keep nothing.
         </p>
       </Way>
 
       <Way title="In a container">
-        <p>For Linux, or to try it without installing anything. You get voices and practice calls. You need Docker.</p>
+        <p>For Linux, or to try it without installing anything. You get practice calls. You need Docker and your key.</p>
         <Command name="Start the container" text={"git clone https://github.com/NubsCarson/bluebox\ncd bluebox\ndocker compose up -d"} />
-        <p>The first start builds it and downloads the voices, so it takes a while. This then prints the link to the Control Panel:</p>
+        <p>The first start builds it, so it takes a while. Then enter your key once:</p>
+        <Command name="Enter your key in the container" text="docker compose exec bluebox bluebox key add" />
+        <p>This prints the link to the Control Panel:</p>
         <Command name="Link to the Control Panel" text="docker compose exec bluebox bluebox console" />
         <div>
-          <h2 className="font-bold">What the container cannot do</h2>
+          <h3 className="font-semibold">What the container cannot do</h3>
           <ul className="list-disc pl-5">
-            <li>Real calls, through your iPhone or through a phone company. They need a Mac</li>
-            <li>The voices and listening that need an Apple chip, and copying a voice</li>
+            <li>Real calls over your iPhone. They need a Mac</li>
             <li>Hear your microphone or play through your loudspeaker</li>
             <li>Look up your Mac contacts</li>
           </ul>

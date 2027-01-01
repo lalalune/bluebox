@@ -1,0 +1,21 @@
+The list of places in Bluebox is made from the places theme of the Overture Maps Foundation, overturemaps.org.
+
+Overture Maps Foundation (Overture, Overture-signals). Community Data License Agreement, Permissive, Version 2.0 (CDLA-Permissive-2.0).
+https://docs.overturemaps.org/attribution/
+https://cdla.dev/permissive-2-0/
+
+It contains data from these suppliers:
+
+Meta, Microsoft, BrightQuery, Uberall, DAC, PinMeTo, Krick, RenderSEO, Birdeye and OpenTravel (OpenTravel Alliance).
+Available under CDLA-Permissive-2.0: https://cdla.dev/permissive-2-0/
+
+Foursquare. © 2026 Foursquare Labs, Inc. All rights reserved.
+Available under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+The notice of Foursquare, which belongs beside this one in full: https://opensource.foursquare.com/places-notice-txt/
+Overture changed the Foursquare data into its own form. Bluebox changed it again, as said below.
+
+AllThePlaces. Available under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+What Bluebox changed: only places in the fifty states and Washington, D.C. with a phone number are kept. Places marked closed, cash machines, test entries, known jokes, doubles, emergency services and very doubtful places are left out. Names, streets and towns are shortened and written in one way. The certainty of a place is lowered when its number belongs to another state. The middle of a town, a ZIP code or a neighborhood is worked out from the places in it.
+
+The data comes as it is, without any promise that it is right. Nobody named here has approved Bluebox or stands behind it.

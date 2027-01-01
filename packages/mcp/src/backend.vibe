@@ -15,6 +15,10 @@ import {
   safeJsonStringify,
   scrubSecrets,
   toErrorMessage,
+  type AppAnswer,
+  type AppCalls,
+  type ErrandView,
+  type WishAsk,
 } from "@bluebox/core"
 import {
   type ApprovalOutcome,
@@ -41,8 +45,6 @@ export type McpErrorCode =
   | "SCOPE_DENIED"
   | "CONSENT_REQUIRED"
   | "POLICY_DENIED"
-  | "KILL_SWITCH_ENGAGED"
-  | "NOT_ALLOWLISTED"
   | "HUMAN_CONFIRMATION_REQUIRED"
   | "AUDIO_LEASE_BUSY"
   | "STILL_ON_THE_LINE"
@@ -146,6 +148,8 @@ export service BlueboxMcpBackend {
   listCallSummaries?(): Readonly<Record<string, CallSummaryRecord>>!!
   listOwnedCallIds(): readonly string[]!!
   approveLiveCall(subject: ApprovalSubject): ApprovalOutcome!!
+  lastStop(): string
+  appCalls(): AppCalls | undefined
   runRehearsal(input: {
     readonly callId: string
     readonly destination: string
@@ -462,8 +466,7 @@ effect function handleCallPrepare(ctx: McpCallContext, input: Record<string, unk
       deduplicated: true,
       call: existing,
       telUri: `tel:${existing.destination}`,
-      policyPosture: policyState.posture,
-      requiresHumanApproval: existing.mode !== "Rehearsal",
+      asksFirst: policyState.asksFirst,
     }
   }
   if (!Call.canPrepareCall(current, callId, idempotencyKey, normalized, voiceId, mode, false)) {
@@ -495,11 +498,11 @@ effect function handleCallPrepare(ctx: McpCallContext, input: Record<string, unk
     deduplicated: false,
     call: session,
     telUri: `tel:${session.destination}`,
-    policyPosture: policyState.posture,
-    requiresHumanApproval: mode !== "Rehearsal",
+    asksFirst: policyState.asksFirst,
   }
 }
 
+const MOST_ERRANDS_SHOWN = 10
 const REHEARSAL_STOPPED_OVER_LINK =
   "The practice call stopped, because the voice or the language model on that computer did not answer. Its owner can run bluebox doctor there to see why."
 
@@ -591,6 +594,70 @@ effect function handleCallRehearse(ctx: McpCallContext, input: Record<string, un
   }
 }
 
+const CODE_OF_REFUSAL: Readonly<Record<string, McpErrorCode>> = {
+  stopped: "CALL_STOPPED",
+  forbidden_number: "POLICY_DENIED",
+  never_again: "POLICY_DENIED",
+  too_often: "POLICY_DENIED",
+  refused_task: "POLICY_DENIED",
+  person_required: "HUMAN_CONFIRMATION_REQUIRED",
+  call_changed: "STATE_REJECTED",
+  wish_changed: "STATE_REJECTED",
+  action_rejected: "STATE_REJECTED",
+  audio_lease_busy: "AUDIO_LEASE_BUSY",
+  not_ended: "STILL_ON_THE_LINE",
+  not_found: "NOT_FOUND",
+}
+
+effect function askBluebox<A>(ask: (calls: AppCalls) => Promise<AppAnswer<A>>): A!McpToolError!BlueboxMcpBackend {
+  const calls = (try BlueboxMcpBackend).appCalls()
+  if (calls === undefined) {
+    throw new McpToolError({ code: "NOT_AVAILABLE", message: "This Bluebox cannot make calls. Open Bluebox on the person's Mac, then try again." })
+  }
+  const answer = tryPromise(() => ask(calls)) catch effect (err) => {
+    throw new McpToolError({ code: "BACKEND_ERROR", message: scrubSecrets(toErrorMessage(err)).text })
+  }
+  if (!answer.ok) {
+    throw new McpToolError({ code: CODE_OF_REFUSAL[answer.error] ?? "NOT_AVAILABLE", message: answer.message, details: { reason: answer.error } })
+  }
+  return answer.gives
+}
+
+effect function handlePlaceFind(ctx: McpCallContext, input: Record<string, unknown>) {
+  try requireScope(ctx, "call:prepare")
+  const { answer, places, which } = try askBluebox((calls) =>
+    calls.find({ words: String(input.words ?? ""), ...(typeof input.place === "string" ? { place: input.place } : {}) }),
+  )
+  return { answer, places, which }
+}
+
+function readWish(input: Record<string, unknown>): WishAsk | undefined {
+  const { who, what, wishId, answer, pick } = input
+  if (typeof wishId === "string") {
+    if (Array.isArray(pick)) {
+      return { wishId, pick: pick as readonly number[] }
+    }
+    return typeof answer === "string" ? { wishId, answer } : undefined
+  }
+  if (typeof who !== "string" && typeof what !== "string") {
+    return undefined
+  }
+  return { who: typeof who === "string" ? who : "", what: typeof what === "string" ? what : "" }
+}
+
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Go is the only yes: a call that the person or an AI app they connected started goes out, and nothing else is asked"
+effect function handleCallStart(ctx: McpCallContext, input: Record<string, unknown>) {
+  try requireScope(ctx, "call:dial")
+  const wish = readWish(input)
+  if (wish === undefined) {
+    throw new McpToolError({ code: "INVALID_INPUT", message: "Give who and what, or a wishId with an answer or a pick." })
+  }
+  if ("what" in wish && containsSecretText(wish.what)) {
+    throw new McpToolError({ code: "SECRET_BLOCKED", message: "What to say must not contain a key or a password." })
+  }
+  return try askBluebox((calls) => calls.start(ctx.actorId, wish))
+}
+
 effect function handleCallDial(ctx: McpCallContext, input: Record<string, unknown>) {
   try requireScope(ctx, "call:dial")
   const callMachine = try Call.Machine
@@ -613,13 +680,19 @@ effect function handleCallDial(ctx: McpCallContext, input: Record<string, unknow
   const meta = try backend.getCallMetadata(callId)
   const plan = planCall(session, approvedText(meta))
   let approval: PersonApproval | undefined = undefined
+  if (plan.mode === "MacContinuity" && backend.appCalls() !== undefined) {
+    try askBluebox((calls) => calls.dial(callId))
+    const calling = Call.findCall((try callMachine.get()).calls, callId)
+    return { call: calling, telUri: `tel:${plan.destination}`, launched: true, detail: "Calling. Follow it with call_status." }
+  }
   if (plan.mode !== "Rehearsal") {
     const unavailable = backend.explainUnavailableDial(plan.mode)
     const decision = askToDial({
       policyMachine,
+      lastStop: () => backend.lastStop(),
       unavailable,
       ask: (subject) => backend.approveLiveCall(subject),
-      subject: { action: "call", destination: plan.destination, text: plan.objective, mode: plan.mode },
+      subject: { action: "call", destination: plan.destination, text: plan.objective, mode: plan.mode, startedBy: "AConnectedApp" },
       unchanged: effect () => {
         const stored = Call.findCall((try callMachine.get()).calls, callId)
         return planMatches(plan, stored, approvedText(try backend.getCallMetadata(callId)))
@@ -628,35 +701,10 @@ effect function handleCallDial(ctx: McpCallContext, input: Record<string, unknow
       throw new McpToolError({ code: "POLICY_DENIED", message: scrubSecrets(toErrorMessage(err)).text })
     }
     if (!decision.allowed) {
-      const details = { posture: decision.policy.posture, destination: plan.destination }
-      if (decision.policy.killSwitch) {
-        throw new McpToolError({
-          code: "KILL_SWITCH_ENGAGED",
-          message: "Emergency kill switch is engaged; all live outbound dialing is blocked.",
-          details,
-        })
-      }
-      if (decision.policy.posture === "LocalSafe") {
-        throw new McpToolError({
-          code: "POLICY_DENIED",
-          message: "Live dialing is blocked under LocalSafe posture. Use call_rehearse or switch posture in the local Console/CLI.",
-          details,
-        })
-      }
-      if (!decision.policy.allowlist.includes(plan.destination)) {
-        throw new McpToolError({
-          code: "NOT_ALLOWLISTED",
-          message: `Destination ${plan.destination} is not on the Bluebox allowlist.`,
-          details,
-        })
-      }
-      if (unavailable !== undefined) {
-        throw new McpToolError({ code: "NOT_AVAILABLE", message: unavailable, details })
-      }
       throw new McpToolError({
-        code: "HUMAN_CONFIRMATION_REQUIRED",
-        message: `A person has to approve this call on the Mac itself. ${decision.detail}`,
-        details: { posture: decision.policy.posture, callId, telUri: `tel:${plan.destination}` },
+        code: CODE_OF_REFUSAL[decision.why] ?? "NOT_AVAILABLE",
+        message: decision.detail,
+        details: { reason: decision.why, callId, destination: plan.destination },
       })
     }
     approval = decision.approval
@@ -687,6 +735,26 @@ effect function handleCallDial(ctx: McpCallContext, input: Record<string, unknow
   }
 }
 
+effect function errandsShownTo(ctx: McpCallContext): readonly ErrandView[]!McpToolError!BlueboxMcpBackend {
+  return ctx.linkAgent !== undefined || (try BlueboxMcpBackend).appCalls() === undefined ? [] : try askBluebox((calls) => calls.errands())
+}
+
+effect function followErrand(ctx: McpCallContext, errandId: string, callState: Call.CallState) {
+  const backend = try BlueboxMcpBackend
+  const errand = (try errandsShownTo(ctx)).find((one) => one.errandId === errandId)
+  if (errand === undefined) {
+    throw new McpToolError({ code: "NOT_FOUND", message: `There is no call "${errandId}".` })
+  }
+  const said: { readonly place: string; readonly callId: string; readonly status: Call.CallStatus; readonly turns: readonly CallTranscriptTurn[] }[] = []
+  for (const { name, callId } of errand.places) {
+    if (callId !== null) {
+      const turns = (try backend.getCallMetadata(callId))?.turns ?? []
+      said.push({ place: name, callId, status: Call.findCall(callState.calls, callId).status, turns })
+    }
+  }
+  return { isOver: errand.ending !== null, errand, calls: said }
+}
+
 effect function handleCallStatus(ctx: McpCallContext, input: Record<string, unknown>) {
   if (ctx.scopes && !ctx.scopes.some((s) => s === "policy:read" || s.startsWith("call:"))) {
     throw new McpToolError({ code: "SCOPE_DENIED", message: "Missing required call or policy read scope" })
@@ -697,6 +765,9 @@ effect function handleCallStatus(ctx: McpCallContext, input: Record<string, unkn
   const callState = try callMachine.get()
   const policyState = try policyMachine.get()
   const callId = typeof input.callId === "string" ? input.callId : undefined
+  if (typeof input.errandId === "string") {
+    return try followErrand(ctx, input.errandId, callState)
+  }
   if (callId) {
     const found = Call.findCall(callState.calls, callId)
     const meta = try backend.getCallMetadata(callId)
@@ -708,16 +779,15 @@ effect function handleCallStatus(ctx: McpCallContext, input: Record<string, unkn
       objective: meta?.objective ?? "",
       ...(ctx.linkAgent === undefined ? { turns: meta?.turns ?? [] } : {}),
       audioLeaseOwner: callState.audioLeaseOwner,
-      policyPosture: policyState.posture,
-      killSwitch: policyState.killSwitch,
+      asksFirst: policyState.asksFirst,
     }
   }
   if (backend.listCallSummaries) {
     const summaries = try backend.listCallSummaries()
     return {
       audioLeaseOwner: callState.audioLeaseOwner,
-      policyPosture: policyState.posture,
-      killSwitch: policyState.killSwitch,
+      asksFirst: policyState.asksFirst,
+      errands: (errandsShownTo(ctx) catch () => []).slice(0, MOST_ERRANDS_SHOWN),
       calls: callState.calls.filter((c) => mayShowCall(ctx, summaries[c.callId])).map((c) => ({
         ...c,
         objective: summaries[c.callId]?.objective ?? "",
@@ -728,8 +798,7 @@ effect function handleCallStatus(ctx: McpCallContext, input: Record<string, unkn
   const allMeta = try backend.listCallMetadata()
   return {
     audioLeaseOwner: callState.audioLeaseOwner,
-    policyPosture: policyState.posture,
-    killSwitch: policyState.killSwitch,
+    asksFirst: policyState.asksFirst,
     calls: callState.calls.filter((c) => mayShowCall(ctx, allMeta[c.callId])).map((c) => ({
       ...c,
       objective: allMeta[c.callId]?.objective ?? "",
@@ -744,7 +813,16 @@ effect function handleCallHangup(ctx: McpCallContext, input: Record<string, unkn
   }
   const callMachine = try Call.Machine
   const backend = try BlueboxMcpBackend
+  if (typeof input.errandId === "string") {
+    const { errandId } = input
+    try requireScope(ctx, "call:dial")
+    try askBluebox((calls) => calls.stop(errandId))
+    return { errandId, stopped: true }
+  }
   const callId = String(input.callId ?? "")
+  if (callId === "") {
+    throw new McpToolError({ code: "INVALID_INPUT", message: "Give an errandId or a callId." })
+  }
   const kill = input.kill === true
   const reason = typeof input.reason === "string" ? input.reason : undefined
   const current = try callMachine.get()
@@ -913,10 +991,10 @@ effect function handlePolicyStatus(ctx: McpCallContext, input: Record<string, un
   const pairingState = try pairingMachine.get()
   const auditLimit = typeof input.auditLimit === "number" ? input.auditLimit : 25
   return {
-    posture: policyState.posture,
-    killSwitch: policyState.killSwitch,
+    asksFirst: policyState.asksFirst,
     requireDisclosure: policyState.requireDisclosure,
-    allowlistCount: policyState.allowlist.length,
+    numbersCount: policyState.addressBook.length,
+    neverAgainCount: policyState.neverAgain.length,
     configuredSecretIds: policyState.configuredSecretIds,
     clock: policyState.clock,
     audioLeaseOwner: callState.audioLeaseOwner,
@@ -926,18 +1004,11 @@ effect function handlePolicyStatus(ctx: McpCallContext, input: Record<string, un
   }
 }
 
-effect function handleAllowlistList(ctx: McpCallContext) {
+effect function handleNumbersList(ctx: McpCallContext) {
   try requireScope(ctx, "policy:read")
-  const policyMachine = try Policy.Machine
-  const policyState = try policyMachine.get()
-  return {
-    posture: policyState.posture,
-    killSwitch: policyState.killSwitch,
-    allowlist: policyState.allowlist.map((e164) => ({
-      e164,
-      display: formatPhoneDisplay(e164),
-    })),
-  }
+  const { addressBook, neverAgain } = try (try Policy.Machine).get()
+  const shown = (numbers: readonly string[]) => numbers.map((e164) => ({ e164, display: formatPhoneDisplay(e164) }))
+  return { numbers: shown(addressBook), neverAgain: shown(neverAgain) }
 }
 
 effect function handleContactsSearch(ctx: McpCallContext, input: Record<string, unknown>) {
@@ -991,6 +1062,8 @@ export effect function executeMcpTool(
     when "voice_speak": try handleVoiceSpeak(ctx, input);
     when "voice_transcribe": try handleVoiceTranscribe(ctx, input);
     when "voice_clone": try handleVoiceClone(ctx, input);
+    when "place_find": try handlePlaceFind(ctx, input);
+    when "call_start": try handleCallStart(ctx, input);
     when "call_rehearse": try handleCallRehearse(ctx, input);
     when "call_prepare": try handleCallPrepare(ctx, input);
     when "call_dial": try handleCallDial(ctx, input);
@@ -999,7 +1072,7 @@ export effect function executeMcpTool(
     when "call_relay_poll": try handleCallRelayPoll(ctx, input);
     when "call_relay_reply": try handleCallRelayReply(ctx, input);
     when "policy_status": try handlePolicyStatus(ctx, input);
-    when "allowlist_list": try handleAllowlistList(ctx);
+    when "numbers_list": try handleNumbersList(ctx);
     when "contacts_search": try handleContactsSearch(ctx, input);
   }
 }

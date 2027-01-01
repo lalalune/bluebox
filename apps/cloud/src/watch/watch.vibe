@@ -1,0 +1,122 @@
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking"
+import type { DeskView } from "@bluebox/core"
+import { backupIsDue, isAwake, lookSeconds, partState } from "../../gen/cloud__watch.ts"
+import { tidyAccess } from "../access/calls.vibe"
+import type { Env } from "../env.vibe"
+import { tidyPlaces } from "../find/calls.vibe"
+import { tidyFree } from "../free/free.vibe"
+import { json, type Asked, type PlainRoute } from "../http.vibe"
+import { tidyLinks } from "../links/links.vibe"
+import { settledForOwner, tellOwner } from "../money/attention.vibe"
+import { tidyMoney } from "../money/calls.vibe"
+import { DAY_SECONDS, dayOf } from "../money/wallet.vibe"
+import { tidyVoices } from "../voices/voices.vibe"
+import { deleteOldBackups, writeBackup } from "./backup.ts"
+import { writeToOwner } from "./letters.vibe"
+import { addUpBooks, watchMoney } from "./money.vibe"
+import { whatIsMissing } from "./needs.ts"
+import { countFailure, countParts, failuresSince, watchParts } from "./parts.vibe"
+import { claimDay, readWatch, setWatch } from "./state.vibe"
+
+const HOUR_SECONDS = 3_600
+
+export function hourOf(now: number): number {
+  return Math.floor((now % DAY_SECONDS) / HOUR_SECONDS)
+}
+
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking / Every day the whole database is copied to another store, and the last whole copy is never deleted"
+effect function backUp(env: Env, now: number): void!! {
+  const { DB: db, BACKUP: store } = env
+  const { backupDay } = try readWatch(db)
+  if (store === undefined || !backupIsDue(dayOf(now), hourOf(now), backupDay) || !(try claimDay(db, "backup_day", dayOf(now)))) {
+    return
+  }
+  const written = (tryPromise(() => writeBackup(db, store, now)) |> Effect.as(%, true)) catch effect (failure) => {
+    try setWatch(db, "backup_day", backupDay)
+    return try Effect.die(failure)
+  }
+  if (written) {
+    try setWatch(db, "backup_at", now)
+    try orDie(tryPromise(() => deleteOldBackups(store, now)))
+  }
+}
+
+const JOBS = {
+  money: { work: tidyMoney, what: "Money that was set aside is not given back, or payments are not compared with Stripe." },
+  free: { work: tidyFree, what: "Free calls that are over do not give their money back to the day." },
+  access: { work: tidyAccess, what: "Old sign-ins and codes are not deleted." },
+  links: { work: tidyLinks, what: "Links are not looked after." },
+  voices: { work: tidyVoices, what: "Voices that should be gone are not deleted on time." },
+  places: { work: tidyPlaces, what: "Nobody looks how old the list of places is." },
+  parts: { work: watchParts, what: "Nobody looks if the voice, the ears and the brain work." },
+  dayMoney: { work: watchMoney, what: "Nobody looks at the limit of the day." },
+  books: { work: addUpBooks, what: "The books are not added up." },
+  backup: { work: backUp, what: "The daily backup does not work." },
+} as const
+
+type JobName = keyof typeof JOBS
+
+const NAMES = Object.keys(JOBS) as readonly JobName[]
+
+effect function lookBack(env: Env, now: number, broken: readonly JobName[]): void!! {
+  const { DB: db } = env
+  for (const name of broken) {
+    try countFailure(db, `job-${name}`, now)
+  }
+  const failures = try failuresSince(db, now - lookSeconds)
+  for (const name of NAMES) {
+    const works = !broken.includes(name)
+    const state = partState(works ? 1 : 0, works ? 0 : (failures.get(`job-${name}`) ?? 0))
+    if (state === "Works") {
+      try settledForOwner(db, [`job:${name}`], now)
+    }
+    if (state === "Down") {
+      const what = `${JOBS[name].what} This part of the tidy-up breaks every five minutes and is tried again. The reason is in the logs of the Worker at Cloudflare.`
+      try tellOwner(db, `job:${name}`, what, now)
+    }
+  }
+  try setWatch(db, "looked_at", now)
+  try writeToOwner(env, now)
+}
+
+effect function onItsOwn(env: Env, now: number, name: JobName): void!! {
+  const done = try Effect.exit(JOBS[name].work(env, now))
+  if (Exit.isFailure(done)) {
+    try logError(`The tidy-up of ${name} broke`, done.cause)
+    try Effect.failCause(done.cause)
+  }
+}
+
+export async function look(env: Env, now: number): Promise<void> {
+  const broken: JobName[] = []
+  const reasons: unknown[] = []
+  for (const name of NAMES) {
+    await runPromise(onItsOwn(env, now, name)).then(undefined, (reason: unknown) => {
+      broken.push(name)
+      reasons.push(reason)
+    })
+  }
+  await runPromise(lookBack(env, now, broken))
+  if (reasons.length > 0) {
+    await Promise.reject(new AggregateError(reasons, `These parts of the tidy-up broke: ${broken.join(", ")}`))
+  }
+}
+
+export effect function healthView(env: Env, now: number): DeskView["health"]!! {
+  const { lookedAt, backupAt } = try readWatch(env.DB)
+  return {
+    awake: isAwake(now - lookedAt),
+    lookedAt,
+    backupAt,
+    parts: try countParts(env.DB, now - DAY_SECONDS),
+    missing: whatIsMissing({ ...env }),
+  }
+}
+
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking / Anybody can ask whether the service is awake, and learns nothing else"
+effect function health({ env, now }: Asked): Response!! {
+  const ok = isAwake(now - (try readWatch(env.DB)).lookedAt)
+  return json(ok ? 200 : 503, { ok })
+}
+
+export const watchRoutes: readonly PlainRoute[] = [{ method: "GET", path: "/api/cloud/health", run: health }]

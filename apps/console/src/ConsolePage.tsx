@@ -1,13 +1,10 @@
-import { Alert, cn, focusRing } from "@repo/ui";
+import { Alert, Button } from "@repo/ui";
 import { PERMISSION_WORDS, type ConsoleSnapshot, type OwnLinkView } from "@bluebox/core";
 import { lazy, Suspense, useState } from "react";
 import { AskTwice } from "./cloud/parts.tsx";
 import { CONSOLE_LINE, START_LINE } from "./commands.ts";
 import { SafetyPanel } from "./components/SafetyPanel.tsx";
-import { AppShell, SystemWindow } from "./components/shared.tsx";
-import { DASHBOARD } from "./pages.ts";
-import { surroundings } from "./place.ts";
-import { useResource } from "./resource.ts";
+import { AppShell, NavLink, Panel } from "./components/shared.tsx";
 import { useConsole, type ConsoleActions, type ConsoleConnectionState } from "./useConsole.ts";
 
 const LazyCallStagePanel = lazy(() =>
@@ -27,51 +24,42 @@ type DeckTab = "safety" | "calls" | "voice" | "pairing" | "setup";
 
 function PanelLoadingFallback() {
   return (
-    <div role="status" className="border border-border bg-card p-5 text-xs text-muted-foreground">
+    <div role="status" className="rounded-lg border border-border bg-card p-5 text-sm text-muted-foreground">
       Loading panel…
     </div>
   );
 }
 
-function ConsoleStatusBadge({ connectionState }: { readonly connectionState: ConsoleConnectionState }) {
+function ConsoleNav({ connectionState }: { readonly connectionState: ConsoleConnectionState }) {
   return (
-    <span
-      aria-label="Console connection mode"
-      data-sys="btn"
-      className="btn inline-flex items-center gap-1.5 text-foreground"
-    >
-      {connectionState === "live" ? <span aria-hidden="true" data-bbx="pulse" className="size-2 rounded-full bg-ok" /> : null}
-      {{ live: "Live Daemon", connecting: "Connecting", locked: "Locked", disconnected: "Offline" }[connectionState]}
-    </span>
+    <>
+      <span className="hidden sm:inline-flex">
+        <NavLink href="/developers">For developers</NavLink>
+      </span>
+      <span
+        aria-label="Console connection mode"
+        className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium"
+      >
+        {connectionState === "live" ? <span aria-hidden="true" data-bbx="pulse" className="size-2 rounded-full bg-ok" /> : null}
+        {{ live: "Live Daemon", connecting: "Connecting", locked: "Locked", disconnected: "Offline" }[connectionState]}
+      </span>
+    </>
   );
 }
 
-// spec/console/index.md, "Story: Choose between running Bluebox myself and paying for hosting"
-function WithoutDaemon({ statusBadge }: { readonly statusBadge: React.ReactNode }) {
-  const here = useResource(surroundings);
-  if (!here.settled) return null;
-  if (here.place !== "HostedService") return <ConsoleOfflineView statusBadge={statusBadge} locked={false} />;
+function ConsoleOfflineView({ nav, locked }: { readonly nav: React.ReactNode; readonly locked: boolean }) {
   return (
-    <Suspense fallback={null}>
-      <DASHBOARD.Page address={new URL(window.location.href)} />
-    </Suspense>
-  );
-}
-
-function ConsoleOfflineView({ statusBadge, locked }: { readonly statusBadge: React.ReactNode; readonly locked: boolean }) {
-  return (
-    <AppShell statusSlot={statusBadge}>
-      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-8 pb-20 sm:px-6">
-        <SystemWindow title={locked ? "Control Panel Locked" : "Daemon Offline"} className="mx-auto mt-6 w-full max-w-xl" paneClassName="flex flex-col gap-4">
-          <h1 className="text-lg font-bold text-foreground">
+    <AppShell nav={nav}>
+      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 pt-10 pb-20 sm:px-6">
+        <Panel ariaLabel="Control Panel">
+          <h1 className="text-2xl font-semibold tracking-tight text-balance">
             {locked ? "Open the Control Panel From Your Terminal" : "No Local Bluebox Daemon Connected"}
           </h1>
           <pre
             role="region"
             aria-label={locked ? "Unlock the Control Panel" : "Start local bluebox daemon"}
             tabIndex={0}
-            data-sys="monaco"
-            className="overflow-x-auto border-2 border-border bg-card p-3.5 text-xs text-foreground"
+            className="overflow-x-auto rounded-md border border-border bg-muted p-3.5 font-mono text-sm"
           >
             <code>{locked ? CONSOLE_LINE : `${START_LINE}\n${CONSOLE_LINE}`}</code>
           </pre>
@@ -80,15 +68,17 @@ function ConsoleOfflineView({ statusBadge, locked }: { readonly statusBadge: Rea
               Not installed yet? <a href="/run">See how to run it</a>.
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <a href="/" data-sys="btn" className={cn("btn text-foreground no-underline", focusRing)}>
-              ← Back
-            </a>
-            <a href="/SKILL.md" target="_blank" rel="noopener noreferrer" className={focusRing}>
-              SKILL.md →
-            </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline">
+              <a href="/">Back</a>
+            </Button>
+            <Button asChild variant="ghost">
+              <a href="/SKILL.md" target="_blank" rel="noopener noreferrer">
+                SKILL.md
+              </a>
+            </Button>
           </div>
-        </SystemWindow>
+        </Panel>
       </main>
     </AppShell>
   );
@@ -107,45 +97,33 @@ function ConsoleHeader({
     <div className="flex flex-col gap-4 border-b border-border pb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-bold text-foreground">
+          <h1 className="text-2xl font-semibold tracking-tight">
             Control Panel
           </h1>
-          <output aria-label="Active posture" data-sys="monaco" className="border border-border bg-secondary px-2 py-0.5 text-xs">
-            {snapshot.policy.posture} · v{snapshot.version}
+          <output aria-label="Version" className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-xs">
+            v{snapshot.version}
           </output>
         </div>
 
-        <button
-          type="button"
-          aria-pressed={snapshot.policy.killSwitch}
-          data-sys={snapshot.policy.killSwitch ? "btn-active" : "btn"}
-          onClick={() => {
-            if (snapshot.policy.killSwitch) {
-              actions.clearKillSwitch();
-            } else {
-              actions.engageKillSwitch();
-            }
-          }}
-          className={cn("btn", focusRing)}
-        >
-          {snapshot.policy.killSwitch ? "Kill Switch: ON" : "Kill Switch"}
-        </button>
+        <Button size="sm" variant="destructive" onClick={actions.stopEverything}>
+          Stop all calls
+        </Button>
       </div>
 
-      <div data-sys="monaco" className="grid grid-cols-2 gap-2 text-xs lg:grid-cols-4">
-        <div className="flex justify-between gap-2 border border-border bg-card px-2.5 py-1.5">
-          <span className="text-muted-foreground">Posture</span>
-          <span>{snapshot.policy.posture}</span>
+      <div className="grid grid-cols-2 gap-2 font-mono text-xs lg:grid-cols-4">
+        <div className="flex justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
+          <span className="text-muted-foreground">Asks first</span>
+          <span>{snapshot.policy.asksFirst ? "Yes" : "No"}</span>
         </div>
-        <div className="flex justify-between gap-2 border border-border bg-card px-2.5 py-1.5">
+        <div className="flex justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
           <span className="text-muted-foreground">Lease</span>
           <span>{snapshot.call.audioLeaseOwner !== "" ? snapshot.call.audioLeaseOwner : "Free"}</span>
         </div>
-        <div className="flex justify-between gap-2 border border-border bg-card px-2.5 py-1.5">
+        <div className="flex justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
           <span className="text-muted-foreground">Voice</span>
           <span>{snapshot.voice.daemonStatus.replace("Daemon", "")}</span>
         </div>
-        <div className="flex justify-between gap-2 border border-border bg-card px-2.5 py-1.5">
+        <div className="flex justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
           <span className="text-muted-foreground">Tokens</span>
           <span>{activeTokenCount} active</span>
         </div>
@@ -159,20 +137,19 @@ function LinkStatus({ link, onSwitchOff }: { readonly link: OwnLinkView | null; 
     <section
       aria-label="Link to online agents"
       data-story='spec/core/link.md, "Story: Reach my own Bluebox from an online agent"'
-      data-sys="words"
-      className="flex flex-col items-start gap-2 border border-border bg-card p-3"
+      className="flex flex-col items-start gap-2 rounded-lg border border-border bg-muted p-4"
     >
       {link === null ? (
         <p>Link to online agents: off</p>
       ) : (
         <>
-          <p className="font-bold">
+          <p className="font-semibold">
             {link.connected
               ? "Online agents can reach this computer through a link"
               : "A link for online agents is set up, but not connected right now"}
           </p>
           <p className="w-full break-all">
-            Address: <code data-sys="monaco">{link.address}</code>
+            Address: <code className="font-mono text-sm">{link.address}</code>
           </p>
           <p>Allowed: {link.allowed.map((each) => PERMISSION_WORDS[each].toLowerCase()).join("; ")}. You approve each agent on your account page.</p>
           <AskTwice
@@ -191,15 +168,15 @@ function LinkStatus({ link, onSwitchOff }: { readonly link: OwnLinkView | null; 
 export default function ConsolePage() {
   const { snapshot, connectionState, audition, actionError, issuedToken, actions } = useConsole();
   const [activeTab, setActiveTab] = useState<DeckTab>("safety");
-  const statusBadge = <ConsoleStatusBadge connectionState={connectionState} />;
+  const nav = <ConsoleNav connectionState={connectionState} />;
 
   if (connectionState === "connecting") {
     return (
-      <AppShell statusSlot={statusBadge}>
-        <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-8 pb-20 sm:px-6">
-          <SystemWindow title="Control Panel" className="mx-auto mt-6 w-full max-w-lg" paneClassName="text-center">
-            <h1 className="text-base font-bold text-foreground">Connecting to Bluebox…</h1>
-          </SystemWindow>
+      <AppShell nav={nav}>
+        <main className="mx-auto max-w-2xl px-4 pt-10 pb-20 sm:px-6">
+          <Panel ariaLabel="Control Panel">
+            <h1 className="text-xl font-semibold">Connecting to Bluebox…</h1>
+          </Panel>
         </main>
       </AppShell>
     );
@@ -209,7 +186,7 @@ export default function ConsolePage() {
     return <WithoutDaemon statusBadge={statusBadge} />;
   }
   if (connectionState !== "live" || snapshot === undefined) {
-    return <ConsoleOfflineView statusBadge={statusBadge} locked={connectionState === "locked"} />;
+    return <ConsoleOfflineView nav={nav} locked={connectionState === "locked"} />;
   }
 
   const activeVoiceCount = snapshot.voice.voices.filter((v) => v.active).length;
@@ -218,7 +195,7 @@ export default function ConsolePage() {
   const activeTokenCount = snapshot.pairing.tokens.filter((t) => t.status === "TokenActive").length;
 
   const tabs: readonly { readonly id: DeckTab; readonly label: string; readonly count: number }[] = [
-    { id: "safety", label: "Safety & Allowlist", count: snapshot.policy.allowlist.length },
+    { id: "safety", label: "Calls & Address Book", count: snapshot.policy.addressBook.length },
     { id: "calls", label: "Call Stage & Relay", count: liveCallCount },
     { id: "voice", label: "Local Voice Lab", count: activeVoiceCount },
     { id: "pairing", label: "Agent Pairing", count: pendingPairCount },
@@ -226,21 +203,12 @@ export default function ConsolePage() {
   ];
 
   return (
-    <AppShell statusSlot={statusBadge}>
+    <AppShell nav={nav}>
       <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 pt-6 pb-20 sm:px-6">
-        <SystemWindow
-          id="console"
-          title="Control Panel"
-          ariaLabel="Human Airgap Control Deck"
-          details={
-            <>
-              <span>{snapshot.policy.posture}</span>
-              <span className="truncate">{snapshot.dataDir}</span>
-            </>
-          }
-          paneClassName="flex flex-col gap-5 p-5 sm:p-6"
-        >
+        <Panel id="console" ariaLabel="Control Panel">
           <ConsoleHeader snapshot={snapshot} activeTokenCount={activeTokenCount} actions={actions} />
+
+          <p className="truncate font-mono text-xs text-muted-foreground">{snapshot.dataDir}</p>
 
           <LinkStatus link={snapshot.link} onSwitchOff={actions.switchOffLink} />
 
@@ -248,17 +216,16 @@ export default function ConsolePage() {
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
-                <button
+                <Button
                   key={tab.id}
-                  type="button"
+                  size="sm"
+                  variant={isActive ? "primary" : "outline"}
                   aria-current={isActive ? "page" : undefined}
-                  data-sys={isActive ? "btn-active" : "btn"}
                   onClick={() => setActiveTab(tab.id)}
-                  className={cn("btn inline-flex items-center gap-1.5", focusRing)}
                 >
                   <span>{tab.label}</span>
                   {tab.count > 0 ? <span className="text-xs">({tab.count})</span> : null}
-                </button>
+                </Button>
               );
             })}
           </nav>
@@ -291,7 +258,7 @@ export default function ConsolePage() {
               {activeTab === "setup" ? <LazySetupPanel /> : null}
             </Suspense>
           ) : null}
-        </SystemWindow>
+        </Panel>
       </main>
     </AppShell>
   );

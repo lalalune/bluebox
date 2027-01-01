@@ -1,0 +1,130 @@
+// spec/cloud/brain.md, "Story: Let my calls think with the same key"; spec/cloud/money.md, "Story: Pay first, then use / Money is set aside before the work and charged once, only when the work succeeds"
+import { CLOUD_LIMITS, utf8Encode } from "@bluebox/core"
+import { secondsAfterLeaving, tokensCharged, tokensHeard, tokensLost, tokensSetAside, type ThoughtEnd } from "../../gen/cloud__brain.ts"
+import { wrongRequestWaste } from "../../gen/cloud__money.ts"
+import { newId } from "../access/secrets.ts"
+import type { Env } from "../env.vibe"
+import { Refused, afterwards, type Asked } from "../http.vibe"
+import { settledForOwner, tellOwner } from "../money/attention.vibe"
+import type { Payer } from "../money/standing.vibe"
+import { costOf, finish, hold, release, type Held } from "../money/wallet.vibe"
+import { noteWaste } from "../money/waste.vibe"
+import { openLine, streamedResponse, type Line } from "../speech/line.ts"
+import { BrainNeedsOwner, QuestionIsWrong, startThought, type Piece, type Question, type Thought } from "./brain-service.ts"
+import { countOf, streamedPaper, wholePaper, type Heard, type Paper } from "./paper.ts"
+import type { Asking } from "./question.vibe"
+
+const NO_ANSWER = "The brain did not answer. Nothing was charged."
+const ONLY_THOUGHT = "The brain thought for too long and had no room left for a word. Nothing was charged. Ask again, or ask for less at once."
+const NEEDS_OWNER = "The brain is closed for the moment. That is on our side, not on yours. Nothing was charged."
+const OWNER_NOTE = "brain:needs-owner"
+
+function failed(why = NO_ANSWER): Refused {
+  return new Refused({ code: "PROVIDER_FAILED", why })
+}
+
+effect function readAll(thought: Thought, read: (piece: Piece) => void): void!Refused {
+  for (;;) {
+    const piece =
+      tryPromise(() => thought.next()) catch effect () => {
+        throw failed()
+      }
+    if (piece === undefined) {
+      return
+    }
+    read(piece)
+  }
+}
+
+effect function askBrain(env: Env, question: Question, heard: Heard, read: (piece: Piece) => void): void!Refused {
+  heard.wasAsked = true
+  const thought =
+    tryPromise((signal) => startThought(env, question, signal)) catch effect ({ cause }) => {
+      heard.wasAsked = false
+      heard.isWrong = cause instanceof QuestionIsWrong
+      if (cause instanceof BrainNeedsOwner) {
+        heard.forOwner = cause.note
+      }
+      throw failed()
+    }
+  try (readAll(thought, read) |> Effect.ensuring(%, Effect.sync(thought.stop)))
+}
+
+effect function perform(
+  env: Env,
+  held: Held,
+  { question, questionBytes }: Asking,
+  paper: Paper,
+  heard: Heard,
+  line: Line,
+  now: number,
+): void!! {
+  const { DB: db } = env
+  let sentBytes = 0
+  const write = (text: Uint8Array, words = "") => {
+    if (text.byteLength > 0) {
+      sentBytes += line.hasListener() ? utf8Encode(words).byteLength : 0
+      line.send(text)
+    }
+  }
+  const answered =
+    askBrain(env, question, heard, ({ words, reason, tokens }) => {
+      if (words !== "") {
+        write(paper.word(words, heard.words === ""), words)
+      }
+      heard.words += words
+      heard.reason = reason ?? heard.reason
+      heard.tokens = tokens ?? heard.tokens
+    }) |> timeout(%, `${CLOUD_LIMITS.speechSeconds} seconds`) |> Effect.as(%, "ended" as const)
+  const gone = effect {
+    try Effect.promise(() => line.left)
+    try sleep(`${secondsAfterLeaving(sentBytes > 0)} seconds`)
+    return "left" as const
+  }
+  const how = Effect.raceFirst(answered, gone) catch () => "broke" as const
+  const whole = how === "ended"
+  const end: ThoughtEnd = heard.words === "" ? "NoWords" : whole && heard.reason !== undefined ? "WholeAnswer" : "WordsBrokeOff"
+  const counted = countOf(heard)
+  const units = tokensCharged(end, line.hasListener(), counted, tokensHeard(questionBytes, sentBytes), held.mostUnits)
+  const charged = units > 0 && (try ((finish(db, held, units, now) |> Effect.as(%, true)) catch () => false))
+  if (charged) {
+    if (end === "WholeAnswer" && counted > 0) {
+      write(paper.end(heard))
+      line.end()
+    }
+    try settledForOwner(db, [OWNER_NOTE], now)
+    return
+  }
+  const wasCutByThem = whole && (heard.reason === "length" || (heard.reason !== undefined && question.wishes.stop !== undefined))
+  const isDropped = how === "left" || wasCutByThem
+  const lost = costOf("ThoughtTokens", tokensLost(heard.wasAsked === true, counted, questionBytes, held.mostUnits))
+  release(db, held, now, { lost, dropped: isDropped }) catch () => undefined
+  if (held.free === undefined) {
+    try noteWaste(db, held.accountId, isDropped ? lost : heard.isWrong === true ? wrongRequestWaste : 0, now)
+  }
+  if (heard.forOwner !== undefined) {
+    try tellOwner(db, OWNER_NOTE, heard.forOwner, now)
+  }
+}
+
+export effect function think(
+  asked: Pick<Asked, "env" | "now" | "later" | "request">,
+  { known, accountId, projectId, free }: Payer,
+  asking: Asking,
+): Response!Refused {
+  const { env, now } = asked
+  const { question, questionBytes, streams, counts } = asking
+  const mostUnits = tokensSetAside(questionBytes, question.answerTokens)
+  const held = try hold(env.DB, { accountId, projectId, service: "Speaking", meter: "ThoughtTokens", mostUnits, ...(free === undefined ? {} : { free }) }, now, known)
+  const line = openLine(asked.request)
+  const heard: Heard = { words: "", reason: undefined, tokens: undefined }
+  const paper = streams ? streamedPaper(newId("tht"), now, counts) : wholePaper(newId("tht"), now)
+  afterwards(asked, perform(env, held, asking, paper, heard, line, now) |> Effect.ensuring(%, Effect.sync(line.breakOff)))
+  if (!(try orDie(tryPromise(() => line.started)))) {
+    if (heard.forOwner !== undefined) {
+      throw new Refused({ code: "NOT_OPEN", why: NEEDS_OWNER })
+    }
+    throw failed(heard.words === "" && heard.reason === "length" ? ONLY_THOUGHT : NO_ANSWER)
+  }
+  return streamedResponse(line.sound, { "content-type": streams ? "text/event-stream; charset=utf-8" : "application/json; charset=utf-8" })
+}

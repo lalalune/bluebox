@@ -1,5 +1,5 @@
 import { isRecord } from "@bluebox/core";
-import { Alert, cn, focusRing } from "@repo/ui";
+import { Alert, Button, cn } from "@repo/ui";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { consoleHeaders } from "../consoleKey.ts";
 import { withTimeout } from "../timeout.ts";
@@ -180,14 +180,14 @@ function AccessibilityGuideDialog({
   readonly onOpenPane: (pane: SetupSettingsPane) => Promise<void>;
   readonly onCheckStatus: () => Promise<void>;
 }) {
-  const [animPaused, setAnimPaused] = useState(false);
   const pressedOutsideRef = useRef(false);
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby="accessibility-guide-title"
-      data-sys="setup-dialog"
+      data-look="guide"
+      className="rounded-xl border border-border bg-card text-card-foreground shadow-lg"
       {...({ closedby: "any" } as Record<string, string>)}
       onPointerDown={(e) => {
         if (typeof HTMLDialogElement !== "undefined" && "closedBy" in HTMLDialogElement.prototype) return;
@@ -203,60 +203,21 @@ function AccessibilityGuideDialog({
         pressedOutsideRef.current = false;
       }}
     >
-      <div className="rounded-xl border border-border bg-card shadow-lg">
-        <div className="flex items-center justify-between gap-4 px-5 pt-5">
-          <h2 id="accessibility-guide-title" className="text-lg font-semibold">
-            Enable BlueboxHelper
-          </h2>
-          <form method="dialog">
-            <button type="submit" aria-label="Close Accessibility guide" data-sys="btn" className={cn("btn", focusRing)}>
-              ✕
-            </button>
-          </form>
-        </div>
+      <div>
         <div className="flex flex-col gap-4 p-5">
-          <div
-            data-motion={animPaused ? "paused" : undefined}
-            className="flex flex-col gap-2.5 border-2 border-border bg-secondary p-3"
-          >
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span data-sys="monaco">System Settings → Accessibility</span>
-              <button
-                type="button"
-                data-sys="btn"
-                onClick={() => setAnimPaused((prev) => !prev)}
-                className={cn("btn text-xs", focusRing)}
-              >
-                {animPaused ? "Play" : "Pause"}
-              </button>
-            </div>
-            <div className="flex items-center justify-between border border-border bg-card px-3 py-2">
-              <div className="flex items-center gap-2">
-                <span aria-hidden="true" data-sys="monaco" className="border border-border bg-info px-1.5 py-0.5 text-xs text-card">
-                  BB
-                </span>
-                <span className="text-sm font-bold text-foreground">BlueboxHelper</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span aria-hidden="true" data-sys="guide-arrow" className="text-sm font-bold text-foreground">
-                  →
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "inline-flex h-5 w-10 items-center rounded-full border-2 border-border p-0.5",
-                    accessibilityGranted ? "bg-info" : "bg-secondary",
-                  )}
-                >
-                  <span data-sys="guide-knob" className="size-3 rounded-full border border-border bg-card" />
-                </span>
-              </div>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="accessibility-guide-title" className="text-lg font-semibold">
+              Enable BlueboxHelper
+            </h2>
+            <form method="dialog">
+              <Button type="submit" size="sm" variant="ghost" aria-label="Close Accessibility guide">
+                Close
+              </Button>
+            </form>
           </div>
-
           {accessibilityGranted ? (
-            <div role="status" className="border-2 border-border bg-card p-3 text-sm font-bold text-foreground">
-              ✓ BlueboxHelper is enabled — hands-free Mac Continuity is ready.
+            <div role="status" className="rounded-md border border-border bg-card p-3 text-sm font-semibold text-foreground">
+              BlueboxHelper is enabled — hands-free Mac Continuity is ready.
             </div>
           ) : (
             <ol className="flex list-decimal flex-col gap-2 pl-5 text-sm text-foreground">
@@ -268,38 +229,29 @@ function AccessibilityGuideDialog({
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                autoFocus
-                data-sys="btn"
+              <Button
+                autoFocus size="sm" variant="primary"
                 disabled={busyPane === "accessibility"}
                 onClick={() => void onOpenPane("accessibility")}
-                className={cn("btn btn-default", focusRing)}
               >
                 {busyPane === "accessibility" ? "Opening…" : "1. Open Accessibility"}
-              </button>
-              <button
-                type="button"
-                data-sys="btn"
+              </Button>
+              <Button size="sm" variant="outline"
                 disabled={busyPane === "reveal-helper"}
                 onClick={() => void onOpenPane("reveal-helper")}
-                className={cn("btn", focusRing)}
               >
                 2. Reveal in Finder
-              </button>
-              <button
-                type="button"
-                data-sys="btn"
+              </Button>
+              <Button size="sm" variant="outline"
                 onClick={() => void onCheckStatus()}
-                className={cn("btn", focusRing)}
               >
                 3. Check Status
-              </button>
+              </Button>
             </div>
             <form method="dialog">
-              <button type="submit" data-sys="btn" className={cn("btn", focusRing)}>
+              <Button type="submit" size="sm" variant="outline">
                 Done
-              </button>
+              </Button>
             </form>
           </div>
         </div>
@@ -372,18 +324,15 @@ export function SetupPanel() {
         <p className="text-sm text-muted-foreground">
           Local voice needs zero permissions. Carrier SIP needs none either. Calls from this Mac need the toggles below, so Bluebox can also hang up for you.
         </p>
-        <button
-          type="button"
-          data-sys="btn"
+        <Button size="sm" variant="outline"
           onClick={() => void fetchSetupReport()}
-          className={cn("btn", focusRing)}
         >
           Refresh
-        </button>
+        </Button>
       </div>
 
       {notice !== "" ? (
-        <div role="status" data-sys="monaco" className="border border-border bg-secondary px-3 py-2 text-xs text-foreground">
+        <div role="status" className="rounded-md border border-border bg-secondary px-3 py-2 font-mono text-xs text-foreground">
           {notice}
         </div>
       ) : null}
@@ -391,7 +340,7 @@ export function SetupPanel() {
       {error !== "" ? (
         <Alert variant="destructive">{error}</Alert>
       ) : loading && report === null ? (
-        <div role="status" className="border border-border bg-card p-3 text-sm text-muted-foreground">
+        <div role="status" className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
           Checking local setup…
         </div>
       ) : report !== null ? (
@@ -399,47 +348,41 @@ export function SetupPanel() {
           {report.items.map((item) => (
             <div
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-3 border border-border bg-card px-3.5 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5"
             >
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
                   <span
-                    data-sys="monaco"
+                   
                     className={cn(
-                      "border border-border px-1.5 py-0.5 text-xs",
+                      "rounded-sm border border-border px-1.5 py-0.5 font-mono text-xs",
                       item.status === "ready" ? "bg-foreground text-card" : "bg-secondary text-foreground",
                     )}
                   >
                     {statusPillLabel(item.status)}
                   </span>
-                  <span className="text-sm font-bold text-foreground">{item.label}</span>
+                  <span className="text-sm font-semibold text-foreground">{item.label}</span>
                 </div>
                 <span className="text-xs text-muted-foreground">{item.detail}</span>
               </div>
 
               {item.settingsPane === "accessibility" ? (
-                <button
-                  type="button"
-                  data-sys="btn"
+                <Button size="sm" variant="outline"
                   onClick={openAccessibilityGuide}
-                  className={cn("btn shrink-0", focusRing)}
                 >
                   {accessibilityGranted ? "Guide" : "Enable…"}
-                </button>
+                </Button>
               ) : item.settingsPane ? (
-                <button
-                  type="button"
-                  data-sys="btn"
+                <Button size="sm" variant="outline"
                   disabled={busyPane === item.settingsPane}
                   onClick={() => {
                     if (item.settingsPane !== undefined) {
                       void openPane(item.settingsPane);
                     }
                   }}
-                  className={cn("btn shrink-0", focusRing)}
                 >
                   {busyPane === item.settingsPane ? "Opening…" : "Open Settings"}
-                </button>
+                </Button>
               ) : null}
             </div>
           ))}
@@ -448,8 +391,8 @@ export function SetupPanel() {
 
       <div className="border-t border-border pt-3">
         <pre
-          data-sys="monaco"
-          className="overflow-x-auto border border-border bg-secondary p-3 text-xs text-foreground"
+         
+          className="overflow-x-auto rounded-md border border-border bg-secondary p-3 text-xs text-foreground"
         >
           <code>{`# Live Voice Mode for ANY agent or CLI (zero phone call)
 pnpm bluebox talk --cmd "claude -p" --voice af_heart

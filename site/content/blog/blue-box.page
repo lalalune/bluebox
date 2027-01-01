@@ -1,0 +1,67 @@
+---
+path: /blog/blue-box
+week: 4
+search: what is a blue box phone
+title: What is a blue box? The 1971 phone trick, explained
+description: A small box that played the right tones and got free long-distance calls. The story, the two Steves, and what our Bluebox has to do with it: nothing.
+h1: The first blue box made free calls. Ours makes one, then sends a bill.
+lead: In 1971 you could cheat the phone company with a small box that beeped. Two young men in California built a business on it. You know their next company.
+card: Beeps, two Steves, and the FBI.
+next: /blog/stop-waiting-on-hold, /blog/whose-number, /blog/what-to-say
+updated: 2026-12-31
+---
+
+::: drawing blue-box
+Our drawing. The real ones were uglier. Some were not even blue.
+:::
+
+::: short
+A blue box was a small device with buttons that played the same tones the phone network used to talk to itself. With it people made long-distance calls without paying. It was illegal, and it worked. It stopped working when the phone companies moved those signals to where callers could not reach them.
+:::
+
+## How a beep could be worth money
+
+Long-distance calls used to cost real money. The machines that connected them sent each other orders as tones, and they sent them down the same line you talked on. So anybody on the line could hear the orders. And whoever could make the sound could give them.
+
+It got better. The phone company had printed the list of its tones in its own technical journal, in 1954 and in 1960, for everybody to read{{^chm}}. This may be the most expensive footnote in the history of telephones.
+
+The most famous tone was 2600 hertz. A blue box made it, together with the others, at the press of a button{{^ford}}.
+
+## 1971: a magazine tells everybody
+
+In 1971 the magazine Esquire printed a long story about the people who did this. They were called phone phreaks. Among the readers were two young men in California, Steve Wozniak and Steve Jobs{{^chm}}.
+
+They did what anybody would do after reading a good article. They built the thing and sold it.
+
+## The two Steves
+
+Wozniak built the boxes, Jobs sold them, in and around San Francisco and Los Angeles. How many? Wozniak believes that it was {{ford-news}}. Jobs once said 100{{^ford-news}}. One of the two later became famous for engineering and the other one for marketing. We leave it to you to guess who counted how.
+
+By 1973 the FBI was collecting such boxes, too, for other reasons. That is why few are left. One was sold at an auction in 2017 and is in a museum now, {{ford}} in Michigan. Another one is in {{chm}} in California.
+
+Jobs said later that there would be no Apple without the blue box{{^chm}}.
+
+## Does it still work?
+
+No. Today the signals between phone companies travel on their own path, where you can't sing along. If you find an old box in the attic, you own a very small and slightly criminal piano.
+
+We are not going to explain how to build one. It was illegal then and it is pointless now, which is a rare combination.
+
+## And our Bluebox?
+
+It has nothing to do with the old one. No tones and no tricks. It is [a program that makes phone calls for you](/get), over your own iPhone and Mac, and it says first that it is an AI. It is not open yet. {{first-call}} Theirs never sent a bill. That is how you can tell the two apart.
+
+## Questions
+
+::: faq
+Q: Was every blue box blue?
+A: No. The one in the Computer History Museum is black{{^chm}}. The name stayed anyway.
+Q: Did Steve Wozniak invent it?
+A: No. Others had such boxes before him, that is how the story got into the magazine. He built his own version.
+Q: Is a blue box a tool on a telephone, then?
+A: It was a separate little box. You held it to the telephone, or plugged it in, and pressed the buttons.
+Q: Are you allowed to own one?
+A: Museums do. Ask a lawyer before you ask a company that is called Bluebox.
+:::
+
+::: bluebox

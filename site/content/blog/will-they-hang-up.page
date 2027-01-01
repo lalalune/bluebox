@@ -1,0 +1,102 @@
+---
+path: /blog/will-they-hang-up
+week: 1
+search: do people hang up on ai callers
+title: Will they hang up when an AI calls, and is it rude?
+description: A startup had an AI call 848 San Francisco businesses. About 1 in 3 who answered kept talking. Who stayed, who hung up, and when it is rude.
+h1: Will they hang up on an AI? Two out of three did.
+lead: We build an AI that makes phone calls, so we would love to tell you that everybody is delighted. Here are the numbers instead.
+card: One startup, 848 calls, a lot of dial tone, and a test with a hot tray.
+next: /blog/calls-to-make-yourself, /blog/can-chatgpt-call-a-shop, /blog/can-ai-book-a-restaurant, /blog/whose-number
+updated: 2026-12-31
+---
+
+::: short
+Often, yes. In October 2026 a startup had an AI call {{sf-test}} businesses in San Francisco. About one in three of the people who picked up went on talking after they heard that it was an AI. Vets and dentists were the most patient. Bars and dry cleaners hung up the most. It is rude when it wastes their time or hides what it is.
+:::
+
+## The test
+
+The startup is called Voygr. It let its AI ask small things: what the cheapest haircut costs, if a dentist takes new patients. The San Francisco Standard wrote about it{{^sf-standard}}, and others retold it{{^sf-test}}.
+
+Three things to keep in mind before you quote it at dinner:
+
+- Voygr sells AI phone calls. It also makes PlaceCall, a plugin for Claude{{^claude-plugin}}. It published a number that does not flatter it, which makes us believe it more.
+- It counts people who picked up. A shop that never answered is not in the "one in three".
+- These were calls to collect information for a company. No real customer was waiting for the answer. You would hang up, too.
+
+Also: one in 25 of the businesses had an AI on the phone already. So sometimes a robot called a robot, asked about a haircut, and nobody was there at all.
+
+## What the people in the shops say
+
+They are not against machines. They are against wasted time.
+
+One bike shop owner has simply had enough and says so in words we won't print. A restaurant group reports that the callers repeat themselves, misunderstand, and ask for tables that don't exist. And a man at another bike shop finds them quite pleasant, like good students, but would like to know which company made them{{^sf-test}}.
+
+All three are right. Remember the last one. He does not mind the AI. He minds that it doesn't say whose it is.
+
+## How they notice
+
+Another company, Invoca, looked at 29 million calls to its customers in the autumn. AI callers for private people were {{invoca}}, so the phones are not exactly melting. But it listened closely to how they sound:
+
+- They wait 1.3 to 1.8 seconds before they answer. People take about 0.8.
+- They don't say "um".
+- They never interrupt. People talk over each other in about a quarter of their turns{{^invoca}}.
+
+So that is how you spot the AI on the phone. It is the polite one.
+
+## So is it rude?
+
+Somebody at a counter puts down a hot tray, wipes a hand, picks up the phone, and hears a computer. You are at home on the sofa. It is a fair question. Before you send an AI, do the **hot tray test**:
+
+1. **Would I ask this myself, if I weren't so shy or so busy?** If not, the call has no reason.
+2. **Is there a website that already says it?** Then look there, you sofa person.
+3. **Would I be okay if they told their friends about this call?** "A computer called, asked one thing, said thanks" is fine. "It asked me for my wifi" is not.
+
+| Call | Our opinion |
+| --- | --- |
+| "Are you open on Monday?" when the website says it | A little rude |
+| Asking three plumbers for a price | Fine. They want the job |
+| Moving an appointment | Fine. Not coming would be rude |
+| Cancelling the gym | Very fine |
+| Friday at 8 pm, to a small restaurant | Rude, whoever calls |
+| Wishing somebody a happy birthday | There is a word for this, and we don't print it |
+
+The rudest one is the AI that says "um" on purpose. People don't mind a machine nearly as much as they mind finding out.
+
+## What we take from it
+
+We are building a caller ourselves. Our reading of all this, with nothing proved yet:
+
+1. **Say it first, and say for whom.** "{{first-words}}" The shop finds out anyway. The only question is if it feels cheated when it does.
+2. **Ask in the same breath.** A real question from a real customer. Fewer people hang up in the middle of "do you have a table for four tonight".
+3. **One question, one answer, goodbye.** The shop has other customers, and they are standing there.
+4. **Let them say no.** Then it is your turn to call. With your mouth.
+
+We don't know if this makes it two out of three instead of one. When we have made enough real calls, we will show them, also the embarrassing ones.
+
+## What you can do today
+
+- For a booking, look for a button on the website first. It has never hung up on anybody.
+- If you send an AI, call a vet, not a bar.
+- Give it your name to say, and one fallback: "7, or 8 is fine too".
+- Be ready to call yourself if it comes back with nothing. [The words are here](/blog/what-to-say).
+
+## If you are the one who picks up
+
+You owe a machine nothing. Answer if it is a good question, because there is often a customer behind it. Tell it nothing you would not put on your door. If you don't want such calls, say so once. A decent AI says sorry and is gone. With Google and OpenAI you can put your number on a list{{^chatgpt-optout}}.
+
+And if you feel like asking the AI how its day is going: it has no day. But thank you.
+
+## Questions
+
+::: faq
+Q: Would more people stay on if the AI didn't say that it is one?
+A: Probably, for a while. Then they find out, and the next caller pays for it. That could be you, with a real problem.
+Q: Does it help if the call comes from my own number?
+A: At least they can call you back. If more people pick up or stay on, we have not measured. [Who calls from whose number](/blog/whose-number).
+Q: May I hang up on an AI?
+A: Of course. It will not cry in the back room.
+:::
+
+::: bluebox

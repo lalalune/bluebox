@@ -70,15 +70,53 @@ function VoiceCloneCard({
 
       <form onSubmit={handleCloneSubmit} className="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <Field label="Voice Name">
-            {(control) => (
-              <Input
-                {...control}
-                autoComplete="off"
-                placeholder="Studio Narrator"
-                value={cloneName}
-                onChange={(event) => setCloneName(event.target.value)}
-              />
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="bluebox-clone-name" className="text-xs text-muted-foreground">
+              Voice Name
+            </Label>
+            <Input
+              id="bluebox-clone-name"
+              aria-label="Cloned voice name"
+              placeholder="Studio Narrator"
+              value={cloneName}
+              onChange={(event) => setCloneName(event.target.value)}
+              className="text-xs"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="bluebox-clone-lang" className="text-xs text-muted-foreground">
+              Language
+            </Label>
+            <Input
+              id="bluebox-clone-lang"
+              aria-label="Cloned voice language"
+              placeholder="en-US"
+              value={cloneLang}
+              onChange={(event) => setCloneLang(event.target.value)}
+              className="font-mono text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Input
+            type="file"
+            accept="audio/*"
+            aria-label="Voice sample audio file"
+            onChange={(event) => setClip(event.target.files?.[0] ?? null)}
+            className="text-xs"
+          />
+
+          <select
+            aria-label="Clone access visibility"
+            value={cloneAccess}
+            onChange={(event) =>
+              setCloneAccess(event.target.value === "VoicePublic" ? "VoicePublic" : "VoicePrivate")
+            }
+            className={cn(
+              "h-11 w-full rounded-md border border-input bg-card px-3 font-mono text-xs text-foreground",
+              focusRing,
             )}
           </Field>
 

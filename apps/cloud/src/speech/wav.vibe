@@ -6,6 +6,7 @@ export interface Sound {
 }
 
 const HEADER_BYTES = 44
+const INFO_BYTES = 20
 const SAMPLE_BYTES = 2
 const WHOLE_NUMBERS = 1
 const SAID_ELSEWHERE = 0xfffe
@@ -52,8 +53,35 @@ export function secondsOf(sound: Sound): number {
   return Math.ceil(sound.samples.byteLength / (SAMPLE_BYTES * sound.channels * sound.rate))
 }
 
-export function writeWav(sound: Sound): Uint8Array<ArrayBuffer> {
-  const file = new Uint8Array(HEADER_BYTES + sound.samples.byteLength)
+const LOUDNESS_LOOKS = 100_000
+const QUIET = 0.003
+
+export function millisOf(sound: Sound): number {
+  return Math.floor((sound.samples.byteLength * 1000) / (SAMPLE_BYTES * sound.channels * sound.rate))
+}
+
+export function startOf(sound: Sound, millis: number): Sound {
+  const frames = Math.floor((sound.rate * millis) / 1000)
+  return { ...sound, samples: sound.samples.subarray(0, frames * SAMPLE_BYTES * sound.channels) }
+}
+
+export function isQuiet(sound: Sound): boolean {
+  const count = Math.floor(sound.samples.byteLength / SAMPLE_BYTES)
+  const view = new DataView(sound.samples.buffer, sound.samples.byteOffset, sound.samples.byteLength)
+  const stride = Math.max(1, Math.floor(count / LOUDNESS_LOOKS))
+  let looks = 0
+  let power = 0
+  for (let at = 0; at < count; at += stride) {
+    power += (view.getInt16(at * SAMPLE_BYTES, true) / 32_768) ** 2
+    looks += 1
+  }
+  return looks === 0 || Math.sqrt(power / looks) < QUIET
+}
+
+export function writeWav(sound: Sound, note = ""): Uint8Array<ArrayBuffer> {
+  const noteBytes = note.length + 2 - (note.length % 2)
+  const extra = note === "" ? 0 : INFO_BYTES + noteBytes
+  const file = new Uint8Array(HEADER_BYTES + extra + sound.samples.byteLength)
   const view = new DataView(file.buffer)
   const write = (at: number, text: string) => {
     for (let i = 0; i < text.length; i += 1) {
@@ -71,8 +99,15 @@ export function writeWav(sound: Sound): Uint8Array<ArrayBuffer> {
   view.setUint32(28, sound.rate * frame, true)
   view.setUint16(32, frame, true)
   view.setUint16(34, SAMPLE_BYTES * 8, true)
-  write(36, "data")
-  view.setUint32(40, sound.samples.byteLength, true)
-  file.set(sound.samples, HEADER_BYTES)
+  if (note !== "") {
+    write(36, "LIST")
+    view.setUint32(40, extra - 8, true)
+    write(44, "INFOICMT")
+    view.setUint32(52, noteBytes, true)
+    write(56, note)
+  }
+  write(36 + extra, "data")
+  view.setUint32(40 + extra, sound.samples.byteLength, true)
+  file.set(sound.samples, HEADER_BYTES + extra)
   return file
 }

@@ -1,66 +1,77 @@
 import type { AccountView, OfferView } from "@bluebox/core";
-import { Alert, Field, Input, cn, focusRing } from "@repo/ui";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { Alert, Button, Input } from "@repo/ui";
+import { useId, useState, type ReactNode } from "react";
 import { CopyButton } from "../components/CopyButton.tsx";
-import { AppShell, SystemWindow } from "../components/shared.tsx";
-import { hostedAddress, surroundings } from "../place.ts";
+import { AppShell, NavLink, Panel } from "../components/shared.tsx";
+import { hostedAddress, surroundings, takesNewPeople } from "../place.ts";
 import { useResource, type Resource } from "../resource.ts";
 import type { Reply } from "./client.ts";
 import { fieldText } from "./forms.ts";
 import { account, useWork } from "./state.ts";
 import { parseDollars } from "./words.ts";
 
+type Size = "sm" | "md" | "lg";
+
 export function LinkButton({
   href,
   strong = false,
+  size = "md",
   children,
 }: {
   readonly href: string;
   readonly strong?: boolean;
+  readonly size?: Size;
   readonly children: ReactNode;
 }) {
   return (
-    <a
-      href={href}
-      data-sys="btn"
-      className={cn("btn inline-block text-center text-foreground no-underline", strong && "btn-default", focusRing)}
-    >
+    <Button asChild size={size} variant={strong ? "primary" : "outline"}>
+      <a href={href}>{children}</a>
+    </Button>
+  );
+}
+
+export function NewTabLink({ href, children }: { readonly href: string; readonly children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener">
       {children}
+      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }
 
 export function PressButton({
   busy = false,
+  off = false,
   strong = false,
+  quiet = false,
+  size = "md",
   submit = false,
-  answer,
   label,
   onPress,
   children,
 }: {
   readonly busy?: boolean;
+  readonly off?: boolean;
   readonly strong?: boolean;
+  readonly quiet?: boolean;
+  readonly size?: Size;
   readonly submit?: boolean;
-  readonly answer?: string;
-  readonly label?: string;
+  readonly label?: string | undefined;
   readonly onPress?: () => void;
   readonly children: ReactNode;
 }) {
   return (
-    <button
+    <Button
       type={submit ? "submit" : "button"}
-      name={answer === undefined ? undefined : "answer"}
-      value={answer}
+      size={size}
+      variant={strong ? "primary" : quiet ? "ghost" : "outline"}
       aria-label={label}
-      aria-busy={busy || undefined}
-      disabled={busy}
-      data-sys="btn"
+      loading={busy}
+      disabled={off}
       onClick={onPress}
-      className={cn("btn", strong && "btn-default", focusRing)}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -86,7 +97,7 @@ export function AskTwice({
     );
   }
   return (
-    <div role="group" aria-label={question} className="flex w-full flex-col gap-3 border-2 border-border p-3">
+    <div role="group" aria-label={question} className="flex w-full flex-col gap-3 rounded-lg border border-border bg-muted p-4">
       <p>{question}</p>
       <div className="flex flex-wrap gap-2">
         <PressButton
@@ -98,16 +109,38 @@ export function AskTwice({
         >
           {yes}
         </PressButton>
-        <button type="button" autoFocus data-sys="btn" onClick={() => setAsking(false)} className={cn("btn", focusRing)}>
+        <Button autoFocus variant="outline" onClick={() => setAsking(false)}>
           Keep it
-        </button>
+        </Button>
       </div>
     </div>
   );
 }
 
-export function Problem({ message }: { readonly message: string }) {
-  return message === "" ? null : <Alert variant="destructive">{message}</Alert>;
+export function SignInAgain({ what, next }: { readonly what: string; readonly next: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p>{what} needs a sign-in from the last hour.</p>
+      <LinkButton href={`/sign-in?next=${next}`}>Sign in again</LinkButton>
+    </div>
+  );
+}
+
+export function showFromTheTop(part: HTMLElement | null): void {
+  part?.scrollIntoView();
+}
+
+function bringIntoView(part: HTMLElement | null): void {
+  part?.scrollIntoView({ block: "nearest" });
+}
+
+export function Problem({ message, children }: { readonly message: string; readonly children?: ReactNode }) {
+  return message === "" ? null : (
+    <Alert key={message} ref={bringIntoView} variant="destructive" className="scroll-my-20">
+      {message}
+      {children}
+    </Alert>
+  );
 }
 
 export function AskForm({
@@ -215,8 +248,7 @@ export function Command({ name, text }: { readonly name: string; readonly text: 
         role="region"
         aria-label={name}
         tabIndex={0}
-        data-sys="monaco"
-        className="w-full overflow-x-auto border-2 border-border bg-card p-3"
+        className="w-full overflow-x-auto rounded-md border border-border bg-muted p-3.5 font-mono text-sm"
       >
         <code>{text}</code>
       </pre>
@@ -237,10 +269,10 @@ export function ShownOnce({
   readonly children: ReactNode;
 }) {
   return (
-    <div role="status" className="flex flex-col gap-2 border-2 border-info p-3">
-      <p className="font-bold">{title}</p>
-      <div className="flex items-center gap-2">
-        <code data-sys="monaco" className="min-w-0 flex-1 break-all">
+    <div role="status" className="flex flex-col gap-2 rounded-lg border border-info bg-muted p-4">
+      <p className="font-semibold">{title}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 basis-36 font-mono text-sm break-all">
           {text}
         </code>
         <CopyButton text={text} variant="primary" ariaLabel={copyLabel} />
@@ -250,17 +282,67 @@ export function ShownOnce({
   );
 }
 
-export function Page({ children }: { readonly children: ReactNode }) {
-  const here = useResource(surroundings);
-  const hosted = here.place === "HostedService";
+function PersonLinks({ at, open }: { readonly at: string; readonly open: boolean }) {
+  const person = useResource(account);
+  if (person?.ok === true) {
+    return (
+      <>
+        <NavLink href="/create" here={at === "/create"}>
+          Create
+        </NavLink>
+        <NavLink href="/voice" here={at === "/voice"}>
+          My voice
+        </NavLink>
+        <NavLink href="/account" here={at === "/account"}>
+          Account
+        </NavLink>
+      </>
+    );
+  }
   return (
-    <AppShell
-     
-      statusSlot={
-        <LinkButton href={hosted ? "/account" : "/console"}>{hosted ? "Account" : "Console"}</LinkButton>
-      }
-    >
-      <main data-sys="words" className="mx-auto flex max-w-3xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6">
+    <>
+      <span className="hidden sm:inline-flex">
+        <NavLink href="/plans" here={at === "/plans"}>
+          Pricing
+        </NavLink>
+      </span>
+      {at === "/sign-in" ? null : <NavLink href="/sign-in">Sign in</NavLink>}
+      {at === "/voice" || !open ? null : (
+        <span className="mr-2 ml-1.5 inline-flex sm:mr-0">
+          <LinkButton href="/voice" strong={at !== "/" && at !== "/sign-in"} size="sm">
+            Make my voice
+          </LinkButton>
+        </span>
+      )}
+    </>
+  );
+}
+
+export function Page({ at = "", wide = false, children }: { readonly at?: string; readonly wide?: boolean; readonly children: ReactNode }) {
+  const here = useResource(surroundings);
+  const nav =
+    here.place === "HostedService" ? (
+      <PersonLinks at={at} open={takesNewPeople(here)} />
+    ) : here.place === "PublicSite" ? (
+      <NavLink href="/plans" here={at === "/plans"}>
+        Pricing
+      </NavLink>
+    ) : here.settled ? (
+      <>
+        <NavLink href="/console">
+          {here.live ? <span aria-hidden="true" data-bbx="pulse" className="mr-2 size-2 rounded-full bg-ok" /> : null}
+          Control Panel
+        </NavLink>
+        <span className="hidden sm:inline-flex">
+          <NavLink href="/developers" here={at === "/developers"}>
+            For developers
+          </NavLink>
+        </span>
+      </>
+    ) : null;
+  return (
+    <AppShell nav={nav} help={here.offer?.supportEmail ?? null}>
+      <main className={wide ? "mx-auto flex max-w-5xl flex-col gap-10 px-[min(1rem,5vw)] pt-8 pb-20 sm:gap-14 sm:px-6 sm:pt-14" : "mx-auto flex max-w-2xl flex-col gap-6 px-[min(1rem,5vw)] pt-8 pb-20 sm:px-6 sm:pt-12"}>
         {children}
       </main>
     </AppShell>
@@ -268,26 +350,37 @@ export function Page({ children }: { readonly children: ReactNode }) {
 }
 
 export function PageTitle({ children }: { readonly children: ReactNode }) {
+  return <h1 className="text-[min(1.875rem,13vw)] leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{children}</h1>;
+}
+
+let lastStep: HTMLElement | null = null;
+
+function showStep(title: HTMLElement | null): void {
+  if (title === null || title === lastStep) return;
+  const pageJustOpened = lastStep === null;
+  lastStep = title;
+  if (pageJustOpened) return;
+  window.scrollTo({ top: 0 });
+  title.focus({ preventScroll: true });
+}
+
+export function StepTitle({ children }: { readonly children: string }) {
   return (
-    <h1 className="text-3xl leading-tight font-bold tracking-tight text-balance sm:text-4xl">
+    <h1 key={children} ref={showStep} tabIndex={-1} className="text-[min(1.875rem,13vw)] leading-tight font-semibold tracking-tight text-balance outline-none sm:text-4xl">
       {children}
     </h1>
   );
 }
 
-export function Note({ title, children }: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <SystemWindow title={title} paneClassName="flex flex-col items-start gap-4">
-      {children}
-    </SystemWindow>
-  );
+export function Lead({ children }: { readonly children: ReactNode }) {
+  return <p className="text-lg text-pretty text-muted-foreground">{children}</p>;
 }
 
 function Waiting() {
   return (
-    <Note title="One moment">
+    <Panel>
       <p role="status">Loading…</p>
-    </Note>
+    </Panel>
   );
 }
 
@@ -307,18 +400,22 @@ export function HostedOnly({ children }: { readonly children: (offer: OfferView)
   if (!here.settled) return <Waiting />;
   if (here.offer !== null) return children(here.offer);
   return here.place === "OwnComputer" ? (
-    <Note title="Your own Bluebox">
+    <Panel>
       <PageTitle>There are no accounts here</PageTitle>
-      <p>This Bluebox runs on your own computer. It needs no account and there is nothing to pay.</p>
-      <LinkButton href="/console">Open the console</LinkButton>
-    </Note>
+      <p>This is the Bluebox on your own computer. Your account, your voice and your plan are on the Bluebox website.</p>
+      <div>
+        <LinkButton href="/console">Open the Control Panel</LinkButton>
+      </div>
+    </Panel>
   ) : (
-    <Note title="Not here">
-      <PageTitle>Accounts are on the hosted service</PageTitle>
-      <p>We could not find the hosted service at this address.</p>
-      <HostedLink />
-      <PressButton onPress={surroundings.reload}>Try again</PressButton>
-    </Note>
+    <Panel>
+      <PageTitle>We can&apos;t do this here yet</PageTitle>
+      <p>The part of Bluebox that makes voices does not answer at this address right now.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <HostedLink />
+        <PressButton onPress={surroundings.reload}>Try again</PressButton>
+      </div>
+    </Panel>
   );
 }
 
@@ -336,20 +433,25 @@ export function Loaded<T>({
   if (reply.ok) return children(reply.gives);
   if (reply.refusal.error === "SIGN_IN") {
     return (
-      <Note title="Sign in">
-        <PageTitle>Sign in first</PageTitle>
+      <Panel>
+        <StepTitle>Sign in first</StepTitle>
         <p>This page is only for the person it belongs to.</p>
-        <LinkButton href={`/sign-in?next=${encodeURIComponent(next)}`} strong>
-          Sign in
-        </LinkButton>
-      </Note>
+        <div>
+          <LinkButton href={`/sign-in?next=${encodeURIComponent(next)}`} strong>
+            Sign in
+          </LinkButton>
+        </div>
+      </Panel>
     );
   }
   return (
-    <Note title="That did not work">
+    <Panel>
+      <StepTitle>That did not work</StepTitle>
       <Problem message={reply.refusal.message} />
-      <PressButton onPress={from.reload}>Try again</PressButton>
-    </Note>
+      <div>
+        <PressButton onPress={from.reload}>Try again</PressButton>
+      </div>
+    </Panel>
   );
 }
 

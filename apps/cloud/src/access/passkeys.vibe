@@ -115,9 +115,8 @@ export effect function addPasskey(asked: Asked, person: Person): void!Refused {
   }
 }
 
-export effect function usePasskey(asked: Asked): string!Refused {
+export effect function usePasskey(asked: Asked, fields: Readonly<Record<string, unknown>>): string!Refused {
   try countTry(asked, "passkey-visitor")
-  const fields = try readFields(asked.request)
   const id = try textField(fields, "id", LONGEST_KEY_ID)
   const signature = base64Decode(try textField(fields, "signature", LONGEST_FIELD))
   const shown = try readShown(asked, fields, "webauthn.get")

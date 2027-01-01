@@ -8,7 +8,9 @@ import { TARGET } from "./deploy-cloud.mjs";
 
 const ITEMS = [
   { id: "link_monthly", name: "Bluebox Link", about: "One address that lets your online agents use the Bluebox on your own computer.", cents: 500, monthly: true },
-  { id: "pro_monthly", name: "Bluebox Pro", about: "One link, plus $20 to spend each month.", cents: 2000, monthly: true },
+  { id: "starter_monthly", name: "Bluebox Starter", about: "Your own voice. $9 to spend each month, about 90 minutes of speech.", cents: 900, monthly: true },
+  { id: "creator_monthly", name: "Bluebox Creator", about: "Three voices. $19 to spend each month, about 190 minutes of speech.", cents: 1900, monthly: true },
+  { id: "studio_monthly", name: "Bluebox Studio", about: "Ten voices. $39 to spend each month, about 390 minutes of speech.", cents: 3900, monthly: true },
   { id: "topup_10", name: "Bluebox top-up, $10", about: "$10 to spend. It does not expire.", cents: 1000, monthly: false },
   { id: "topup_25", name: "Bluebox top-up, $25", about: "$25 to spend. It does not expire.", cents: 2500, monthly: false },
 ];
@@ -23,7 +25,7 @@ const stop = (why) => { process.stderr.write(`${why}\n`); process.exit(1); };
 
 if (ask.live && ask.local) stop("A live key never goes into a local file.");
 if (ask.webhook && !ask.put && !ask.local) stop("--webhook needs --put or --local, because Stripe shows its secret only once.");
-if (ask.webhook && !/^https:\/\/[^/]+$/.test(ask.webhook)) stop("--webhook needs an https address without a path, for example https://cloud.blueboxphone.com");
+if (ask.webhook && !/^https:\/\/[^/]+$/.test(ask.webhook)) stop("--webhook needs an https address without a path, for example https://blueboxphone.com");
 const folder = resolve(ask.folder), settings = join(folder, ".dev.vars");
 if ((ask.put || ask.local) && !existsSync(join(folder, "wrangler.jsonc"))) stop(`${folder} is not the cloud folder of Bluebox.`);
 const api = process.env.CLOUD_STRIPE_API || "https://api.stripe.com";

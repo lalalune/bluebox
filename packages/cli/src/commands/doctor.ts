@@ -2,9 +2,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { VoiceDaemonHealth } from "@bluebox/voice";
-import { defineCommand } from "../runner.ts";
+import { LOCAL_FLAG, defineCommand } from "../runner.ts";
 import { discoverLiveBrain } from "./brain.ts";
 import { readCommand, resolvePhoneUiBin, runBlueboxHelper } from "./setup.ts";
+
+interface DoctorCheck {
+  readonly id: string;
+  readonly label: string;
+  readonly ok: boolean;
+  readonly detail: string;
+  readonly optional?: boolean;
+}
 
 async function checkPhoneUiHelper(dataDir: string): Promise<{ readonly ok: boolean; readonly detail: string }> {
   if (process.platform !== "darwin") {
@@ -95,10 +103,11 @@ async function checkBlackHole(routeBin: string): Promise<{ readonly ok: boolean;
 
 export const doctorCommand = defineCommand({
   name: "doctor",
-  summary: "Check local Bluebox prerequisites (Node 26, SQLite, voice venv, Paradee-8M, Kokoro-82M, Phonon-2, BlackHole, Swift binaries, FluidAudio, ElizaOS)",
-  usage: "bluebox doctor [--data-dir <dir>] [--json]",
+  summary: "Check what Bluebox needs on this computer: Node 26, your key, the sound bridge and the helper for calls",
+  usage: "bluebox doctor [--data-dir <dir>] [--local] [--json]",
   flags: {
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory (default ~/.bluebox)" },
+    local: LOCAL_FLAG,
   },
   run: async ({ flags }, ctx) => {
     const [
@@ -122,12 +131,15 @@ export const doctorCommand = defineCommand({
     const venvPython = process.env.BLUEBOX_VOICE_PYTHON ?? envReport.venvPython;
     const venvExists = fs.existsSync(venvPython);
 
+    const voiceClient = createCliVoiceClient({ dataDir, local: flags.local });
+    const isHosted = voiceClient.mode === "cloud";
+
     const [pyMods, blackHole, phoneUi, brainDiscovery, voiceHealth] = await Promise.all([
-      checkPythonModules(venvPython, ["paradee", "kokoro_onnx", "fermion"]),
+      checkPythonModules(venvPython, isHosted ? ["sounddevice", "numpy"] : ["paradee", "kokoro_onnx", "fermion"]),
       checkBlackHole(envReport.audioRouteBin),
       checkPhoneUiHelper(dataDir),
-      discoverLiveBrain({ timeoutMs: 400 }),
-      Effect.runPromise(createCliVoiceClient({ dataDir }).health().pipe(Effect.catch(() => Effect.succeed(undefined)))),
+      isHosted ? undefined : discoverLiveBrain({ timeoutMs: 400 }),
+      Effect.runPromise(voiceClient.health().pipe(Effect.catch(() => Effect.succeed(undefined)))),
     ]);
 
     const paradeeReady = pyMods.paradee === true;
@@ -138,20 +150,38 @@ export const doctorCommand = defineCommand({
     );
     const elizaInfo = describeElizaBridge();
 
-    const checks: readonly {
-      readonly id: string;
-      readonly label: string;
-      readonly ok: boolean;
-      readonly detail: string;
-      readonly optional?: boolean;
-    }[] = [
-      { id: "node", label: "Node.js 26+", ok: nodeMajor >= 26, detail: `v${nodeVersion}` },
+    const localBrainCheck: readonly DoctorCheck[] =
+      brainDiscovery === undefined
+        ? []
+        : [
+            {
+              id: "brain",
+              label: "Conversational Call Brain",
+              ok:
+                brainDiscovery.selected.kind !== "chat-relay" &&
+                brainDiscovery.probes.some((probe) => probe.kind === brainDiscovery.selected.kind && probe.reachable),
+              optional: true,
+              detail: `${brainDiscovery.selected.label} (${brainDiscovery.selected.model} @ ${brainDiscovery.selected.baseUrl})`,
+            },
+          ];
+    const soundModules = pyMods.sounddevice === true && pyMods.numpy === true;
+    const hostedChecks: readonly DoctorCheck[] = [
       {
-        id: "sqlite",
-        label: "Node 26 node:sqlite",
-        ok: nodeMajor >= 26,
-        detail: nodeMajor >= 26 ? `Available on Node v${nodeVersion}` : `Requires Node 26+ (current v${nodeVersion})`,
+        id: "hosted-key",
+        label: "Your Bluebox Key",
+        ok: voiceHealth?.ok === true,
+        optional: true,
+        detail: voiceHealth?.engines.tts[0]?.detail ?? "The hosted service did not answer",
       },
+      {
+        id: "sound-bridge",
+        label: "Sound Bridge",
+        ok: soundModules,
+        optional: true,
+        detail: soundModules ? venvPython : `Not installed (${venvPython}) — run packages/voice/native/setup-voice-env.sh`,
+      },
+    ];
+    const localChecks: readonly DoctorCheck[] = [
       {
         id: "venv",
         label: "Voice Python Venv",
@@ -159,7 +189,7 @@ export const doctorCommand = defineCommand({
         optional: true,
         detail: envReport.workerProblem
           ? `${venvPython} — the voice worker last stopped with: ${envReport.workerProblem}`
-          : venvExists ? venvPython : `Missing (${venvPython}) — run packages/voice/native/setup-voice-env.sh`,
+          : venvExists ? venvPython : `Missing (${venvPython}) — run packages/voice/native/setup-voice-env.sh --local`,
       },
       {
         id: "paradee-8m",
@@ -188,6 +218,24 @@ export const doctorCommand = defineCommand({
           detail: `module=${String(phononInstalled)}, cached=${String(envReport.phonon2Cached)}`,
         }),
       },
+      ...localBrainCheck,
+      {
+        id: "fluidaudio",
+        label: "FluidAudio CoreML",
+        ok: envReport.fluidAudioBin !== undefined,
+        optional: true,
+        detail: `cli=${envReport.fluidAudioBin ?? "not built"}, parakeetModel=${String(fluidModelCached)}`,
+      },
+    ];
+    const checks: readonly DoctorCheck[] = [
+      { id: "node", label: "Node.js 26+", ok: nodeMajor >= 26, detail: `v${nodeVersion}` },
+      {
+        id: "sqlite",
+        label: "Node 26 node:sqlite",
+        ok: nodeMajor >= 26,
+        detail: nodeMajor >= 26 ? `Available on Node v${nodeVersion}` : `Requires Node 26+ (current v${nodeVersion})`,
+      },
+      ...(isHosted ? hostedChecks : localChecks),
       {
         id: "blackhole",
         label: "BlackHole Virtual Audio",
@@ -213,22 +261,6 @@ export const doctorCommand = defineCommand({
         detail: phoneUi.detail,
       },
       {
-        id: "brain",
-        label: "Conversational Call Brain",
-        ok:
-          brainDiscovery.selected.kind !== "chat-relay" &&
-          brainDiscovery.probes.some((probe) => probe.kind === brainDiscovery.selected.kind && probe.reachable),
-        optional: true,
-        detail: `${brainDiscovery.selected.label} (${brainDiscovery.selected.model} @ ${brainDiscovery.selected.baseUrl})`,
-      },
-      {
-        id: "fluidaudio",
-        label: "FluidAudio CoreML",
-        ok: envReport.fluidAudioBin !== undefined,
-        optional: true,
-        detail: `cli=${envReport.fluidAudioBin ?? "not built"}, parakeetModel=${String(fluidModelCached)}`,
-      },
-      {
         id: "elizaos",
         label: "ElizaOS v4 Plugin Bridge",
         ok: true,
@@ -237,7 +269,7 @@ export const doctorCommand = defineCommand({
     ];
 
     const requiredOk = checks.filter((c) => !c.optional).every((c) => c.ok);
-    const data = { version: BLUEBOX_VERSION, dataDir, requiredOk, checks, brain: brainDiscovery, environment: envReport };
+    const data = { version: BLUEBOX_VERSION, dataDir, requiredOk, checks, brain: brainDiscovery ?? null, environment: envReport };
     if (!requiredOk) {
       return { ok: false, message: "One or more required prerequisites failed", data };
     }

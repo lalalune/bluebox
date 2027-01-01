@@ -1,4 +1,4 @@
-// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { type Call, scrubSecrets, timingSafeEqualStrings, toErrorMessage } from "@bluebox/core"
 import { CallBrainError, ChatRelayError } from "./errors.vibe"
 
@@ -706,7 +706,7 @@ export function createElizaRuntimeBrain(options: ElizaBrainOptions): CallBrain {
 }
 
 export const NO_BRAIN_MESSAGE =
-  'No language model is running, so nobody could answer. Start one with "pnpm bluebox brain start", Ollama or LM Studio, or set BLUEBOX_LLM_URL.'
+  'No language model is running on this computer, so nobody could answer. Start one with "pnpm bluebox brain start --local", Ollama or LM Studio, or set BLUEBOX_LLM_URL.'
 
 export function createAbsentBrain(): CallBrain {
   return {

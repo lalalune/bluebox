@@ -30,8 +30,8 @@ export const connectCommand = defineCommand({
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory (default ~/.bluebox)" },
   },
   run: async ({ flags, positionals }, ctx) => {
-    const [{ CLOUD_ADDRESS, Links, PERMISSION_WORDS }, { askCloud: ask, describeSwitchOff, isSafeCloudAddress, readLink, saveLink, switchOffLink }, { resolveDataDir }] =
-      await Promise.all([import("@bluebox/core"), import("../link-client.ts"), import("../context.ts")]);
+    const [{ CLOUD_ADDRESS, Links, PERMISSION_WORDS }, { askCloud: ask, describeSwitchOff, readLink, saveLink, switchOffLink }, { isSafeCloudAddress }, { resolveDataDir }] =
+      await Promise.all([import("@bluebox/core"), import("../link-client.ts"), import("../cloud-address.ts"), import("../context.ts")]);
     const dataDir = resolveDataDir(flags["data-dir"], ctx.cwd);
     const [what] = positionals;
     const extra = readChoices(flags.allow);

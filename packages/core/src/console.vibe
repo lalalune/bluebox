@@ -1,11 +1,13 @@
-import type * as Call from "../gen/call.effect.vibe"
+// spec/call/index.md, "Story: Hear at once who calls and why, and read in one sentence what came out"
+import * as Call from "../gen/call.effect.vibe"
 import type * as Pairing from "../gen/pairing.effect.vibe"
 import type * as Policy from "../gen/policy.effect.vibe"
 import type * as Voice from "../gen/voice.effect.vibe"
 import type { OwnLinkView } from "./cloud.vibe"
+import type { ErrandView } from "./wish.vibe"
 
 export interface ConsoleEngineStatus {
-  readonly id: "paradee" | "kokoro" | "phonon2" | "fluidaudio"
+  readonly id: "hosted-voice" | "hosted-ears" | "paradee" | "kokoro" | "phonon2" | "fluidaudio"
   readonly label: string
   readonly role: "tts" | "stt"
   readonly ready: boolean
@@ -33,6 +35,30 @@ export interface PreparedCall {
   readonly command: string
 }
 
+export type ConsoleCallEnd =
+  | "TheyHungUp"
+  | "YouHungUp"
+  | "SaidGoodbye"
+  | "TooLong"
+  | "NoMoney"
+  | "FreeCallOver"
+  | "NoAnswer"
+  | "NoPhone"
+  | "NobodyCame"
+  | "Failed"
+  | "MaybeOnTheLine"
+
+export interface ConsoleCallNote {
+  readonly startedAt: number
+  readonly task: string
+  readonly ending: Call.CallEnding | null
+  readonly answer: string | null
+  readonly proof: string | null
+  readonly isWritingAnswer: boolean
+  readonly result: string | null
+  readonly isWritingResult: boolean
+}
+
 export interface IssuedToken {
   readonly tokenId: string
   readonly bearerToken: string
@@ -53,6 +79,13 @@ export interface ConsoleSnapshot {
     readonly transcripts: Readonly<Record<string, readonly ConsoleTranscriptTurn[]>>
     readonly awaitingReplyCallIds: readonly string[]
     readonly preparedCalls: Readonly<Record<string, PreparedCall>>
+    readonly names?: Readonly<Record<string, string>>
+    readonly callEnds?: Readonly<Record<string, ConsoleCallEnd>>
+    readonly callNotes?: Readonly<Record<string, ConsoleCallNote>>
+    readonly callLines?: Readonly<Record<string, string>>
+    readonly errands?: readonly ErrandView[]
+    readonly callerName?: string
+    readonly iphoneIsReady?: boolean
     readonly pairingRights: Readonly<Record<string, readonly string[]>>
     readonly auditEvents: readonly ConsoleAuditEvent[]
     readonly integrations: {
@@ -67,12 +100,12 @@ export interface ConsoleSnapshot {
 }
 
 export type ConsoleActionRequest =
-  | { readonly action: "setPosture"; readonly payload: { readonly nextPosture: Policy.SafetyPosture } }
-  | { readonly action: "engageKillSwitch" }
-  | { readonly action: "clearKillSwitch" }
+  | { readonly action: "stopEverything" }
+  | { readonly action: "setAsksFirst"; readonly payload: { readonly asks: boolean } }
   | { readonly action: "setRequireDisclosure"; readonly payload: { readonly required: boolean } }
-  | { readonly action: "addAllowlistNumber"; readonly payload: { readonly destination: string } }
-  | { readonly action: "removeAllowlistNumber"; readonly payload: { readonly destination: string } }
+  | { readonly action: "saveNumber"; readonly payload: { readonly destination: string; readonly name?: string } }
+  | { readonly action: "forgetNumber"; readonly payload: { readonly destination: string } }
+  | { readonly action: "allowCallsAgain"; readonly payload: { readonly destination: string } }
   | {
       readonly action: "prepareCall"
       readonly payload: {
@@ -87,6 +120,9 @@ export type ConsoleActionRequest =
   | { readonly action: "simulateCallerTurn"; readonly payload: { readonly callId: string; readonly text: string } }
   | { readonly action: "completeCall"; readonly payload: { readonly callId: string } }
   | { readonly action: "killCall"; readonly payload: { readonly callId: string } }
+  | { readonly action: "forgetCall"; readonly payload: { readonly callId: string } }
+  | { readonly action: "iphoneIsReady" }
+  | { readonly action: "setCallerName"; readonly payload: { readonly name: string } }
   | { readonly action: "deleteVoice"; readonly payload: { readonly voiceId: string } }
   | { readonly action: "startPairing"; readonly payload: { readonly clientName: string } }
   | { readonly action: "approvePairing"; readonly payload: { readonly sessionId: string } }
@@ -94,3 +130,16 @@ export type ConsoleActionRequest =
   | { readonly action: "revokePairing"; readonly payload: { readonly sessionId: string } }
   | { readonly action: "revokeToken"; readonly payload: { readonly tokenId: string } }
   | { readonly action: "switchOffLink" }
+
+const NOT_IN_A_NAME = /[^\p{L}\p{M}\p{N} .,'’&-]/u
+const TWO_SENTENCES = /\p{L}{5,}\. /u
+
+export function cleanCallerName(given: string): string {
+  const name = given.normalize("NFC").replace(/\s+/gu, " ").trim()
+  const isName = /\p{L}/u.test(name) && !NOT_IN_A_NAME.test(name) && !TWO_SENTENCES.test(name)
+  return isName && Call.callerNameFits([...name].length) ? name : ""
+}
+
+export function aiSentence(callerName: string): string {
+  return `Hi, I'm an AI, calling for ${callerName}${callerName.endsWith(".") ? "" : "."}`
+}

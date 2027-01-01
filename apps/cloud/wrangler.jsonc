@@ -4,16 +4,18 @@
   "main": "dist/src/worker.js",
   "send_metrics": false,
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
   "assets": {
     "directory": "../console/dist",
-    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
     "run_worker_first": [
       "/api/*",
       "/mcp/*",
       "/link/*",
       "/oauth/*",
       "/v1/*",
+      "/tts/*",
       "/stripe/*",
       "/carrier/*",
       "/.well-known/oauth-protected-resource/*",
@@ -21,18 +23,12 @@
     ]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "bluebox-cloud", "database_id": "local", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "bluebox-cloud", "database_id": "local", "migrations_dir": "migrations" },
+    { "binding": "PLACES", "database_name": "bluebox-places", "database_id": "local-places", "migrations_dir": "places" }
   ],
-  "durable_objects": {
-    "bindings": [
-      { "name": "BOX", "class_name": "Box" },
-      { "name": "CALLROOM", "class_name": "CallRoom" }
-    ]
-  },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Box"] },
-    { "tag": "v2", "new_sqlite_classes": ["CallRoom"] }
-  ],
+  "r2_buckets": [{ "binding": "BACKUP", "bucket_name": "bluebox-backup" }],
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "Box" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Box"] }],
   "triggers": { "crons": ["*/5 * * * *"] },
   "send_email": [{ "name": "MAIL" }],
   "vars": {
@@ -42,6 +38,13 @@
     "CLOUD_SUPPORT_EMAIL": "",
     "CLOUD_MAIL_API": "",
     "CLOUD_SPEECH_API": "",
+    "CLOUD_VOICE_KIND": "",
+    "CLOUD_VOICE_API": "",
+    "CLOUD_BRAIN_KIND": "",
+    "CLOUD_BRAIN_API": "",
+    "CLOUD_FIND_KIND": "",
+    "CLOUD_FIND_GATEWAY": "",
+    "CLOUD_FIND_API": "",
     "CLOUD_STRIPE_API": "",
     "CLOUD_CARRIER_API": "",
     "CLOUD_VOICE_API": "",
@@ -49,8 +52,9 @@
     "CLOUD_BRAIN_MODEL": "claude-haiku-5-5",
     "STRIPE_MANAGED_PAYMENTS": "",
     "STRIPE_PRICE_LINK_MONTHLY": "",
-    "STRIPE_PRICE_PRO_MONTHLY": "",
-    "STRIPE_PRICE_SCALE_MONTHLY": "",
+    "STRIPE_PRICE_STARTER_MONTHLY": "",
+    "STRIPE_PRICE_CREATOR_MONTHLY": "",
+    "STRIPE_PRICE_STUDIO_MONTHLY": "",
     "STRIPE_PRICE_TOPUP_10": "",
     "STRIPE_PRICE_TOPUP_25": "",
     "STRIPE_PRICE_TOPUP_100": ""

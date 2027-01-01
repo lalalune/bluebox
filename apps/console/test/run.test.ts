@@ -10,11 +10,10 @@ const root = path.resolve(import.meta.dirname, "../../..");
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
 
 describe("Running Bluebox yourself", () => {
-  test("the container has every file the voice setup needs", () => {
-    const [, copied = ""] = /^COPY (packages\/voice\/native\/.+) \/tmp\/$/m.exec(read("Dockerfile")) ?? [];
-    const needed = [...read("packages/voice/native/setup-voice-env.sh").matchAll(/\$SCRIPT_DIR\/([\w-]+\.sh)/g)].map(([, file]) => file);
-    expect(needed).toEqual(["fetch-kokoro.sh"]);
-    for (const file of ["setup-voice-env.sh", ...needed]) expect(copied.split(" ")).toContain(`packages/voice/native/${String(file)}`);
+  test("neither the container nor the install script brings models or starts an engine of its own", () => {
+    for (const file of ["Dockerfile", "compose.yaml", "scripts/install.sh"]) {
+      expect(read(file), file).not.toMatch(/kokoro|paradee|pocket|phonon|parakeet|whisper|mlx|spawn-voice|--local|HF_HOME/i);
+    }
   });
 
   test("the container's port is open to this computer only", () => {
@@ -39,7 +38,7 @@ describe("Running Bluebox yourself", () => {
     expect(lines.at(-1)).toBe('main "$@"');
     expect(INSTALL_LINE).toBe("curl -fsSL https://raw.githubusercontent.com/NubsCarson/bluebox/main/scripts/install.sh | sh");
     expect(read("README.md")).toContain(`${INSTALL_LINE}\n${START_LINE}\n`);
-    expect(read("apps/console/src/cloud/RunPage.tsx")).toContain("INSTALL_LINE");
+    for (const page of ["cloud/DevelopersPage", "cloud/RunPage"]) expect(read(`apps/console/src/${page}.tsx`), page).toContain("INSTALL_LINE");
   });
 
   test("running the install line again updates Bluebox and keeps the settings file", () => {

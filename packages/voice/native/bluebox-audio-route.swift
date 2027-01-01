@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import os
 
 private let systemObject = AudioObjectID(kAudioObjectSystemObject)
 
@@ -163,12 +164,59 @@ private func farEnd(of device: AudioDeviceInfo) -> AudioObjectID? {
     return code == noErr && id != kAudioObjectUnknown ? id : nil
 }
 
-/// Plays one stretch of sound from stdin (mono, float32) and ends with it.
+/// Sound that arrives on stdin (mono, float32) while the earlier part of it is already playing.
+private final class ArrivingSound {
+    private let samples = UnsafeMutablePointer<Float>.allocate(capacity: ArrivingSound.room)
+    private static let room = 1 << 21
+    private var lock = os_unfair_lock_s()
+    private var written = 0, played = 0, ended = false
+
+    private func locked<A>(_ work: () -> A) -> A {
+        os_unfair_lock_lock(&lock)
+        defer { os_unfair_lock_unlock(&lock) }
+        return work()
+    }
+
+    func state() -> (written: Int, ended: Bool) { locked { (written, ended) } }
+    func hasPlayed(_ count: Int) { locked { played = count } }
+    func sample(_ at: Int) -> Float { samples[at & (ArrivingSound.room - 1)] }
+
+    func readAll(onArrival: @escaping () -> Void) {
+        var bytes = [UInt8](repeating: 0, count: 1 << 16), kept = 0
+        while true {
+            let count = bytes.withUnsafeMutableBytes { read(STDIN_FILENO, $0.baseAddress! + kept, $0.count - kept) }
+            if count <= 0 { break }
+            let whole = (kept + count) / 4
+            while locked({ written + whole - played > ArrivingSound.room }) { usleep(5_000) }
+            let start = locked { written }
+            bytes.withUnsafeBytes { raw in
+                for place in 0..<whole {
+                    samples[(start + place) & (ArrivingSound.room - 1)] = raw.loadUnaligned(fromByteOffset: place * 4, as: Float.self)
+                }
+            }
+            kept = kept + count - whole * 4
+            for place in 0..<kept { bytes[place] = bytes[whole * 4 + place] }
+            locked { written += whole }
+            onArrival()
+        }
+        locked { ended = true }
+        onArrival()
+    }
+}
+
+/// Plays what arrives on stdin, from the first piece on, and ends with it. When a piece is late, the line is quiet until it comes.
 private func play(into id: AudioObjectID, rate: Double) {
-    let data = FileHandle.standardInput.readDataToEndOfFile()
-    let samples = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+    let sound = ArrivingSound()
+    let begun = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+    let head = Int(rate * 0.03)
+    Thread.detachNewThread {
+        sound.readAll {
+            let (written, ended) = sound.state()
+            if ended || written >= head { begun.signal() }
+        }
+    }
+    begun.wait()
     let step = rate / max(sampleRate(id), 1)
-    let done = DispatchSemaphore(value: 0)
     // The call reads this line in small steps. Bigger pieces arrive too late for it, and the voice turns into clicks.
     var piece = UInt32(128)
     var size = property(kAudioDevicePropertyBufferFrameSize)
@@ -177,19 +225,23 @@ private func play(into id: AudioObjectID, rate: Double) {
     var proc: AudioDeviceIOProcID?
     checked(
         AudioDeviceCreateIOProcIDWithBlock(&proc, id, nil) { _, _, _, output, _ in
-            var frames = 0
+            let (written, ended) = sound.state()
+            var next = at
             for buffer in UnsafeMutableAudioBufferListPointer(output) {
                 guard let bytes = buffer.mData, buffer.mNumberChannels > 0 else { continue }
                 let channels = Int(buffer.mNumberChannels), out = bytes.assumingMemoryBound(to: Float.self)
-                frames = Int(buffer.mDataByteSize) / 4 / channels
-                for frame in 0..<frames {
-                    let place = at + Double(frame) * step, left = Int(place), part = Float(place - Double(left))
-                    let value = left + 1 < samples.count ? samples[left] * (1 - part) + samples[left + 1] * part : 0
+                next = at
+                for frame in 0..<(Int(buffer.mDataByteSize) / 4 / channels) {
+                    let left = Int(next), part = Float(next - Double(left))
+                    let isHere = left + 1 < written
+                    let value = isHere ? sound.sample(left) * (1 - part) + sound.sample(left + 1) * part : 0
                     for channel in 0..<channels { out[frame * channels + channel] = value }
+                    if isHere || ended { next += step }
                 }
             }
-            at += Double(frames) * step
-            if Int(at) >= samples.count { done.signal() }
+            at = next
+            sound.hasPlayed(min(Int(at), written))
+            if ended && Int(at) + 1 >= written { done.signal() }
         },
         "create player"
     )
@@ -230,7 +282,7 @@ private func run() {
           bluebox-audio-route <in> <out>   Switch default input and output devices
           bluebox-audio-route --call-sound                Whether a phone call on this Mac has sound now (on or off)
           bluebox-audio-route --far-end <device>          Whether the device has a second end that stays loud in a call
-          bluebox-audio-route --far-end <device> <rate>   Play mono float32 sound from stdin into that end
+          bluebox-audio-route --far-end <device> <rate>   Play mono float32 sound from stdin into that end, from its first piece on
         """
         fputs("\(usage)\n", stderr)
         exit(0)

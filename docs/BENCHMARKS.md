@@ -1,10 +1,12 @@
-# Bluebox Verified Voice & Model Speed Benchmarks
+# Speed of the Old Local Engines
 
-Every Bluebox speech engine is benchmarked live against the local warm voice daemon (`packages/voice/native/bench_voice.py`). Contributors touching voice engines, audio routing, or runtime performance reproduce this report with `python3 packages/voice/native/bench_voice.py --markdown` and paste it into [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md).
+**These numbers are about the earlier engines that run on your own computer. Bluebox does not use them any more, unless a developer asks for them with `--local`.** The voice, the ears and the brain are hosted now ([how](HOSTING_AND_TIERS.md)). Nobody has measured those with real keys yet, so this page says nothing about how fast a call answers today.
+
+The local engines were measured live on December 1, 2026 with `packages/voice/native/bench_voice.py`. If you change one of them, or how sound is routed for it, run `python3 packages/voice/native/bench_voice.py --markdown` again and paste the result into [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md).
 
 ## How to Reproduce
 
-Start Bluebox locally (`pnpm bluebox serve --host 127.0.0.1 --port 4290 --spawn-voice`), then run:
+A normal install does not have these engines. Get them with `bash packages/voice/native/setup-voice-env.sh --local` (about 4 GB), start Bluebox with `pnpm bluebox serve --local --spawn-voice`, then run:
 
 ```sh
 python3 packages/voice/native/bench_voice.py --markdown
@@ -59,7 +61,7 @@ Verified end-to-end on real macOS CoreAudio hardware (`BlackHole 2ch`, zero exte
 
 ## Tuning Notes
 
-- **`Paradee-8M` (default streaming TTS):** ~8.5 MB ONNX model delivering **33–96 ms** median latency (**54x–94x real-time**) across English, French, and Spanish voices with word-level timestamps.
+- **`Paradee-8M` (the first choice with `--local`):** ~8.5 MB ONNX model delivering **33–96 ms** median latency (**54x–94x real-time**) across English, French, and Spanish voices with word-level timestamps.
 - **`Kokoro-82M` (high-fidelity local TTS):** Warmed on the persistent `tts_executor` thread across `en-us`, `en-gb`, `fr-fr`, and `es` with macOS P-core thread sizing (`hw.perflevel0.physicalcpu`) and ONNX Runtime spin-wait disabled (`allow_spinning=0`) for **709–944 ms** median (**5.0x–6.5x real-time**).
 - **`Pocket-TTS` (local zero-shot voice cloning):** Lazy-loaded `mlx-community/pocket-tts` (`0 ms` boot impact) with `0o600` cached Mimi speaker embeddings (`speaker.safetensors`) delivering **413.0 ms** warm cloned synthesis (**10.5x real-time**) and strict `speakerConsent: true` enforcement.
 - **`Phonon-2 MLX`, `Faster-Whisper`, and `FluidAudio Parakeet-v3` (local STT):** `Phonon-2 MLX` transcribes 4–5 s utterances in **31–47 ms** (**112x–139x real-time**), backed by `Faster-Whisper` (**319 ms**) and Apple Neural Engine CoreML `FluidAudio Parakeet-v3` (**276 ms**).

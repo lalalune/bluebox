@@ -1,0 +1,18 @@
+// spec/cloud/desk.md, "Story: Stop everything with one switch / Everything starts closed, and stopping refuses all new work without touching the other switches"
+export effect function eachOnItsOwn<A, E>(things: readonly A[], failed: string, work: (thing: A) => void!E, atOnce = 1): void!! {
+  let broken = 0
+  try Effect.forEach(
+    things,
+    effect (thing) => {
+      const done = try Effect.exit(work(thing))
+      if (Exit.isFailure(done)) {
+        broken += 1
+        try logError(failed, done.cause)
+      }
+    },
+    { concurrency: atOnce, discard: true },
+  )
+  if (broken > 0) {
+    try Effect.die(new Error(`${failed}: ${broken} of ${things.length}`))
+  }
+}

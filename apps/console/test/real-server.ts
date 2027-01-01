@@ -20,6 +20,7 @@ async function send(url: URL, init: RequestInit): Promise<Response> {
   if (contentType && !headers.has("content-type")) headers.set("content-type", contentType);
   if (encoded) headers.set("origin", url.origin);
   const body = encoded ? Buffer.from(await encoded.arrayBuffer()) : undefined;
+  if (body) headers.set("content-length", String(body.byteLength));
   return new Promise((resolve, reject) => {
     const req = http.request(url, { method: init.method, headers: Object.fromEntries(headers) }, (res) => {
       const chunks: Buffer[] = [];

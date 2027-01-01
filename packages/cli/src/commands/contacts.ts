@@ -11,7 +11,7 @@ function formatContactsLines(result: ContactsSearchResult): readonly string[] {
     return [`No contacts matched "${result.query}".`];
   }
   const lines: string[] = [
-    `Matched ${String(result.contacts.length)} contact(s) for "${result.query}" (read-only; confirm with the human before allowlisting or dialing):`,
+    `Matched ${String(result.contacts.length)} contact(s) for "${result.query}" (read-only, nobody is called):`,
   ];
   for (const contact of result.contacts) {
     const heading = contact.organization ? `${contact.name} (${contact.organization})` : contact.name;

@@ -2,16 +2,14 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { defineCommand, parseNumericFlag, type CliContext, type CommandResult } from "../runner.ts";
+import type { HostedCall } from "../hosted-call.ts";
+import type { BridgeEvent } from "../hosted-mac.ts";
+import type { HostedAccess } from "../hosted.ts";
+import { LOCAL_FLAG, defineCommand, parseNumericFlag, refuseLocalFlags, envForTheBridge, withoutHostedKey, type CliContext, type CommandResult } from "../runner.ts";
 import { discoverLiveBrain, generateBrainReply, validateBrainUrl, type ChatTurnMessage } from "./brain.ts";
 
-interface DuplexEvent {
-  readonly type?: string;
-  readonly text?: string;
-  readonly engine?: string;
-  readonly sttLatencyMs?: number;
+interface DuplexEvent extends BridgeEvent {
   readonly ttsLatencyMs?: number;
-  readonly audioMs?: number;
 }
 
 interface VoiceTurnPayload {
@@ -42,6 +40,7 @@ interface SingleTurnOptions {
   readonly noChime: boolean;
   readonly inputFlag?: string;
   readonly outputFlag?: string;
+  readonly access: HostedAccess | undefined;
   readonly dryRun: boolean;
 }
 
@@ -55,6 +54,7 @@ interface ContinuousTalkOptions {
   readonly blueboxUrl: string;
   readonly inputDevice: string;
   readonly outputDevice: string;
+  readonly access: HostedAccess | undefined;
   readonly dryRun: boolean;
 }
 
@@ -79,6 +79,7 @@ function runVoiceTurnHelper(options: {
   readonly scriptPath: string;
   readonly args: readonly string[];
   readonly timeoutMs: number;
+  readonly env: NodeJS.ProcessEnv;
   readonly signal: AbortSignal;
 }): Promise<{
   readonly ok: boolean;
@@ -97,7 +98,7 @@ function runVoiceTurnHelper(options: {
         timeout: options.timeoutMs,
         maxBuffer: 2 * 1024 * 1024,
         signal: options.signal,
-        env: { ...process.env },
+        env: options.env,
       },
       (err, stdout, stderr) => {
         if (!err) {
@@ -182,7 +183,7 @@ function runCliAgentCommand(
     execFile(
       bin,
       finalArgs,
-      { encoding: "utf8", timeout: 45_000, maxBuffer: 1024 * 1024, signal },
+      { encoding: "utf8", timeout: 45_000, maxBuffer: 1024 * 1024, signal, env: withoutHostedKey() },
       (err, stdout, stderr) => {
         if (err) {
           reject(new Error(stderr.trim() || err.message));
@@ -252,7 +253,7 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
         scriptExists,
       },
       lines: [
-        `Bluebox single-turn Voice Mode ready [voice=${options.voiceId}, model=${options.modelId}]`,
+        `Bluebox single-turn Voice Mode ready [voice=${options.voiceId}${options.access === undefined ? `, model=${options.modelId}` : ""}]`,
         `  Action: ${actions}`,
         `  Voice:  ${options.voiceUrl}`,
         `  Audio:  in="${inputDevice}" -> out="${outputDevice}"`,
@@ -269,11 +270,24 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
     };
   }
 
+  const { access } = options;
+  let { voiceId } = options;
+  if (access !== undefined) {
+    const [{ openHostedTalk }, { readPickedVoice }, { toErrorMessage }] = await Promise.all([import("../hosted-call.ts"), import("../hosted.ts"), import("@bluebox/core")]);
+    try {
+      const hosted = await openHostedTalk(access, voiceId, readPickedVoice(dataDir));
+      voiceId = hosted.voiceId;
+      hosted.close();
+    } catch (cause: unknown) {
+      return { ok: false, exitCode: 1, message: toErrorMessage(cause) };
+    }
+  }
+
+  const keyName = access === undefined ? "BLUEBOX_API_KEY" : "BLUEBOX_KEY";
   const scriptArgs: string[] = [
     "--voice",
-    options.voiceId,
-    "--model",
-    options.modelId,
+    voiceId,
+    ...(access === undefined ? ["--model", options.modelId] : ["--hosted"]),
     "--voice-url",
     options.voiceUrl,
     "--wait-timeout",
@@ -283,7 +297,7 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
     "--max-speech-sec",
     String(options.maxSpeechSec),
     "--api-key-env",
-    "BLUEBOX_API_KEY",
+    keyName,
   ];
   if (options.sayText !== "") {
     scriptArgs.push("--say", options.sayText);
@@ -320,6 +334,7 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
       scriptPath: turnScript,
       args: scriptArgs,
       timeoutMs,
+      env: access === undefined ? withoutHostedKey() : { ...process.env, BLUEBOX_KEY: access.key },
       signal: abortController.signal,
     });
   } finally {
@@ -327,7 +342,7 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
     process.off("SIGTERM", onSignal);
   }
 
-  const apiKey = process.env.BLUEBOX_API_KEY?.trim();
+  const apiKey = access?.key ?? process.env.BLUEBOX_API_KEY?.trim();
   const scrub = (raw: string): string =>
     apiKey && apiKey !== "" ? raw.replaceAll(apiKey, "[REDACTED]") : raw;
   const parsed = await parseLastJsonObject(execResult.stdout);
@@ -371,10 +386,10 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
   const lines: string[] = [];
   if (typeof parsed.ttsLatencyMs === "number") {
     lines.push(
-      `Spoke (${String(parsed.ttsLatencyMs)}ms, voice=${parsed.voice ?? options.voiceId}, model=${parsed.ttsEngine ?? options.modelId}).`,
+      `Spoke (${String(parsed.ttsLatencyMs)}ms, voice=${parsed.voice ?? voiceId}, model=${parsed.ttsEngine ?? options.modelId}).`,
     );
-    if (options.modelId.startsWith("kokoro") && parsed.ttsEngine?.startsWith("paradee")) {
-      lines.push('Kokoro is not installed here, so Paradee-8M spoke. Run "pnpm bluebox doctor" to see what is missing.');
+    if (access === undefined && options.modelId.startsWith("kokoro") && parsed.ttsEngine?.startsWith("paradee")) {
+      lines.push('Kokoro is not installed here, so Paradee-8M spoke. Run "pnpm bluebox doctor --local" to see what is missing.');
     }
   }
   if (options.shouldListen) {
@@ -382,7 +397,7 @@ async function runSingleTurnVoiceMode(options: SingleTurnOptions, ctx: CliContex
       lines.push("Listening timed out (no speech detected).");
     } else {
       lines.push(
-        `Heard (${String(parsed.sttLatencyMs ?? 0)}ms, ${parsed.sttEngine ?? "parakeet-v3"}): ${parsed.heard ?? ""}`,
+        `Heard (${String(parsed.sttLatencyMs ?? 0)}ms, ${parsed.sttEngine ?? "unknown"}): ${parsed.heard ?? ""}`,
       );
     }
   }
@@ -402,8 +417,11 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
     }
   }
 
+  const { access } = options;
   const discovery = options.cmdTemplate
     ? undefined
+    : access !== undefined
+      ? { selected: (await import("../hosted-call.ts")).describeHostedBrain(access.address) }
     : await discoverLiveBrain({
         ...(options.llmUrl ? { explicitUrl: options.llmUrl } : {}),
         ...(options.llmModel ? { explicitModel: options.llmModel } : {}),
@@ -423,7 +441,7 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
         voiceId: options.voiceId,
         inputDevice: options.inputDevice,
         outputDevice: options.outputDevice,
-        blueboxUrl: options.blueboxUrl,
+        blueboxUrl: access?.address ?? options.blueboxUrl,
       },
       lines: [
         `Bluebox Voice Mode ready -> ${targetLabel}`,
@@ -433,11 +451,16 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
     };
   }
 
-  const [{ inspectVoiceEnvironment }, { resolveDataDir }, { Duration, Effect }] = await Promise.all([
-    import("@bluebox/voice"),
-    import("../context.ts"),
-    import("effect"),
-  ]);
+  const [{ inspectVoiceEnvironment }, { SOUND_BRIDGE_MISSING, resolveDataDir }, { Duration, Effect }, { toErrorMessage }, { openHostedTalk }, { createBridgeVoice }, { isRefusal, readPickedVoice }] =
+    await Promise.all([
+      import("@bluebox/voice"),
+      import("../context.ts"),
+      import("effect"),
+      import("@bluebox/core"),
+      import("../hosted-call.ts"),
+      import("../hosted-mac.ts"),
+      import("../hosted.ts"),
+    ]);
   const dataDir = resolveDataDir(options.dataDirFlag, ctx.cwd);
   const env = inspectVoiceEnvironment(dataDir);
   const pythonBin = process.env.BLUEBOX_VOICE_PYTHON ?? env.venvPython;
@@ -445,7 +468,7 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
     return {
       ok: false,
       exitCode: 1,
-      message: "Missing local voice venv. Run packages/voice/native/setup-voice-env.sh first.",
+      message: SOUND_BRIDGE_MISSING,
     };
   }
 
@@ -457,29 +480,32 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
     }
   };
 
-  logLine(`[bluebox] Live Voice Mode started -> ${targetLabel} [voice=${options.voiceId}] (Ctrl-C to stop)\n`);
+  let hosted: HostedCall | undefined;
+  try {
+    hosted = access === undefined ? undefined : await openHostedTalk(access, options.voiceId, readPickedVoice(dataDir));
+  } catch (cause: unknown) {
+    return { ok: false, exitCode: 1, message: toErrorMessage(cause) };
+  }
+  const voiceId = hosted?.voiceId ?? options.voiceId;
+
+  logLine(`[bluebox] Live Voice Mode started -> ${targetLabel} [voice=${voiceId}] (Ctrl-C to stop)\n`);
 
   const duplex = spawn(
     pythonBin,
     [
       env.duplexScript,
       "duplex",
-      "--bluebox-url",
-      options.blueboxUrl,
+      ...(hosted === undefined ? ["--bluebox-url", options.blueboxUrl, "--stt-model", "phonon-2", "--voice", voiceId] : ["--bridge"]),
       "--input-device",
       options.inputDevice,
       "--output-device",
       options.outputDevice,
-      "--stt-model",
-      "phonon-2",
-      "--voice",
-      options.voiceId,
       "--silence-hold-ms",
       "550",
       "--voiced-threshold",
       "0.012",
     ],
-    { stdio: ["pipe", "pipe", "pipe"] },
+    { stdio: ["pipe", "pipe", "pipe"], env: envForTheBridge(dataDir) },
   );
   duplex.stdin?.on("error", () => undefined);
 
@@ -508,6 +534,7 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
     if (shuttingDown) return;
     shuttingDown = true;
     cmdAbort.abort();
+    hosted?.close();
     logLine("[bluebox] Stopping Voice Mode...\n");
     if (duplex.exitCode === null) {
       writeToDuplex({ type: "stop" });
@@ -532,11 +559,87 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
   const history: ChatTurnMessage[] = [];
   let busy = false;
   let turns = 0;
+  let refusal = "";
   let rl: ReturnType<typeof createInterface> | undefined;
 
   duplex.stderr?.on("data", (chunk: Buffer) => {
     ctx.io.writeErr(`[duplex] ${chunk.toString("utf8")}`);
   });
+
+  const onTrouble = (cause: unknown) => {
+    if (shuttingDown) return;
+    ctx.io.writeErr(`[bluebox] ${toErrorMessage(cause)}\n`);
+    if (!isRefusal(cause)) return;
+    refusal = toErrorMessage(cause);
+    shutdown();
+  };
+  const bridge =
+    hosted === undefined
+      ? undefined
+      : createBridgeVoice({
+          hosted,
+          send: writeToDuplex,
+          onHeard: (event) => onEvent(event),
+          onTrouble,
+          onFirstSound: (ms) => logLine(`[bluebox] First sound ${String(ms)} ms after your last word\n`),
+        });
+  const speak = (text: string) => {
+    if (bridge === undefined) writeToDuplex({ type: "speak", text, voiceId });
+    else bridge.speak(text);
+  };
+
+  const onEvent = (evt: DuplexEvent) => {
+    if (evt.type === "ready") {
+      logLine(`[bluebox] Listening on "${options.inputDevice}" -> speaking on "${options.outputDevice}"...\n`);
+      return;
+    }
+    if (evt.type === "spoke") {
+      logLine(`[VOICE] (${String(evt.ttsLatencyMs ?? 0)}ms) ${evt.text ?? ""}\n`);
+      return;
+    }
+    if (evt.type === "heard" && typeof evt.text === "string") {
+      const heard = evt.text.trim();
+      if (heard.replace(/[^a-zA-Z0-9]/g, "").length < 2 || busy || shuttingDown) return;
+      busy = true;
+      turns += 1;
+      logLine(`[YOU] (${String(evt.sttLatencyMs ?? 0)}ms) ${heard}\n`);
+
+      const ask = async (): Promise<{ readonly spoken: string; readonly latencyMs: number; readonly isSpoken?: boolean }> => {
+        if (options.cmdTemplate) return runCliAgentCommand(options.cmdTemplate, heard, cmdAbort.signal);
+        if (discovery === undefined || discovery.selected.kind === "chat-relay") return { spoken: "", latencyMs: 0 };
+        const remember = (role: "user" | "assistant", content: string) => {
+          history.push({ role, content });
+          history.splice(0, Math.max(0, history.length - MAX_TALK_HISTORY_TURNS));
+        };
+        remember("user", heard);
+        const lately = history.slice(-14);
+        const reply =
+          hosted === undefined
+            ? await generateBrainReply(discovery.selected, options.systemPrompt, lately)
+            : await hosted.answer(options.systemPrompt, lately, (sentence) => {
+                if (!shuttingDown) speak(sentence);
+              });
+        if (reply.spoken) remember("assistant", reply.spoken);
+        return { ...reply, isSpoken: hosted !== undefined };
+      };
+
+      void ask()
+        .then(({ spoken, latencyMs, isSpoken = false }) => {
+          if (spoken !== "" && !shuttingDown) {
+            turns += 1;
+            logLine(`[REPLY] (${String(latencyMs)}ms) ${spoken}\n`);
+            if (!isSpoken) speak(spoken);
+          }
+        })
+        .catch((err: unknown) => {
+          if (hosted !== undefined) onTrouble(err);
+          else if (!shuttingDown) ctx.io.writeErr(`[bluebox] Voice Mode error: ${String(err)}\n`);
+        })
+        .finally(() => {
+          busy = false;
+        });
+    }
+  };
 
   if (duplex.stdout) {
     rl = createInterface({ input: duplex.stdout });
@@ -547,58 +650,7 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
       } catch {
         return;
       }
-      if (evt.type === "ready") {
-        logLine(`[bluebox] Listening on "${options.inputDevice}" -> speaking on "${options.outputDevice}"...\n`);
-        return;
-      }
-      if (evt.type === "spoke") {
-        logLine(`[VOICE] (${String(evt.ttsLatencyMs ?? 0)}ms) ${evt.text ?? ""}\n`);
-        return;
-      }
-      if (evt.type === "heard" && typeof evt.text === "string") {
-        const heard = evt.text.trim();
-        if (heard.replace(/[^a-zA-Z0-9]/g, "").length < 2 || busy || shuttingDown) return;
-        busy = true;
-        turns += 1;
-        logLine(`[YOU] (${String(evt.sttLatencyMs ?? 0)}ms) ${heard}\n`);
-
-        const replyPromise = options.cmdTemplate
-          ? runCliAgentCommand(options.cmdTemplate, heard, cmdAbort.signal)
-          : discovery && discovery.selected.kind !== "chat-relay"
-            ? (() => {
-                history.push({ role: "user", content: heard });
-                if (history.length > MAX_TALK_HISTORY_TURNS) {
-                  history.splice(0, history.length - MAX_TALK_HISTORY_TURNS);
-                }
-                return generateBrainReply(discovery.selected, options.systemPrompt, history.slice(-14)).then((r) => {
-                  if (r.spoken) {
-                    history.push({ role: "assistant", content: r.spoken });
-                    if (history.length > MAX_TALK_HISTORY_TURNS) {
-                      history.splice(0, history.length - MAX_TALK_HISTORY_TURNS);
-                    }
-                  }
-                  return r;
-                });
-              })()
-            : Promise.resolve({ spoken: "", latencyMs: 0 });
-
-        void replyPromise
-          .then(({ spoken, latencyMs }) => {
-            if (spoken !== "" && !shuttingDown) {
-              turns += 1;
-              logLine(`[REPLY] (${String(latencyMs)}ms) ${spoken}\n`);
-              writeToDuplex({ type: "speak", text: spoken, voiceId: options.voiceId });
-            }
-          })
-          .catch((err: unknown) => {
-            if (!shuttingDown) {
-              ctx.io.writeErr(`[bluebox] Voice Mode error: ${String(err)}\n`);
-            }
-          })
-          .finally(() => {
-            busy = false;
-          });
-      }
+      if (bridge?.take(evt) !== true) onEvent(evt);
     });
   }
 
@@ -606,45 +658,50 @@ async function runContinuousVoiceMode(options: ContinuousTalkOptions, ctx: CliCo
     await exitPromise;
   } finally {
     cmdAbort.abort();
+    hosted?.close();
     rl?.close();
     process.off("SIGINT", shutdown);
     process.off("SIGTERM", shutdown);
   }
 
+  if (refusal !== "") return { ok: false, exitCode: 1, message: refusal };
   return {
     ok: true,
-    data: { target: targetLabel, voiceId: options.voiceId, turns },
+    data: { target: targetLabel, voiceId, turns },
     lines: [`Voice Mode ended (${String(turns)} turns).`],
   };
 }
 
 export const talkCommand = defineCommand({
   name: "talk",
-  summary: "Live local Voice Mode (single-turn --once for in-chat agents, or continuous --cmd/LLM duplex)",
+  summary: "Talk with Bluebox by voice on this computer (one turn with --once for an agent in its chat, or hands-free, also with --cmd)",
   usage:
-    'bluebox talk [--once] [--say <text>] [--listen] [--model <id>] [--wait-timeout <sec>] [--silence-ms <ms>] [--max-speech-sec <sec>] [--no-chime] [--voice-url <url>] [--cmd "claude -p"|"codex exec"] [--voice <id>] [--llm-url <url>] [--input <mic>] [--output <speaker>] [--dry-run] [--json]',
+    'bluebox talk [--once] [--say <text>] [--listen] [--wait-timeout <sec>] [--silence-ms <ms>] [--max-speech-sec <sec>] [--no-chime] [--cmd "claude -p"|"codex exec"] [--voice <id>] [--input <mic>] [--output <speaker>] [--dry-run] [--local] [--json]',
   flags: {
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory" },
     once: { kind: "boolean", description: "Run one speak/listen voice turn for in-chat agent control" },
-    say: { kind: "string", description: "Speak a short reply via local TTS in single-turn mode" },
-    listen: { kind: "boolean", description: "Listen for one user utterance via adaptive VAD and transcribe locally" },
-    model: { kind: "string", short: "m", description: "TTS model ID for single-turn mode (default kokoro)" },
-    "voice-url": { kind: "string", description: "Voice daemon URL for single-turn mode (default http://127.0.0.1:4291)" },
+    say: { kind: "string", description: "Speak a short reply in single-turn mode" },
+    listen: { kind: "boolean", description: "Listen for one user utterance and write it down" },
+    model: { kind: "string", short: "m", description: "Model of the voices on this computer for single-turn mode (default kokoro, with --local)" },
+    "voice-url": { kind: "string", description: "Address of the voices on this computer for single-turn mode (default http://127.0.0.1:4291, with --local)" },
     "wait-timeout": { kind: "string", description: "Seconds to wait for speech start in single-turn mode (default 25)" },
     "silence-ms": { kind: "string", description: "Trailing silence in ms to end utterance (default 1750)" },
     "max-speech-sec": { kind: "string", description: "Maximum single utterance duration in seconds (default 20)" },
     "no-chime": { kind: "boolean", description: "Disable open/close listening chimes in single-turn mode" },
     cmd: { kind: "string", description: 'External CLI command to drive voice mode (e.g. "claude -p" or "codex exec")' },
-    voice: { kind: "string", short: "v", description: "Voice ID (default af_heart)" },
+    voice: { kind: "string", short: "v", description: "Id of one of your voices (default: your newest one)" },
     system: { kind: "string", description: "Optional system prompt for live voice chat" },
-    "llm-url": { kind: "string", description: "Explicit OpenAI-compatible LLM URL" },
-    "llm-model": { kind: "string", description: "Explicit LLM model ID" },
-    "bluebox-url": { kind: "string", description: "Bluebox daemon URL (default http://127.0.0.1:4290)" },
+    "llm-url": { kind: "string", description: "Address of your own OpenAI-compatible brain (with --local)" },
+    "llm-model": { kind: "string", description: "Name of its model (with --local)" },
+    "bluebox-url": { kind: "string", description: "Address of the voices on this computer for hands-free talk (default http://127.0.0.1:4290, with --local)" },
     input: { kind: "string", description: "CoreAudio mic device (default: the one the Mac uses now)" },
     output: { kind: "string", description: "CoreAudio speaker device (default: the one the Mac uses now)" },
     "dry-run": { kind: "boolean", description: "Inspect resolved voice & target without opening microphone" },
+    local: LOCAL_FLAG,
   },
   run: async ({ flags }, ctx) => {
+    const refused = flags.local ? undefined : refuseLocalFlags(flags, ["model", "voice-url", "llm-url", "llm-model", "bluebox-url"]);
+    if (refused !== undefined) return refused;
     const voiceId = flags.voice?.trim() || "af_heart";
     const modelId = flags.model?.trim() || DEFAULT_VOICE_MODEL;
     const blueboxUrl = flags["bluebox-url"] ?? process.env.BLUEBOX_URL ?? "http://127.0.0.1:4290";
@@ -693,21 +750,38 @@ export const talkCommand = defineCommand({
       }
     }
 
-    if (singleTurn) {
-      if (cmdTemplate !== "") {
-        return {
-          ok: false,
-          exitCode: 2,
-          message: "--cmd cannot be combined with single-turn flags (--once, --say, --listen).",
-        };
+    if (singleTurn && cmdTemplate !== "") {
+      return {
+        ok: false,
+        exitCode: 2,
+        message: "--cmd cannot be combined with single-turn flags (--once, --say, --listen).",
+      };
+    }
+
+    let access: HostedAccess | undefined;
+    if (!flags.local) {
+      const [{ resolveDataDir }, { toErrorMessage }, { chooseEngines }] = await Promise.all([
+        import("../context.ts"),
+        import("@bluebox/core"),
+        import("../hosted.ts"),
+      ]);
+      try {
+        const engines = chooseEngines(resolveDataDir(flags["data-dir"], ctx.cwd), false);
+        access = engines.source === "HostedEngines" ? engines.access : undefined;
+      } catch (cause: unknown) {
+        return { ok: false, exitCode: 1, message: toErrorMessage(cause) };
       }
+    }
+
+    if (singleTurn) {
       const sayText = flags.say?.trim() ?? "";
       return runSingleTurnVoiceMode(
         {
           ...(flags["data-dir"] !== undefined ? { dataDirFlag: flags["data-dir"] } : {}),
           voiceId,
           modelId,
-          voiceUrl: voiceUrlCheck.url,
+          voiceUrl: access?.address ?? voiceUrlCheck.url,
+          access,
           sayText,
           shouldListen: flags.listen === true || sayText === "",
           waitTimeoutSec: waitTimeoutCheck.value,
@@ -733,6 +807,7 @@ export const talkCommand = defineCommand({
         ...(flags["llm-url"] !== undefined ? { llmUrl: flags["llm-url"] } : {}),
         ...(flags["llm-model"] !== undefined ? { llmModel: flags["llm-model"] } : {}),
         blueboxUrl: blueboxUrlCheck.url,
+        access,
         inputDevice: flags.input ?? "default",
         outputDevice: flags.output ?? "default",
         dryRun: flags["dry-run"] === true,

@@ -1,0 +1,113 @@
+// spec/cloud/find.md, "Story: Find a business's number"
+import { Plans } from "@bluebox/core"
+import { findingIsOpen, findsADay, mayFind, oldestListInDays, planMayFind } from "../../gen/cloud__find.ts"
+import { giveBack, hasRoom } from "../access/tries.vibe"
+import type { Env } from "../env.vibe"
+import { Refused, json, readFields, textField, type Asked, type PlainRoute } from "../http.vibe"
+import { settledForOwner, tellOwner } from "../money/attention.vibe"
+import { macIn } from "../access/marks.vibe"
+import { mustWork } from "../money/gate.vibe"
+import { whoPaysFor } from "../money/standing.vibe"
+import { whoPays } from "../speech/calls.vibe"
+import { helpNeeded, says911, type Help } from "./emergency.ts"
+import type { Asks } from "./place-list.ts"
+import { dateOfReadySource, daysOfAnOldList, look } from "./source.ts"
+import { withoutHere } from "./wanted.ts"
+
+const MOST_LETTERS = 200
+const LONGEST_LOOK = "7 seconds"
+const EVERYBODY = "everybody"
+const WHAT_TO_FIND = "Write what to look for, like the name of a business."
+const CALL_FOR_HELP: Readonly<Record<Help, string>> = {
+  Emergency: "Bluebox never looks up police, fire, ambulance or crisis numbers. In an emergency call 911 yourself, right now.",
+  Crisis: "You can call or text 988, day and night, and talk to somebody right now. If you are in danger, call 911 yourself. Bluebox cannot make this call for you.",
+}
+const OLD_LIST = "find:old-list"
+const TOO_MANY = `You have used your ${findsADay} look-ups for today. They start again at midnight UTC. You can always type a number yourself.`
+const TOO_MANY_WISHES = "That was a lot of searches for one day. They start again at midnight UTC. You can always type a number yourself."
+const TOO_MANY_TOGETHER = "No more numbers can be looked up today. You can always type a number yourself."
+const NO_ANSWER = "The search did not answer. Try again, or type the number yourself."
+
+effect function readPlace(fields: Readonly<Record<string, unknown>>, name: string): string!Refused {
+  const value = fields[name]
+  return value === undefined || value === null || value === "" ? "" : try textField(fields, name, MOST_LETTERS)
+}
+
+function callForHelp(help: Help): Refused {
+  return new Refused({ code: "NOT_ALLOWED", why: CALL_FOR_HELP[help] })
+}
+
+// spec/cloud/find.md, "Story: Find a business's number / Finding needs an open plan with calls or the free call, costs nothing extra and has a limit for each day"
+effect function lookUp(asked: Asked, { words, place, area }: Asks): Response!Refused {
+  const { env, now } = asked
+  const payer = try whoPays(asked, "speakingOpen")
+  const listedOn = tryPromise(() => dateOfReadySource(env, now)) catch () => undefined
+  if (listedOn === undefined || !findingIsOpen(true, true)) {
+    throw new Refused({ code: "NOT_OPEN" })
+  }
+  try mustWork(payer.known.wallet)
+  const { item, open } = payer.plan
+  const included = item === null ? 0 : Plans.voicesIncluded(item)
+  const isFree = !planMayFind(open, included) && macIn(asked.request) !== undefined && (try whoPaysFor(asked, payer, "Thinks")).free !== undefined
+  if (!mayFind(open, included, isFree)) {
+    throw new Refused({ code: "NO_PLAN" })
+  }
+  if (withoutHere(words) === "") {
+    throw new Refused({ code: "BAD_REQUEST", why: WHAT_TO_FIND })
+  }
+  if (!(try hasRoom(env.DB, "wish-day", payer.accountId, now))) {
+    throw new Refused({ code: "TOO_OFTEN", why: TOO_MANY_WISHES })
+  }
+  if (!(try hasRoom(env.DB, "find-day", payer.accountId, now))) {
+    throw new Refused({ code: "TOO_OFTEN", why: TOO_MANY })
+  }
+  if (!(try hasRoom(env.DB, "find-house", EVERYBODY, now))) {
+    try giveBack(env.DB, "find-day", payer.accountId, now)
+    throw new Refused({ code: "HOUSE_LIMIT", why: TOO_MANY_TOGETHER })
+  }
+  const doNotCount = effect () => {
+    try giveBack(env.DB, "find-day", payer.accountId, now)
+    try giveBack(env.DB, "find-house", EVERYBODY, now)
+  }
+  const view = (tryPromise(() => look(env, { words, place, area }, listedOn)) |> timeout(%, LONGEST_LOOK)) catch effect () => {
+    try doNotCount()
+    throw new Refused({ code: "PROVIDER_FAILED", why: NO_ANSWER })
+  }
+  if (typeof view === "string") {
+    try doNotCount()
+    throw callForHelp(view)
+  }
+  if (view.answer !== "PlacesFound" && view.answer !== "NothingFound") {
+    try doNotCount()
+  }
+  return json(200, view)
+}
+
+// spec/cloud/find.md, "Story: Find a business's number / Who looks for help in an emergency is told at once to call 911, however it is written"
+effect function find(asked: Asked): Response!Refused {
+  const fields = try readFields(asked.request)
+  const words = textField(fields, "words", MOST_LETTERS) catch effect () => {
+    throw new Refused({ code: "BAD_REQUEST", why: WHAT_TO_FIND })
+  }
+  const place = try readPlace(fields, "place")
+  const help = helpNeeded(words) ?? helpNeeded(place)
+  if (help !== undefined) {
+    throw callForHelp(help)
+  }
+  const area = try readPlace(fields, "area")
+  return lookUp(asked, { words, place, area }) catch effect (refused) => {
+    throw says911(words) ? callForHelp("Emergency") : refused
+  }
+}
+
+// spec/cloud/find.md, "Story: Find a business's number / The owner picks the source, and it stays closed until that source is ready"
+export effect function tidyPlaces(env: Env, now: number): void!! {
+  const days = tryPromise(() => daysOfAnOldList(env, now)) catch () => undefined
+  if (days === undefined) {
+    try settledForOwner(env.DB, [OLD_LIST], now)
+    return
+  }
+  try tellOwner(env.DB, OLD_LIST, `The list of places is ${days} days old. Load a new one. Finding numbers closes when it is older than ${oldestListInDays} days.`, now)
+}
+
+export const findRoutes: readonly PlainRoute[] = [{ method: "POST", path: "/v1/find", run: find }]

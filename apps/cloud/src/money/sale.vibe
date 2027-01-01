@@ -1,12 +1,17 @@
 // spec/core/plans.md, "Story: See what hosting costs"; spec/cloud/money.md, "Story: Buy a plan or a top-up and get exactly that"
 import type { D1Database } from "@cloudflare/workers-types"
 import { CLOUD_ITEMS, CLOUD_METERS, Plans, type OfferView } from "@bluebox/core"
+import { mailGoesTo } from "../access/sign-in.vibe"
+import { hasBrain } from "../brain/brain-service.ts"
 import { supportEmail, type Env } from "../env.vibe"
+import { hasVoiceService } from "../speech/voice-service.ts"
 import { Refused, type Person } from "../http.vibe"
 import { settledForOwner, tellOwner } from "./attention.vibe"
-import { deskState, readDesk, type DeskRow } from "./gate.vibe"
-import { mayBuy } from "../../gen/cloud__money.ts"
-import { newPeopleMayEnter } from "../../gen/cloud__desk.ts"
+import { deskState, readDesk, readPlan, type DeskRow } from "./gate.vibe"
+import { mayBuy, mayBuyNow } from "../../gen/cloud__money.ts"
+import { thinkingIsOpen } from "../../gen/cloud__brain.ts"
+import { freeCallsMayStart, newPeopleMayEnter } from "../../gen/cloud__desk.ts"
+import { voicesAreOpen } from "../../gen/cloud__voices.ts"
 import { one, sql, together } from "../db.vibe"
 import { hasEnded, listPriceInStripe, priceOnSale } from "./payments.vibe"
 import { pathPart } from "./platform.ts"
@@ -17,27 +22,36 @@ import { lookAgain } from "./webhook.vibe"
 
 const MOST_ORDERS = 10
 const ORDER_SECONDS = 600
+const SHORTEST_ORDER_AT_STRIPE_SECONDS = 1_800
+const CLOCK_SLACK_SECONDS = 120
+const PLAN_FIRST = "Minutes can be added only to an open plan with a voice. Pick a plan first."
+
+function speakingWorks(env: Env, desk: DeskRow): boolean {
+  return voicesAreOpen(desk.stopped, desk.speakingOpen) && hasVoiceService(env)
+}
 
 function onSale(env: Env, desk: DeskRow, item: Plans.Item): boolean {
   return Plans.isOffered(
     item,
     stripeReady(env) && priceOnSale(env, item) !== "",
     desk.linksOpen && !desk.stopped,
-    (desk.speakingOpen || desk.listeningOpen || desk.callsOpen) && !desk.stopped,
+    speakingWorks(env, desk),
   )
 }
 
-export effect function offer(env: Env): OfferView!! {
+export effect function offer(env: Env, now: number): OfferView!! {
   const desk = try readDesk(env.DB)
   const open: Readonly<Record<Plans.Meter, boolean>> = {
-    SpokenLetters: desk.speakingOpen && !desk.stopped,
+    SpokenLetters: speakingWorks(env, desk),
     HeardSeconds: desk.listeningOpen && !desk.stopped,
-    CallSeconds: Plans.callsOffered(desk.callsOpen && !desk.stopped, callsReady(env)),
+    ThoughtTokens: thinkingIsOpen(speakingWorks(env, desk), hasBrain(env)),
   }
   return {
     signupsOpen: newPeopleMayEnter(deskState(desk)) && !paymentsAreTests(env),
+    mailGoesTo: try mailGoesTo(env, now),
     stopped: desk.stopped,
     dayLimit: desk.dayLimit,
+    freeCalls: freeCallsMayStart(deskState(desk)),
     supportEmail: supportEmail(env),
     items: CLOUD_ITEMS.map((item) => ({
       item,
@@ -157,6 +171,10 @@ export effect function buy(env: Env, person: Person, wanted: unknown, now: numbe
   if (wallet.frozen || wallet.payments.some((payment) => payment.disputed)) {
     throw new Refused({ code: "FROZEN" })
   }
+  const plan = try readPlan(env.DB, person.accountId, now)
+  if (!mayBuyNow(Plans.isMonthly(item), plan.open, plan.item === null ? 0 : Plans.voicesIncluded(plan.item))) {
+    throw new Refused({ code: "NO_PLAN", why: PLAN_FIRST })
+  }
   const recent = try orDie(
     tryPromise(() =>
       env.DB.prepare("SELECT COUNT(*) AS orders FROM orders WHERE account_id = ? AND created_at > ?")
@@ -188,7 +206,8 @@ export effect function buy(env: Env, person: Person, wanted: unknown, now: numbe
     "line_items[0][price]": priceOnSale(env, item),
     "line_items[0][quantity]": "1",
     success_url: `${env.CLOUD_PUBLIC_URL}/billing?session={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${env.CLOUD_PUBLIC_URL}/billing`,
+    cancel_url: `${env.CLOUD_PUBLIC_URL}${item === "Link" ? "/billing?item=Link" : "/plans"}`,
+    ...(monthly ? {} : { expires_at: String(now + SHORTEST_ORDER_AT_STRIPE_SECONDS + CLOCK_SLACK_SECONDS) }),
     ...(env.STRIPE_MANAGED_PAYMENTS === "yes" ? { "managed_payments[enabled]": "true" } : {}),
   })
   try orDie(

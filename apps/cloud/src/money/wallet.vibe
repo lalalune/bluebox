@@ -13,14 +13,16 @@ import {
   type Event,
   type Wallet,
 } from "../../gen/cloud__money.ts"
+import { endFreeJob, setAsideFree } from "../free/purse.vibe"
 import { Refused } from "../http.vibe"
 
 export interface Job {
   readonly accountId: string
-  readonly projectId: string
-  readonly service: "Speaking" | "Listening" | "Calls"
+  readonly projectId: string | null
+  readonly service: "Speaking" | "Listening"
   readonly meter: Plans.Meter
   readonly mostUnits: number
+  readonly free?: string
 }
 
 export interface Held extends Job {
@@ -44,29 +46,33 @@ interface Line {
   readonly day: number
   readonly holdId?: number
   readonly unspent?: number
+  readonly dropped?: boolean
   readonly service?: Job["service"]
   readonly meter?: Plans.Meter
   readonly units?: number
-  readonly projectId?: string
+  readonly projectId?: string | null
   readonly paymentId?: string
 }
 
 const TRIES_WHEN_TWO_WRITE_AT_ONCE = 8
+const TRIES_UNTIL_A_JOB_IS_SETTLED = 100
 export const DAY_SECONDS = 86_400
 
 export function dayOf(now: number): number {
   return Math.floor(now / DAY_SECONDS)
 }
 
-effect function load(db: D1Database, accountId: string): { readonly wallet: Wallet; readonly seq: number }!! {
-  const row = try orDie(
-    tryPromise(() =>
-      db
-        .prepare("SELECT state, seq FROM wallets WHERE account_id = ?")
-        .bind(accountId)
-        .first<{ readonly state: string; readonly seq: number }>(),
-    ),
-  )
+export interface WalletRow {
+  readonly state: string
+  readonly seq: number
+}
+
+export interface KnownWallet {
+  readonly wallet: Wallet
+  readonly seq: number
+}
+
+export effect function walletFrom(row: WalletRow | null, accountId: string): KnownWallet!! {
   if (row === null) {
     return { wallet: initial, seq: 0 }
   }
@@ -75,6 +81,15 @@ effect function load(db: D1Database, accountId: string): { readonly wallet: Wall
     return try Effect.die(new Error(`The wallet of ${accountId} breaks a money rule`))
   }
   return { wallet, seq: row.seq }
+}
+
+effect function load(db: D1Database, accountId: string): KnownWallet!! {
+  const row = try orDie(
+    tryPromise(() =>
+      db.prepare("SELECT state, seq FROM wallets WHERE account_id = ?").bind(accountId).first<WalletRow>(),
+    ),
+  )
+  return try walletFrom(row, accountId)
 }
 
 export effect function readWallet(db: D1Database, accountId: string): Wallet!! {
@@ -95,9 +110,11 @@ export effect function changeWallet(
   accountId: string,
   now: number,
   decide: (wallet: Wallet) => { readonly event: Event; readonly otherwise: RefusalCode; readonly line: (next: Wallet) => Line },
+  known?: KnownWallet,
+  tries = TRIES_WHEN_TWO_WRITE_AT_ONCE,
 ): { readonly before: Wallet; readonly after: Wallet }!Refused {
-  for (let attempt = 0; attempt < TRIES_WHEN_TWO_WRITE_AT_ONCE; attempt += 1) {
-    const { wallet, seq } = try load(db, accountId)
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    const { wallet, seq } = attempt === 0 && known !== undefined ? known : try load(db, accountId)
     const { event, otherwise, line } = decide(wallet)
     if (!enabled(wallet, event)) {
       throw new Refused({ code: otherwise })
@@ -110,8 +127,8 @@ export effect function changeWallet(
           db
             .prepare(
               `INSERT INTO wallet_lines
-                 (account_id, seq, kind, at, day, amount, hold_id, unspent, service, meter, units, project_id, payment_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 (account_id, seq, kind, at, day, amount, hold_id, unspent, service, meter, units, project_id, payment_id, dropped)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .bind(
               accountId,
@@ -127,6 +144,7 @@ export effect function changeWallet(
               entry.units ?? 0,
               entry.projectId ?? null,
               entry.paymentId ?? null,
+              entry.dropped === true ? 1 : 0,
             ),
           db
             .prepare(
@@ -161,7 +179,17 @@ function whyNoJob(wallet: Wallet, amount: number): RefusalCode {
   return "DAY_LIMIT"
 }
 
-export effect function hold(db: D1Database, job: Job, now: number): Held!Refused {
+// spec/cloud/free.md, "Story: Try one real call before I pay / A free call can cost us 25 cents at most, and all free calls of a day what the owner allows"
+effect function holdFree(db: D1Database, job: Job, callId: string, now: number): Held!Refused {
+  const amount = costOf(job.meter, job.mostUnits)
+  try setAsideFree(db, { callId, meter: job.meter, amount }, now)
+  return { ...job, holdId: 0, amount, day: dayOf(now) }
+}
+
+export effect function hold(db: D1Database, job: Job, now: number, known?: KnownWallet): Held!Refused {
+  if (job.free !== undefined) {
+    return try holdFree(db, job, job.free, now)
+  }
   const amount = Plans.chargeMicros(job.meter, job.mostUnits)
   const day = dayOf(now)
   const { before } = try changeWallet(db, job.accountId, now, (wallet) => ({
@@ -177,11 +205,15 @@ export effect function hold(db: D1Database, job: Job, now: number): Held!Refused
       units: job.mostUnits,
       projectId: job.projectId,
     }),
-  }))
+  }), known)
   return { ...job, holdId: before.nextHold, amount, day }
 }
 
 export effect function finish(db: D1Database, held: Held, units: number, now: number): void!Refused {
+  if (held.free !== undefined) {
+    try endFreeJob(db, { callId: held.free, meter: held.meter, amount: held.amount }, { units, cost: costOf(held.meter, units), dropped: false }, now)
+    return
+  }
   const charge = Plans.chargeMicros(held.meter, units)
   try changeWallet(db, held.accountId, now, () => ({
     event: { type: "finish", holdId: held.holdId, charge },
@@ -197,19 +229,29 @@ export effect function finish(db: D1Database, held: Held, units: number, now: nu
       units,
       projectId: held.projectId,
     }),
-  }))
+  }), undefined, TRIES_UNTIL_A_JOB_IS_SETTLED)
 }
 
+export function costOf(meter: Plans.Meter, units: number): number {
+  return Plans.unitCostMicros(meter) * units
+}
+
+// spec/cloud/money.md, "Story: Pay first, then use / Work that is dropped costs little, and a pause is short"
 export effect function release(
   db: D1Database,
-  held: Pick<Held, "accountId" | "holdId" | "amount" | "day">,
+  held: Pick<Held, "accountId" | "holdId" | "amount" | "day" | "meter"> & { readonly free?: string },
   now: number,
+  { lost = 0, dropped = false }: { readonly lost?: number; readonly dropped?: boolean } = {},
 ): void!Refused {
+  if (held.free !== undefined) {
+    try endFreeJob(db, { callId: held.free, meter: held.meter, amount: held.amount }, { units: 0, cost: lost, dropped }, now)
+    return
+  }
   try changeWallet(db, held.accountId, now, () => ({
-    event: { type: "release", holdId: held.holdId },
+    event: { type: "release", holdId: held.holdId, lost },
     otherwise: "BAD_REQUEST",
-    line: () => ({ kind: "release", amount: 0, day: held.day, holdId: held.holdId, unspent: held.amount }),
-  }))
+    line: () => ({ kind: "release", amount: 0, day: held.day, holdId: held.holdId, unspent: held.amount - lost, dropped }),
+  }), undefined, TRIES_UNTIL_A_JOB_IS_SETTLED)
 }
 
 export effect function recordPayment(

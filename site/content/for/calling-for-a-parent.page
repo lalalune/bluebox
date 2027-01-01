@@ -1,0 +1,63 @@
+---
+path: /for/calling-for-a-parent
+search: ai to make phone calls for elderly parents
+title: Calls for your parents: what Bluebox can take over
+description: It can ask, and it can't be your mother's daughter. Which of the calls for a parent an AI may make, which it must not, and how to write the errand.
+h1: It can ask when they open. It can't be her daughter.
+lead: You look after somebody, and half of it is phone calls. Some of them are only questions. Those you can give away and be nobody's bad child.
+card: The calls you may give away, and the ones that need you.
+next: /blog/make-calls-for-a-parent, /blog/calls-to-make-yourself, /blog/find-a-pharmacy-with-your-medicine, /blog/will-they-hang-up
+updated: 2026-12-31
+---
+
+::: short
+Bluebox is not open yet. When it is, give it the calls that are only a question: opening hours, a form, a ride, whether somebody repairs that kind of chair. Keep the ones where they ask who you are. An AI has no paper, no right and no patience for "how is she really doing?" You have.
+:::
+
+## Good calls to give away
+
+- "Do you have a wheelchair you can lend us for a weekend, and what does it cost?"
+- "Which form do I need so that you may talk to me about my father's bill? Can you mail it to me?"
+- "Is there a step at your entrance?"
+- "Can the hairdresser come to the house? On which days?"
+- "Does the bus for people with a walker go to Oak Street on Tuesdays?"
+
+All of them have an answer that you would tell anybody. None of them needs your parent's name.
+
+## Keep these
+
+- **Anything where they check who you are.** The doctor, Medicare, the insurance, the bank. They want a signed permission from your parent, and a computer has none.
+- **Medicine.** Which pill, how much, what if she forgot one. Never through a machine.
+- **The home, the nurse, the neighbor.** They will tell you something between two sentences that no list would have asked for.
+- **Your parent.** Bluebox could call your mother and ask how she slept. Please don't.
+
+## How to write the errand
+
+It opens with your name and not with your mother's: "{{first-words}}" So write it like this:
+
+::: script
+You type: Ask Miller Medical if they lend wheelchairs. We need one from the 12th to the 15th. Ask what it costs and if they bring it.
+:::
+
+Leave out: her date of birth, her insurance number, what she has. The errand works without it, and then nobody can lose it.
+
+If they ask something that is not in your errand, it is told to say that it does not know, and that you will call back. Then you read where it got stuck, and you make one call instead of five.
+
+## The other side of it
+
+Some of your parent's callers are machines, too, and not all of them are nice. Tell your parents one rule: *a machine that wants money or a code is a no.* An honest one says at the start what it is and for whom it calls, and it asks about wheelchairs.
+
+## Questions
+
+::: faq
+Q: Can my mother use it herself?
+A: She needs an iPhone and a Mac with an Apple chip, and somebody who sets it up with her once. After that she writes one sentence and reads one answer. Try it together first.
+Q: Whose number do they see?
+A: Yours. It calls over your iPhone. When they call back, they reach you and not a robot.
+Q: Can it wait on hold with Medicare for me?
+A: We don't promise that yet, no real call has shown it. And Medicare wants to talk to you or to her anyway. [What helps against the music today](/blog/stop-waiting-on-hold).
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

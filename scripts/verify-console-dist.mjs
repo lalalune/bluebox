@@ -114,6 +114,17 @@ export function verifyConsoleDist(distDir) {
     }
   }
 
+  const scripts = allFiles.filter((file) => file.startsWith("assets/") && file.endsWith(".js"));
+  const named = scripts.flatMap((file) =>
+    Array.from(fs.readFileSync(path.join(resolvedDir, file), "utf8").matchAll(/["'`]\/([\w-]+\.wav)["'`]/g), ([, sound]) => sound),
+  );
+  for (const sound of new Set(named)) {
+    if (!allFiles.includes(sound)) {
+      missingFiles.push(sound);
+      errors.push(`The pages play a sound that is not there: ${sound}`);
+    }
+  }
+
   const rules = buildLeakRules();
   let scannedTextFiles = 0;
   for (const rel of allFiles) {

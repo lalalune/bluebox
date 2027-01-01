@@ -1,4 +1,4 @@
-// spec/voice/index.md, "Story: Run synthesis jobs safely against active voices and a warm daemon"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/voice/index.md, "Story: Run synthesis jobs safely against active voices and a warm daemon"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { assert, describe, it } from "@effect/vitest"
 import { base64Encode, toErrorMessage } from "@bluebox/core"
 import {
@@ -57,7 +57,7 @@ function makeBridgeLayers() {
 }
 
 describe('ElizaOS v4 Bluebox Plugin (spec/voice/index.md, "Story: Run synthesis jobs safely against active voices and a warm daemon"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
-  it.effect('registers local TTS/STT models at priority -50 with metadata.local=true, mounts services/providers/actions, and bridges local + remote HTTP MCP (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', effect () => {
+  it.effect('registers local TTS/STT models at priority -50 with metadata.local=true, mounts services/providers/actions, and bridges local + remote HTTP MCP (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', effect () => {
     provide makeBridgeLayers() {
       const oauthStore = try OAuthServerStore
       const descriptor = describeElizaBridge()
@@ -164,7 +164,7 @@ describe('ElizaOS v4 Bluebox Plugin (spec/voice/index.md, "Story: Run synthesis 
       const offline = createBlueboxElizaPlugin({ baseUrl: "http://127.0.0.1:9" }).providers.find((p) => p.name === "BLUEBOX_STATUS")!
       const offlineOut = try tryPromise(() => offline.get(fakeRuntime, { content: { text: "" } }))
       try Effect.try(() => {
-        assert.ok(offlineOut.text.startsWith("Bluebox is offline, so its posture, kill switch and calls are unknown"))
+        assert.ok(offlineOut.text.startsWith("Bluebox is offline, so its calls are unknown"))
         assert.deepStrictEqual(offlineOut.values, { blueboxAvailable: false })
       })
 

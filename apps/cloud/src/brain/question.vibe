@@ -1,0 +1,122 @@
+// spec/cloud/brain.md, "Story: Let my calls think with the same key / A question and its answer have a most, and their highest price is set aside first"
+import { CLOUD_BRAIN_MODEL } from "@bluebox/core"
+import { answerTokens, bytesPerToken, mostAnswerTokens, mostQuestionTokens, questionFits } from "../../gen/cloud__brain.ts"
+import { Refused } from "../http.vibe"
+import type { Message, Question } from "./brain-service.ts"
+import { bytesOf } from "./paper.ts"
+
+type Fields = Readonly<Record<string, unknown>>
+
+export interface Asking {
+  readonly question: Question
+  readonly questionBytes: number
+  readonly streams: boolean
+  readonly counts: boolean
+}
+
+const counted = (count: number) => count.toLocaleString("en")
+
+export const TOO_LONG = `This question is too long. The most is ${counted(mostQuestionTokens)} tokens, which is about ${counted(mostQuestionTokens * bytesPerToken)} letters.`
+const ONLY_TEXT = "Only text works here, going in and coming out."
+const ROLES: readonly string[] = ["system", "developer", "user", "assistant"]
+const NOT_HERE = ["tools", "tool_choice", "functions", "function_call", "logprobs", "audio", "modalities"]
+const MOST_STOPS = 4
+
+function wrong(why: string): Refused {
+  return new Refused({ code: "BAD_REQUEST", why })
+}
+
+function isFields(value: unknown): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isGiven(value: unknown): boolean {
+  return value !== undefined && value !== null
+}
+
+function wordsOf(content: unknown): string | undefined {
+  if (typeof content === "string") {
+    return content
+  }
+  if (!Array.isArray(content)) {
+    return undefined
+  }
+  const parts = content.map((part: unknown) => (isFields(part) && part.type === "text" && typeof part.text === "string" ? part.text : undefined))
+  return parts.includes(undefined) ? undefined : parts.join("")
+}
+
+function readMessage(value: unknown): Message | undefined {
+  if (!isFields(value) || typeof value.role !== "string" || !ROLES.includes(value.role) || isGiven(value.tool_calls)) {
+    return undefined
+  }
+  const content = wordsOf(value.content)
+  return content === undefined ? undefined : { role: value.role as Message["role"], content }
+}
+
+effect function readNumber(fields: Fields, name: string, most: number): (number | undefined)!Refused {
+  const value = fields[name]
+  if (!isGiven(value)) {
+    return undefined
+  }
+  if (typeof value !== "number" || !(value >= 0 && value <= most)) {
+    throw wrong(`"${name}" can be a number from 0 to ${most}.`)
+  }
+  return value
+}
+
+effect function readStops(value: unknown): (string | readonly string[] | undefined)!Refused {
+  if (!isGiven(value) || typeof value === "string") {
+    return value as string | undefined
+  }
+  if (!Array.isArray(value) || value.length > MOST_STOPS || !value.every((stop) => typeof stop === "string")) {
+    throw wrong(`"stop" can be a text, or a list of up to ${MOST_STOPS} texts.`)
+  }
+  return value as readonly string[]
+}
+
+effect function readMost(fields: Fields): number!Refused {
+  const asked = fields.max_completion_tokens ?? fields.max_tokens
+  if (isGiven(asked) && !(Number.isSafeInteger(asked) && Number(asked) >= 1)) {
+    throw wrong(`"max_tokens" can be a whole number from 1 to ${mostAnswerTokens}.`)
+  }
+  return answerTokens(Number(asked ?? 0))
+}
+
+export effect function readQuestion(fields: Fields): Asking!Refused {
+  if (fields.model !== CLOUD_BRAIN_MODEL) {
+    throw wrong(`"model" can only be "${CLOUD_BRAIN_MODEL}".`)
+  }
+  const extra = NOT_HERE.find((name) => isGiven(fields[name]) && fields[name] !== false)
+  if (extra !== undefined) {
+    throw wrong(`"${extra}" does not work here. ${ONLY_TEXT}`)
+  }
+  if (isGiven(fields.n) && fields.n !== 1) {
+    throw wrong('"n" can only be 1.')
+  }
+  const { response_format: format, stream, stream_options: options, messages: said } = fields
+  if (isGiven(format) && !(isFields(format) && format.type === "text")) {
+    throw wrong(`"response_format" can only be {"type":"text"}. ${ONLY_TEXT}`)
+  }
+  if (isGiven(stream) && typeof stream !== "boolean") {
+    throw wrong('"stream" can be true or false.')
+  }
+  const messages = Array.isArray(said) ? said.map(readMessage).filter((message) => message !== undefined) : []
+  if (!Array.isArray(said) || said.length === 0 || messages.length !== said.length) {
+    throw wrong(`Put what was said in "messages", as a list of {"role","content"}. A role can be ${ROLES.join(", ")}. ${ONLY_TEXT}`)
+  }
+  const questionBytes = bytesOf(messages)
+  if (!questionFits(questionBytes)) {
+    throw new Refused({ code: "TOO_LARGE", why: TOO_LONG })
+  }
+  const wishes = Object.entries({
+    temperature: try readNumber(fields, "temperature", 2),
+    top_p: try readNumber(fields, "top_p", 1),
+    stop: try readStops(fields.stop),
+  }).filter(([, wish]) => isGiven(wish))
+  return {
+    question: { messages, answerTokens: try readMost(fields), wishes: Object.fromEntries(wishes) },
+    questionBytes,
+    streams: stream === true,
+    counts: isFields(options) && options.include_usage === true,
+  }
+}

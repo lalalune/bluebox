@@ -1,8 +1,10 @@
 import { left } from "../gen/cloud__money.ts";
-import type { CloudCalls, RefusalCode, WalletView } from "@bluebox/core";
+import { Plans, type CloudCalls, type RefusalCode, type WalletView } from "@bluebox/core";
 import { readWallet } from "../src/money/wallet.vibe";
 import { PUBLIC_URL, addAccount, run, signIn, startCloud, type RunningCloud } from "./cloud.ts";
 import { FakeStripe, type StripeMessage } from "./fake-stripe.ts";
+
+export const NOBODY_SPEAKS = { CLOUD_VOICE_KIND: "own", CLOUD_VOICE_API: "http://127.0.0.1:9", CLOUD_VOICE_KEY: "fake-voice-key" } as const;
 
 export interface Shop {
   readonly cloud: RunningCloud;
@@ -23,7 +25,7 @@ export async function openShop(vars: Readonly<Record<string, string>> = {}): Pro
   const stripe = new FakeStripe();
   stripe.key = vars.STRIPE_SECRET_KEY ?? stripe.key;
   await stripe.start();
-  const cloud = await startCloud({ ...stripe.vars(), ...vars });
+  const cloud = await startCloud({ ...stripe.vars(), ...NOBODY_SPEAKS, ...vars });
   await cloud.env.DB.prepare("UPDATE desk SET links_open = 1, speaking_open = 1, listening_open = 1").run();
   return {
     cloud,
@@ -58,6 +60,26 @@ export async function visitor(cloud: RunningCloud, name: string, email = `${name
       return ok ? "done" : (body as { readonly error: RefusalCode }).error;
     },
   };
+}
+
+export async function whileOnAPlan<A>(
+  cloud: Pick<RunningCloud, "env">,
+  accountId: string,
+  item: Plans.Item,
+  buys: () => Promise<A>,
+): Promise<A> {
+  if (Plans.isMonthly(item)) return buys();
+  const plan = `sub_while_${accountId}`;
+  await cloud.env.DB.prepare(
+    "INSERT INTO plans (account_id, item, subscription_id, paid_until, as_of) VALUES (?, 'Starter', ?, 4000000000, 1) ON CONFLICT DO NOTHING",
+  )
+    .bind(accountId, plan)
+    .run();
+  try {
+    return await buys();
+  } finally {
+    await cloud.env.DB.prepare("DELETE FROM plans WHERE subscription_id = ?").bind(plan).run();
+  }
 }
 
 export async function tell(shop: Shop, message: StripeMessage): Promise<number> {

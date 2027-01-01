@@ -37,6 +37,14 @@ export effect function readPerson(asked: Asked): Person!Refused {
   return { ...row, owner: owner !== "" && row.email === owner, sessionHash }
 }
 
+export effect function readPersonHere(asked: Asked): Person!Refused {
+  const person = try readPerson(asked)
+  if (asked.request.method !== "GET" && !cameFromOurPages(asked)) {
+    throw new Refused({ code: "NOT_ALLOWED" })
+  }
+  return person
+}
+
 export function cameFromOurPages(asked: Asked): boolean {
   return (
     asked.request.headers.get("x-bluebox") === "1" &&

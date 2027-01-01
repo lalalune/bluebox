@@ -6,7 +6,6 @@ import {
   type ConsoleActionRequest,
   type ConsoleSnapshot,
   type IssuedToken,
-  type Policy,
   type Voice,
 } from "@bluebox/core";
 import { Effect } from "effect";
@@ -56,9 +55,9 @@ const INITIAL_STATE: ConsoleStoreState = {
 };
 const SNAPSHOT_TIMEOUT_MS = 8_000;
 const ACTION_TIMEOUT_MS = 15_000;
-const KILL_SWITCH_TIMEOUT_MS = 12_000;
+const STOP_TIMEOUT_MS = 12_000;
 const PERSON_ANSWER_TIMEOUT_MS = 65_000;
-const PERSON_ACTIONS: ReadonlySet<string> = new Set(["addAllowlistNumber", "clearKillSwitch", "setPosture"]);
+const PERSON_ACTIONS: ReadonlySet<string> = new Set(["setAsksFirst"]);
 const AUDITION_TIMEOUT_MS = 20_000;
 const CLONE_TIMEOUT_MS = 120_000;
 
@@ -91,10 +90,10 @@ function isLiveConsoleSnapshot(value: unknown): value is ConsoleSnapshot {
   if (!isRecord(voice) || typeof voice.daemonStatus !== "string" || !Array.isArray(voice.voices)) return false;
   if (
     !isRecord(policy) ||
-    typeof policy.posture !== "string" ||
-    typeof policy.killSwitch !== "boolean" ||
+    typeof policy.asksFirst !== "boolean" ||
     typeof policy.requireDisclosure !== "boolean" ||
-    !Array.isArray(policy.allowlist) ||
+    !Array.isArray(policy.addressBook) ||
+    !Array.isArray(policy.neverAgain) ||
     !Array.isArray(policy.auditLog) ||
     !Array.isArray(policy.configuredSecretIds)
   ) {
@@ -141,8 +140,8 @@ async function postLiveAction(
 ): Promise<{ readonly ok: true; readonly snapshot: ConsoleSnapshot } | { readonly ok: false; readonly error: string }> {
   const timeoutMs = PERSON_ACTIONS.has(request.action)
     ? PERSON_ANSWER_TIMEOUT_MS
-    : request.action === "engageKillSwitch"
-      ? KILL_SWITCH_TIMEOUT_MS
+    : request.action === "stopEverything"
+      ? STOP_TIMEOUT_MS
       : ACTION_TIMEOUT_MS;
   const response = await fetch("/api/console/action", {
     method: "POST",
@@ -338,7 +337,7 @@ function createConsoleStore(): ConsoleStore {
   };
 
   const dispatch = (request: ConsoleActionRequest) => {
-    if (request.action === "engageKillSwitch") {
+    if (request.action === "stopEverything") {
       dispatchGen += 1;
       stopDrain?.();
       stopDrain = undefined;
@@ -450,12 +449,12 @@ function createConsoleStore(): ConsoleStore {
 const store = createConsoleStore();
 
 export interface ConsoleActions {
-  readonly setPosture: (nextPosture: Policy.SafetyPosture) => void;
-  readonly engageKillSwitch: () => void;
-  readonly clearKillSwitch: () => void;
+  readonly setAsksFirst: (asks: boolean) => void;
+  readonly stopEverything: () => void;
   readonly setRequireDisclosure: (required: boolean) => void;
-  readonly addAllowlistNumber: (destination: string) => void;
-  readonly removeAllowlistNumber: (destination: string) => void;
+  readonly saveNumber: (destination: string) => void;
+  readonly forgetNumber: (destination: string) => void;
+  readonly allowCallsAgain: (destination: string) => void;
   readonly prepareCall: (input: {
     readonly destination: string;
     readonly voiceId: string;
@@ -480,13 +479,12 @@ export interface ConsoleActions {
 }
 
 const actions: ConsoleActions = {
-  setPosture: (nextPosture) => store.dispatch({ action: "setPosture", payload: { nextPosture } }),
-  engageKillSwitch: () => store.dispatch({ action: "engageKillSwitch" }),
-  clearKillSwitch: () => store.dispatch({ action: "clearKillSwitch" }),
+  setAsksFirst: (asks) => store.dispatch({ action: "setAsksFirst", payload: { asks } }),
+  stopEverything: () => store.dispatch({ action: "stopEverything" }),
   setRequireDisclosure: (required) => store.dispatch({ action: "setRequireDisclosure", payload: { required } }),
-  addAllowlistNumber: (destination) => store.dispatch({ action: "addAllowlistNumber", payload: { destination } }),
-  removeAllowlistNumber: (destination) =>
-    store.dispatch({ action: "removeAllowlistNumber", payload: { destination } }),
+  saveNumber: (destination) => store.dispatch({ action: "saveNumber", payload: { destination } }),
+  forgetNumber: (destination) => store.dispatch({ action: "forgetNumber", payload: { destination } }),
+  allowCallsAgain: (destination) => store.dispatch({ action: "allowCallsAgain", payload: { destination } }),
   prepareCall: (payload) => store.dispatch({ action: "prepareCall", payload }),
   approveAndDial: (callId) => store.dispatch({ action: "approveAndDial", payload: { callId } }),
   sendRelayReply: (callId, text) => store.dispatch({ action: "sendRelayReply", payload: { callId, text } }),

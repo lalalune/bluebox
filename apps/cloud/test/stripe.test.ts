@@ -8,10 +8,11 @@ import { Price, askStripe } from "../src/money/stripe.vibe";
 import { hold, type Job } from "../src/money/wallet.vibe";
 import { OWNER_EMAIL, codeOf, run } from "./cloud.ts";
 import { FAKE_STRIPE_KEY, FAKE_WEBHOOK_SECRET, type StripeMessage } from "./fake-stripe.ts";
-import { moneyLeft, openShop, sessionOf, tell, tellAll, visitor, wallet, type Shop, type Visitor } from "./shop.ts";
+import { moneyLeft, openShop, sessionOf, tell, tellAll, visitor, wallet, whileOnAPlan, type Shop, type Visitor } from "./shop.ts";
+import { giveMoney, givePlan } from "./voice.ts";
 
 const DAY = 86_400;
-const TWENTY_DOLLARS = 20_000_000;
+const PLAN_MONEY = 19_000_000;
 
 let shop: Shop;
 let owner: Visitor;
@@ -33,12 +34,16 @@ afterAll(() => shop.close());
 const now = () => Math.floor(Date.now() / 1000);
 
 async function order(person: Visitor, item: Plans.Item): Promise<string> {
-  return sessionOf((await person.ask("POST /api/cloud/checkout", { item })).url);
+  return whileOnAPlan(shop.cloud, person.id, item, async () => sessionOf((await person.ask("POST /api/cloud/checkout", { item })).url));
 }
 
 function speak(person: Visitor, letters = 100): Promise<string> {
   const job: Job = { accountId: person.id, projectId: "prj_1", service: "Speaking", meter: "SpokenLetters", mostUnits: letters };
   return codeOf(hold(shop.cloud.env.DB, job, now()));
+}
+
+async function takePlan(person: Visitor): Promise<void> {
+  await shop.cloud.env.DB.prepare("DELETE FROM plans WHERE account_id = ?").bind(person.id).run();
 }
 
 async function waiting(): Promise<readonly string[]> {
@@ -52,26 +57,26 @@ async function runTheClock(): Promise<void> {
 }
 
 describe("Buying on Stripe's page", () => {
-  test("adds exactly $20 for one $20 plan, however its three messages arrive", async () => {
+  test("adds exactly $19 for one $19 plan, however its three messages arrive", async () => {
     const ann = await visitor(shop.cloud, "ann");
-    const { messages, payment } = shop.stripe.pay(await order(ann, "Pro"));
+    const { messages, payment } = shop.stripe.pay(await order(ann, "Creator"));
     const [completed, invoicePaid, succeeded] = messages as [StripeMessage, StripeMessage, StripeMessage];
 
     const together = await Promise.all([succeeded, invoicePaid, completed, invoicePaid].map((message) => tell(shop, message)));
     expect(together).toEqual([200, 200, 200, 200]);
     expect(await tellAll(shop, [succeeded, completed, invoicePaid, completed, succeeded])).toEqual([200, 200, 200, 200, 200]);
 
-    expect(await moneyLeft(shop.cloud, ann.id)).toBe(TWENTY_DOLLARS);
+    expect(await moneyLeft(shop.cloud, ann.id)).toBe(PLAN_MONEY);
     const seen = await wallet(ann);
-    expect(seen).toMatchObject({ left: TWENTY_DOLLARS, held: 0, frozen: false, disputed: false });
-    expect(seen.plan).toMatchObject({ item: "Pro", ending: false, open: true });
+    expect(seen).toMatchObject({ left: PLAN_MONEY, held: 0, frozen: false, disputed: false });
+    expect(seen.plan).toMatchObject({ item: "Creator", ending: false, open: true });
     expect(seen.plan.paidUntil).toBe(payment.created + 30 * DAY);
-    expect(seen.lines.map(({ kind, amount }) => ({ kind, amount }))).toEqual([{ kind: "payment", amount: TWENTY_DOLLARS }]);
+    expect(seen.lines.map(({ kind, amount }) => ({ kind, amount }))).toEqual([{ kind: "payment", amount: PLAN_MONEY }]);
 
     const { messages: next } = shop.stripe.renew(shop.stripe.all("subscription")[0]?.id ?? "");
     expect(await tellAll(shop, next.toReversed())).toEqual([200, 200]);
     const renewed = await wallet(ann);
-    expect(renewed.left).toBe(2 * TWENTY_DOLLARS);
+    expect(renewed.left).toBe(2 * PLAN_MONEY);
     expect(renewed.plan.paidUntil).toBe(payment.created + 60 * DAY);
   });
 
@@ -88,22 +93,30 @@ describe("Buying on Stripe's page", () => {
     expect((await wallet(other)).left).toBe(0);
   });
 
+  test("a person who turns back on Stripe's page lands on the page where the thing is shown", async () => {
+    const zoe = await visitor(shop.cloud, "zoe");
+    const back = async (item: Plans.Item) => new URL(String(shop.stripe.get(await order(zoe, item)).cancel_url));
+    for (const item of ["Starter", "TopUp10"] as const) expect((await back(item)).pathname, item).toBe("/plans");
+    const { pathname, search } = await back("Link");
+    expect(pathname + search).toBe("/billing?item=Link");
+  });
+
   test("takes two $5 refunds back once each, and takes a disputed payment out until it is won", async () => {
     const cat = await visitor(shop.cloud, "cat");
-    const { messages, payment } = shop.stripe.pay(await order(cat, "Pro"));
+    const { messages, payment } = shop.stripe.pay(await order(cat, "Creator"));
     const [firstCreated, firstRefunded] = shop.stripe.refund(payment.id, 500) as [StripeMessage, StripeMessage];
     const [secondCreated, secondRefunded] = shop.stripe.refund(payment.id, 500) as [StripeMessage, StripeMessage];
     await tellAll(shop, [secondRefunded, firstCreated, ...messages, firstRefunded, secondCreated, secondRefunded]);
-    expect(await moneyLeft(shop.cloud, cat.id)).toBe(10_000_000);
+    expect(await moneyLeft(shop.cloud, cat.id)).toBe(9_000_000);
     expect((await wallet(cat)).plan.open).toBe(true);
 
     const dan = await visitor(shop.cloud, "dan");
-    const paid = shop.stripe.pay(await order(dan, "Pro"));
+    const paid = shop.stripe.pay(await order(dan, "Creator"));
     await tellAll(shop, paid.messages);
     expect(await speak(dan)).toBe("done");
-    expect(await moneyLeft(shop.cloud, dan.id)).toBe(TWENTY_DOLLARS - 3_000);
+    expect(await moneyLeft(shop.cloud, dan.id)).toBe(PLAN_MONEY - 10_000);
     expect(await tellAll(shop, shop.stripe.dispute(paid.payment.id))).toEqual([200, 200]);
-    expect(await moneyLeft(shop.cloud, dan.id)).toBe(-3_000);
+    expect(await moneyLeft(shop.cloud, dan.id)).toBe(-10_000);
     expect(await speak(dan)).toBe("FROZEN");
     expect(await wallet(dan)).toMatchObject({ disputed: true, frozen: false, plan: { open: false, paidUntil: 0 } });
     expect(await owner.refusal("POST /api/cloud/desk/done", { id: `${paid.payment.id}:OpenDispute` })).toBe("NOT_FOUND");
@@ -111,7 +124,7 @@ describe("Buying on Stripe's page", () => {
     expect(await dan.refusal("POST /api/cloud/checkout", { item: "TopUp10" })).toBe("FROZEN");
 
     await tell(shop, shop.stripe.decide(paid.payment.id, "won"));
-    expect(await moneyLeft(shop.cloud, dan.id)).toBe(TWENTY_DOLLARS - 3_000);
+    expect(await moneyLeft(shop.cloud, dan.id)).toBe(PLAN_MONEY - 10_000);
     expect(await speak(dan)).toBe("done");
     expect(await wallet(dan)).toMatchObject({ disputed: false, plan: { open: true } });
     expect(await waiting()).not.toContain(`${paid.payment.id}:OpenDispute`);
@@ -120,7 +133,7 @@ describe("Buying on Stripe's page", () => {
   test("never lets an old answer from Stripe replace a newer one", async () => {
     const uma = await visitor(shop.cloud, "uma");
     const { stripe } = shop;
-    const { messages, payment } = stripe.pay(await order(uma, "Pro"));
+    const { messages, payment } = stripe.pay(await order(uma, "Creator"));
     const [completed, invoicePaid] = messages as [StripeMessage, StripeMessage];
     await tell(shop, completed);
     for (const route of ["GET /v1/payment_intents/:id", "GET /v1/disputes"]) {
@@ -132,7 +145,7 @@ describe("Buying on Stripe's page", () => {
       expect(await late).toBe(200);
       expect(await wallet(uma)).toMatchObject(
         route.endsWith(":id")
-          ? { left: 15_000_000, disputed: false, plan: { open: true } }
+          ? { left: 14_000_000, disputed: false, plan: { open: true } }
           : { left: 0, disputed: true, plan: { open: false } },
       );
     }
@@ -187,6 +200,56 @@ describe("Buying on Stripe's page", () => {
     return order(person, "TopUp10");
   }
 
+  // spec/cloud/money.md, "Story: Buy a plan or a top-up and get exactly that / Plan time is paid time that was not given back"
+  test("ends the plan at Stripe when money of this month goes back, at once or with the month, once, and never for a top-up or an old month", async () => {
+    const { stripe, cloud } = shop;
+    const at = (id: string) => stripe.all("subscription").find((each) => each.id === id);
+    const buyPlan = async (name: string) => {
+      const who = await visitor(cloud, name);
+      const paid = stripe.pay(await order(who, "Starter"));
+      await tellAll(shop, paid.messages);
+      return { who, paid, id: stripe.all("subscription")[0]?.id ?? "" };
+    };
+    const full = await buyPlan("endfull");
+    await tellAll(shop, stripe.refund(full.paid.payment.id, 900));
+    expect([at(full.id)?.status, (await wallet(full.who)).plan.open]).toEqual(["canceled", false]);
+
+    const part = await buyPlan("endpart");
+    await tellAll(shop, stripe.refund(part.paid.payment.id, 700));
+    expect([at(part.id)?.status, at(part.id)?.cancel_at_period_end]).toEqual(["active", true]);
+    expect((await wallet(part.who)).plan).toMatchObject({ open: true, ending: true });
+    await cloud.env.DB.prepare("DELETE FROM stripe_events").run();
+    const ends = () => stripe.calls.filter((call) => call === "POST /v1/subscriptions/:id" || call === "DELETE /v1/subscriptions/:id").length;
+    const before = ends();
+    await run(settlePayment(cloud.env, part.paid.payment.id, now()));
+    expect(ends()).toBe(before);
+
+    const old = await buyPlan("endold");
+    await cloud.env.DB.prepare("UPDATE payments SET paid_until = 5 WHERE id = ?").bind(old.paid.payment.id).run();
+    await tellAll(shop, stripe.refund(old.paid.payment.id, 900));
+    expect([at(old.id)?.status, at(old.id)?.cancel_at_period_end]).toEqual(["active", false]);
+
+    const lost = await buyPlan("endlost");
+    await tellAll(shop, stripe.dispute(lost.paid.payment.id));
+    expect(at(lost.id)?.status).toBe("active");
+    await tellAll(shop, [stripe.decide(lost.paid.payment.id, "lost")]);
+    expect(at(lost.id)?.status).toBe("canceled");
+    await owner.ask("POST /api/cloud/desk/freeze", { email: "endlost@example.com", frozen: false });
+  });
+
+  test("a refund whose end did not reach Stripe is tried again with the next message, and nothing is written down before", async () => {
+    const { stripe, cloud } = shop;
+    const who = await visitor(cloud, "endagain");
+    const paid = stripe.pay(await order(who, "Starter"));
+    await tellAll(shop, paid.messages);
+    const [created, refunded] = stripe.refund(paid.payment.id, 900) as [StripeMessage, StripeMessage];
+    stripe.cutAfter = "DELETE /v1/subscriptions/:id";
+    expect(await tell(shop, created)).toBe(502);
+    expect(await cloud.env.DB.prepare("SELECT returned FROM payments WHERE id = ?").bind(paid.payment.id).first()).toEqual({ returned: 0 });
+    expect(await tell(shop, refunded)).toBe(200);
+    expect((await wallet(who)).plan).toMatchObject({ open: false, ending: true });
+  });
+
   test("opens a Link for the time that was paid, and closes it after a refund or a dispute", async () => {
     const fay = await visitor(shop.cloud, "fay");
     const link = shop.stripe.pay(await order(fay, "Link"));
@@ -220,7 +283,7 @@ describe("Buying on Stripe's page", () => {
       ["TopUp10", { discount: 999 }],
       ["TopUp10", {}, { bought: { price: "price_topup10", quantity: 2 } }],
       ["TopUp10", {}, { bought: { price: "price_elsewhere", quantity: 1 } }],
-      ["Pro", { discount: 1_900 }],
+      ["Creator", { discount: 1_800 }],
     ];
     for (const [item, options, changed] of cases) {
       const session = await order(hal, item);
@@ -235,7 +298,7 @@ describe("Buying on Stripe's page", () => {
     expect((await wallet(hal)).plan.open).toBe(false);
 
     const ida = await visitor(shop.cloud, "ida");
-    const { payment, messages } = shop.stripe.pay(await order(ida, "Pro"), { fromBalance: 1_500 });
+    const { payment, messages } = shop.stripe.pay(await order(ida, "Creator"), { fromBalance: 1_500 });
     await tellAll(shop, messages);
     expect(await wallet(ida)).toMatchObject({ left: 0, plan: { open: false } });
     const note = `${payment.id}:unclear`;
@@ -250,28 +313,28 @@ describe("Buying on Stripe's page", () => {
   test("keeps a plan paid when its price id is taken out or replaced, and sells it no more", async () => {
     const { env } = shop.cloud;
     const una = await visitor(shop.cloud, "una");
-    const first = shop.stripe.pay(await order(una, "Pro"));
+    const first = shop.stripe.pay(await order(una, "Creator"));
     const subscription = shop.stripe.all("subscription")[0]?.id ?? "";
-    const takenOut = { ...env, STRIPE_PRICE_PRO_MONTHLY: "" };
+    const takenOut = { ...env, STRIPE_PRICE_CREATOR_MONTHLY: "" };
     await run(settlePayment(takenOut, first.payment.id, now()));
-    expect(await wallet(una)).toMatchObject({ left: TWENTY_DOLLARS, plan: { item: "Pro", open: true } });
+    expect(await wallet(una)).toMatchObject({ left: PLAN_MONEY, plan: { item: "Creator", open: true } });
     const { paidUntil } = (await wallet(una)).plan;
     await run(settlePayment(takenOut, shop.stripe.renew(subscription).payment.id, now()));
-    expect((await wallet(una)).left).toBe(2 * TWENTY_DOLLARS);
+    expect((await wallet(una)).left).toBe(2 * PLAN_MONEY);
     expect((await wallet(una)).plan.paidUntil).toBeGreaterThan(paidUntil);
-    expect((await run(offer(takenOut))).items.find(({ item }) => item === "Pro")?.offered).toBe(false);
-    expect(await codeOf(buy(takenOut, { accountId: una.id, email: "", owner: false, sessionHash: "", signedInAt: 0 }, "Pro", now()))).toBe("NOT_OPEN");
+    expect((await run(offer(takenOut, now()))).items.find(({ item }) => item === "Creator")?.offered).toBe(false);
+    expect(await codeOf(buy(takenOut, { accountId: una.id, email: "", owner: false, sessionHash: "", signedInAt: 0 }, "Creator", now()))).toBe("NOT_OPEN");
 
-    shop.stripe.addPrice("price_pro_new", 2000, true);
-    const replaced = { ...env, STRIPE_PRICE_PRO_MONTHLY: "price_pro_new, price_pro" };
+    shop.stripe.addPrice("price_creator_new", 1900, true);
+    const replaced = { ...env, STRIPE_PRICE_CREATOR_MONTHLY: "price_creator_new, price_creator" };
     await run(settlePayment(replaced, shop.stripe.renew(subscription).payment.id, now()));
-    expect((await wallet(una)).left).toBe(3 * TWENTY_DOLLARS);
+    expect((await wallet(una)).left).toBe(3 * PLAN_MONEY);
     const vera = await visitor(shop.cloud, "vera");
     const person = { accountId: vera.id, email: "vera@example.com", owner: false, sessionHash: "", signedInAt: 0 };
-    const bought = shop.stripe.pay(sessionOf(await run(buy(replaced, person, "Pro", now()))));
-    expect(shop.stripe.all("subscription")[0]?.price).toBe("price_pro_new");
+    const bought = shop.stripe.pay(sessionOf(await run(buy(replaced, person, "Creator", now()))));
+    expect(shop.stripe.all("subscription")[0]?.price).toBe("price_creator_new");
     await run(settlePayment(replaced, bought.payment.id, now()));
-    expect((await wallet(vera)).left).toBe(TWENTY_DOLLARS);
+    expect((await wallet(vera)).left).toBe(PLAN_MONEY);
     expect((await waiting()).filter((id) => id.startsWith(first.payment.id) || id.startsWith(bought.payment.id))).toEqual([]);
   });
 
@@ -300,9 +363,34 @@ describe("Buying on Stripe's page", () => {
     expect([doors.filter((answer) => answer === "done").length, doors.at(-1)]).toEqual([20, "TOO_OFTEN"]);
   });
 
+  // spec/cloud/money.md, "Story: Buy a plan or a top-up and get exactly that / A top-up is sold only to somebody who can use it"
+  test("sells a top-up only while a plan with a voice is open", async () => {
+    const val = await visitor(shop.cloud, "val");
+    const topUp = () => val.refusal("POST /api/cloud/checkout", { item: "TopUp10" });
+    expect(await topUp()).toBe("NO_PLAN");
+    await givePlan(shop.cloud, val.id, "Link");
+    expect(await topUp()).toBe("NO_PLAN");
+    await givePlan(shop.cloud, val.id, "Starter", now() - 4 * DAY);
+    expect(await topUp()).toBe("NO_PLAN");
+    await givePlan(shop.cloud, val.id, "Starter");
+    expect(await topUp()).toBe("done");
+    await takePlan(val);
+  });
+
+  test("lets an order for a top-up run out after about half an hour, and an order for a plan after a day", async () => {
+    const ivy = await visitor(shop.cloud, "ivy");
+    const minutesOpen = async (item: Plans.Item) => (Number(shop.stripe.get(await order(ivy, item)).expires_at) - Date.now() / 1_000) / 60;
+    for (const item of ["TopUp10", "TopUp25"] as const) {
+      const minutes = await minutesOpen(item);
+      expect([minutes > 30, minutes <= 32], item).toEqual([true, true]);
+    }
+    expect(Math.round(await minutesOpen("Starter"))).toBe(24 * 60);
+  });
+
   test("sells nothing whose price at Stripe is not the price in our list", async () => {
     const tom = await visitor(shop.cloud, "tom");
     const { stripe } = shop;
+    await givePlan(shop.cloud, tom.id, "Creator");
     const right = [stripe.get("price_topup25"), stripe.get("price_link")] as const;
     stripe.change("price_topup25", { unit_amount: 200 });
     expect(await tom.refusal("POST /api/cloud/checkout", { item: "TopUp25" })).toBe("NOT_OPEN");
@@ -316,6 +404,7 @@ describe("Buying on Stripe's page", () => {
     }
     await order(tom, "TopUp25");
     expect(await waiting()).not.toContain("TopUp25:price");
+    await takePlan(tom);
   });
 
   test("waits for a slow payment to clear before it adds anything", async () => {
@@ -371,9 +460,9 @@ describe("Buying on Stripe's page", () => {
     const lea = await visitor(shop.cloud, "lea");
     const { stripe, cloud } = shop;
     stripe.cutAfter = "POST /v1/customers";
-    expect(await lea.refusal("POST /api/cloud/checkout", { item: "Pro" })).toBe("STRIPE_SILENT");
+    expect(await lea.refusal("POST /api/cloud/checkout", { item: "Creator" })).toBe("STRIPE_SILENT");
     const customers = stripe.all("customer").length;
-    const session = await order(lea, "Pro");
+    const session = await order(lea, "Creator");
     expect(stripe.all("customer")).toHaveLength(customers);
 
     const { messages } = stripe.pay(session);
@@ -386,7 +475,7 @@ describe("Buying on Stripe's page", () => {
     expect(await tell(shop, completed)).toBe(502);
     stripe.down = false;
     expect(await tell(shop, completed)).toBe(200);
-    expect(await moneyLeft(cloud, lea.id)).toBe(TWENTY_DOLLARS);
+    expect(await moneyLeft(cloud, lea.id)).toBe(PLAN_MONEY);
     expect((await wallet(lea)).plan.open).toBe(true);
   });
 
@@ -395,7 +484,7 @@ describe("Buying on Stripe's page", () => {
     const { stripe } = shop;
     expect(await max.refusal("POST /api/cloud/portal")).toBe("NOT_FOUND");
     const forgotten = await order(max, "Link");
-    const chosen = await order(max, "Pro");
+    const chosen = await order(max, "Creator");
     expect(stripe.get(forgotten).status).toBe("expired");
     await tellAll(shop, stripe.pay(chosen).messages);
 
@@ -408,19 +497,19 @@ describe("Buying on Stripe's page", () => {
 
     const plan = stripe.all("subscription")[0]?.id ?? "";
     await tell(shop, stripe.cancelLater(plan));
-    expect((await wallet(max)).plan).toMatchObject({ item: "Pro", ending: true, open: true });
+    expect((await wallet(max)).plan).toMatchObject({ item: "Creator", ending: true, open: true });
     expect((await waiting()).filter((id) => id.endsWith(":twice"))).toEqual([]);
 
     await tellAll(shop, stripe.pay(forgotten).messages);
-    expect((await wallet(max)).left).toBe(TWENTY_DOLLARS);
+    expect((await wallet(max)).left).toBe(PLAN_MONEY);
     expect((await waiting()).filter((id) => id.endsWith(":twice"))).toHaveLength(1);
   });
 
   test("stops the subscription and the open orders of an account that is closed", async () => {
     const ned = await visitor(shop.cloud, "ned");
     const { stripe, cloud } = shop;
-    const link = stripe.pay(await order(ned, "Link"));
-    await tellAll(shop, link.messages);
+    const first = stripe.pay(await order(ned, "Studio"));
+    await tellAll(shop, first.messages);
     const plan = stripe.all("subscription")[0]?.id ?? "";
     const late = await order(ned, "TopUp10");
     stripe.down = true;
@@ -435,15 +524,15 @@ describe("Buying on Stripe's page", () => {
 
     await cloud.env.DB.prepare("UPDATE accounts SET closed_at = ? WHERE id = ?").bind(now(), ned.id).run();
     const { messages, payment } = stripe.pay(late);
-    await tellAll(shop, [...messages, ...stripe.refund(link.payment.id, 100)]);
+    await tellAll(shop, [...messages, ...stripe.refund(first.payment.id, 100)]);
     expect(await waiting()).toContain(`${payment.id}:closed`);
     expect((await waiting()).filter((id) => id.endsWith(":closed"))).toHaveLength(1);
 
-    const lost = `${link.payment.id}:LostDispute`;
-    await tellAll(shop, [...stripe.dispute(link.payment.id), stripe.decide(link.payment.id, "lost")]);
+    const lost = `${first.payment.id}:LostDispute`;
+    await tellAll(shop, [...stripe.dispute(first.payment.id), stripe.decide(first.payment.id, "lost")]);
     expect(await waiting()).toContain(lost);
     await owner.ask("POST /api/cloud/desk/done", { id: lost });
-    await tell(shop, stripe.decide(link.payment.id, "lost"));
+    await tell(shop, stripe.decide(first.payment.id, "lost"));
     expect(await waiting()).not.toContain(lost);
   });
 
@@ -458,8 +547,8 @@ describe("Buying on Stripe's page", () => {
       const paid = stripe.pay(await order(person, item));
       return { ...paid, plan: stripe.all("subscription")[0]?.id ?? "" };
     };
-    await buyTwoDaysAgo(oda, "Pro");
-    const refunded = await buyTwoDaysAgo(pia, "Pro");
+    await buyTwoDaysAgo(oda, "Creator");
+    const refunded = await buyTwoDaysAgo(pia, "Creator");
     const notRefunded = await buyTwoDaysAgo(quy, "TopUp10");
     const cancelled = await buyTwoDaysAgo(ria, "Link");
     await tellAll(shop, [...refunded.messages, ...notRefunded.messages, ...stripe.refund(notRefunded.payment.id, 500), ...cancelled.messages]);
@@ -479,8 +568,8 @@ describe("Buying on Stripe's page", () => {
     await runTheClock();
     expect(await waiting()).not.toContain("stripe:unfinished");
     expect(await waiting()).toContain("stripe:late");
-    expect(await wallet(oda)).toMatchObject({ left: TWENTY_DOLLARS, plan: { open: true, item: "Pro" } });
-    expect(await wallet(pia)).toMatchObject({ left: 15_000_000, plan: { ending: false, open: true } });
+    expect(await wallet(oda)).toMatchObject({ left: PLAN_MONEY, plan: { open: true, item: "Creator" } });
+    expect(await wallet(pia)).toMatchObject({ left: 14_000_000, plan: { ending: true, open: true } });
     expect(await wallet(quy)).toMatchObject({ left: 10_000_000 });
     expect(await wallet(ria)).toMatchObject({ plan: { item: "Link", ending: true, open: true } });
 
@@ -493,12 +582,56 @@ describe("Buying on Stripe's page", () => {
     expect(await waiting()).toContain("stripe:late");
     await runTheClock();
     expect(await waiting()).not.toContain("stripe:late");
-    expect(await moneyLeft(cloud, oda.id)).toBe(TWENTY_DOLLARS);
+    expect(await moneyLeft(cloud, oda.id)).toBe(PLAN_MONEY);
+  });
+
+  // spec/cloud/desk.md, "Story: Stop everything with one switch / Everything starts closed, and stopping refuses all new work without touching the other switches"
+  test("settles everybody else when one wallet is damaged, tells the owner until the last one is settled, and asks Stripe only about who is left", async () => {
+    const { stripe, cloud } = shop;
+    const { DB: db } = cloud.env;
+    const clock = async () => (await cloud.server.getWorker().scheduled({ cron: "*/5 * * * *" })).outcome;
+    const [ash, bea, cal] = [await visitor(cloud, "ash"), await visitor(cloud, "bea"), await visitor(cloud, "cal")];
+    const payments: string[] = [];
+    await giveMoney(cloud, bea.id);
+    for (const [person, item] of [[ash, "TopUp10"], [bea, "TopUp10"], [cal, "Creator"]] as const) {
+      const session = await order(person, item);
+      stripe.secondsAgo = 2 * DAY;
+      payments.push(stripe.pay(session).payment.id);
+      stripe.secondsAgo = 0;
+    }
+    const setUsed = "UPDATE wallets SET state = json_set(state, '$.used', ?) WHERE account_id = ?";
+    await db.prepare(setUsed).bind(-5, bea.id).run();
+    await runTheClock();
+    expect([await moneyLeft(cloud, ash.id), await wallet(cal)]).toMatchObject([10_000_000, { left: PLAN_MONEY, plan: { open: true } }]);
+    expect(await waiting()).toEqual(expect.arrayContaining(["stripe:unfinished", "stripe:late"]));
+    const left = async () => (await db.prepare("SELECT kind, id FROM unsettled").all()).results;
+    expect(await left()).toEqual([{ kind: "payment", id: payments[1] }]);
+
+    const calls = stripe.calls.length;
+    for (let turn = 0; turn < 2; turn += 1) {
+      expect(await clock()).toBe("ok");
+      expect(await waiting()).toContain("stripe:unfinished");
+    }
+    expect(new Set(stripe.calls.slice(calls))).not.toContain("GET /v1/payment_intents");
+    await runTheClock();
+    expect(await waiting()).toContain("stripe:unfinished");
+
+    stripe.down = true;
+    await db.prepare(setUsed).bind(0, bea.id).run();
+    expect(await clock()).toBe("ok");
+    expect([await waiting(), await moneyLeft(cloud, bea.id)]).toEqual([expect.arrayContaining(["stripe:unfinished"]), 10_000_000]);
+    stripe.down = false;
+    expect(await clock()).toBe("ok");
+    expect([await left(), await moneyLeft(cloud, bea.id)]).toEqual([[], 20_000_000]);
+    expect(await waiting()).not.toContain("stripe:unfinished");
+    const settled = stripe.calls.length;
+    expect(await clock()).toBe("ok");
+    expect(stripe.calls).toHaveLength(settled);
   });
 
   test("adds nothing for an invoice of $0, which has no payment behind it", async () => {
     const rex = await visitor(shop.cloud, "rex");
-    const { messages, payment } = shop.stripe.pay(await order(rex, "Pro"));
+    const { messages, payment } = shop.stripe.pay(await order(rex, "Creator"));
     const bill = shop.stripe.all("invoice_payment").find((entry) => (entry.payment as { payment_intent: string }).payment_intent === payment.id);
     shop.stripe.change(bill?.id ?? "", { invoice: "in_other" });
     const [, invoicePaid] = messages as [StripeMessage, StripeMessage];
@@ -517,7 +650,7 @@ describe("Buying on Stripe's page", () => {
     const calls = vi.spyOn(globalThis, "fetch");
     for (const address of ["https://stripe.example.com", "http://127.0.0.1.example.com:80", "http://localhost:4300"]) {
       const env = { ...cloud.env, CLOUD_STRIPE_API: address };
-      expect(await codeOf(askStripe(env, Price, "GET", "/v1/prices/price_pro"))).toBe("NOT_OPEN");
+      expect(await codeOf(askStripe(env, Price, "GET", "/v1/prices/price_creator"))).toBe("NOT_OPEN");
     }
     expect(calls).not.toHaveBeenCalled();
     calls.mockRestore();
@@ -535,16 +668,17 @@ describe("Buying while Stripe handles the tax", () => {
 
   test("adds nothing for the tax, and gives the whole credit back with the whole refund", async () => {
     const quinn = await visitor(taxed.cloud, "quinn");
-    const { url } = await quinn.ask("POST /api/cloud/checkout", { item: "Pro" });
+    const { url } = await quinn.ask("POST /api/cloud/checkout", { item: "Creator" });
     const { messages, payment } = taxed.stripe.pay(sessionOf(url));
-    expect(payment.amount).toBe(2_400);
+    expect(payment.amount).toBe(2_280);
     await tellAll(taxed, messages);
-    expect(await moneyLeft(taxed.cloud, quinn.id)).toBe(TWENTY_DOLLARS);
-    await tellAll(taxed, taxed.stripe.refund(payment.id, 1_200));
-    expect(await moneyLeft(taxed.cloud, quinn.id)).toBe(TWENTY_DOLLARS / 2);
-    await tellAll(taxed, taxed.stripe.refund(payment.id, 1_200));
+    expect(await moneyLeft(taxed.cloud, quinn.id)).toBe(PLAN_MONEY);
+    await tellAll(taxed, taxed.stripe.refund(payment.id, 1_140));
+    expect(await moneyLeft(taxed.cloud, quinn.id)).toBe(PLAN_MONEY / 2);
+    await tellAll(taxed, taxed.stripe.refund(payment.id, 1_140));
     expect(await wallet(quinn)).toMatchObject({ left: 0, plan: { open: false } });
 
+    await givePlan(taxed.cloud, quinn.id, "Starter");
     const topUp = await quinn.ask("POST /api/cloud/checkout", { item: "TopUp10" });
     const paid = taxed.stripe.pay(sessionOf(topUp.url), { currency: "eur", perDollar: 0.9 });
     expect(paid.payment.amount).toBe(1_080);
@@ -565,8 +699,8 @@ describe("A service whose Stripe settings are not finished", () => {
   test("sells nothing, hears nothing and asks Stripe nothing", async () => {
     const sam = await visitor(unfinished.cloud, "sam");
     expect((await sam.ask("GET /api/cloud/offer")).items.some((entry) => entry.offered)).toBe(false);
-    expect(await sam.refusal("POST /api/cloud/checkout", { item: "Pro" })).toBe("NOT_OPEN");
-    const body = JSON.stringify(unfinished.stripe.message("invoice.paid", unfinished.stripe.get("price_pro")));
+    expect(await sam.refusal("POST /api/cloud/checkout", { item: "Creator" })).toBe("NOT_OPEN");
+    const body = JSON.stringify(unfinished.stripe.message("invoice.paid", unfinished.stripe.get("price_creator")));
     const response = await unfinished.cloud.fetch("/stripe/webhook", {
       method: "POST",
       body,
@@ -584,11 +718,11 @@ describe("A service as the publish script leaves it", () => {
     const published = Object.fromEntries(
       Object.entries(env).filter(([name]) => !/^(?:STRIPE_PRICE_(?!LINK)|STRIPE_MANAGED|CLOUD_SUPPORT)/.test(name)),
     ) as unknown as typeof env;
-    expect(published.STRIPE_PRICE_SCALE_MONTHLY).toBeUndefined();
-    const { items, supportEmail } = await run(offer(published));
+    expect(published.STRIPE_PRICE_STUDIO_MONTHLY).toBeUndefined();
+    const { items, supportEmail } = await run(offer(published, now()));
     expect(items.filter(({ offered }) => offered).map(({ item }) => item)).toEqual(["Link"]);
     expect(supportEmail).toBeNull();
-    expect((await run(offer({ ...published, CLOUD_SUPPORT_EMAIL: " help@example.com " }))).supportEmail).toBe("help@example.com");
+    expect((await run(offer({ ...published, CLOUD_SUPPORT_EMAIL: " help@example.com " }, now()))).supportEmail).toBe("help@example.com");
   });
 });
 
@@ -611,7 +745,7 @@ describe("A service with Stripe's test key", () => {
     await trial.cloud.env.DB.prepare("UPDATE desk SET signups_open = 1").run();
     expect((await yan.ask("GET /api/cloud/offer")).signupsOpen).toBe(false);
     expect(await boss.ask("GET /api/cloud/desk")).toMatchObject({ testPayments: true, supportEmail: null });
-    const { url } = await boss.ask("POST /api/cloud/checkout", { item: "TopUp10" });
+    const { url } = await whileOnAPlan(trial.cloud, boss.id, "TopUp10", () => boss.ask("POST /api/cloud/checkout", { item: "TopUp10" }));
     await tellAll(trial, trial.stripe.pay(sessionOf(url)).messages);
     expect(await wallet(boss)).toMatchObject({ left: 10_000_000, dayLimit: 25_000_000, dayLimitToday: 10_000_000 });
     expect(await owner.ask("GET /api/cloud/desk")).toMatchObject({ testPayments: false });

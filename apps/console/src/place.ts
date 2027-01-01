@@ -58,6 +58,10 @@ async function lookAround(signal: AbortSignal): Promise<Surroundings> {
   return { place: placeOf(live, offer !== null, knownPublic), settled: true, live, linked, offer };
 }
 
+export function takesNewPeople({ offer }: Pick<Surroundings, "offer">): boolean {
+  return offer !== null && offer.signupsOpen && !offer.stopped && offer.prices.some(({ meter, open }) => meter === "SpokenLetters" && open);
+}
+
 export const surroundings = createResource(NOT_KNOWN_YET, lookAround);
 
 export function placeForNow(): Place {

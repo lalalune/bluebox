@@ -12,9 +12,10 @@ import { writeWav } from "../src/speech/wav.vibe";
 import { OWNER_EMAIL, PUBLIC_URL, run } from "./cloud.ts";
 import { newDevice } from "./device.ts";
 import { startMail, type FakeMail } from "./fake-mail.ts";
-import { startSpeech, type FakeSpeech } from "./fake-speech.ts";
+import { startSpeech, voiceVars, type FakeSpeech } from "./fake-speech.ts";
 import { FakeComputer, startOpenCloud, type OpenCloud } from "./home.ts";
 import { Visitor } from "./people.ts";
+import { FORM, formOf, makeVoice, recording } from "./voice.ts";
 
 const BACK = "http://127.0.0.1:9/back";
 const VOICES = JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "voice_list", arguments: {} } });
@@ -26,7 +27,7 @@ let visitors = 0;
 
 beforeAll(async () => {
   [mail, speech] = await Promise.all([startMail(), startSpeech()]);
-  cloud = await startOpenCloud({ CLOUD_MAIL_API: mail.url, CLOUD_MAIL_FROM: "codes@example.com", CLOUD_SPEECH_API: speech.url });
+  cloud = await startOpenCloud({ CLOUD_MAIL_API: mail.url, CLOUD_MAIL_FROM: "codes@example.com", ...voiceVars(speech) });
   await cloud.env.DB.prepare("UPDATE desk SET links_open = 1, speaking_open = 1, listening_open = 1, signups_open = 1").run();
   await enter(OWNER_EMAIL);
 }, 60_000);
@@ -90,6 +91,9 @@ const asPerson = (who: Visitor) => ({ cookie: who.cookie, origin: cloud.address,
 const asAgent = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
 const speakLate = (key: string) => begin("/v1/audio/speech", asAgent(key), JSON.stringify({ input: "a".repeat(2_000) }));
 
+const thinkLate = (key: string) =>
+  begin("/v1/chat/completions", asAgent(key), JSON.stringify({ model: "bluebox-brain", messages: [{ role: "user", content: "Hello" }] }));
+
 async function newKey(who: Visitor, project: string): Promise<string> {
   return (await who.ask("POST /api/cloud/projects/:id/keys", { name: "Robot" }, { id: project })).body.key;
 }
@@ -98,7 +102,7 @@ async function pay(accountId: string): Promise<void> {
   const facts = { id: `pi_${accountId}`, item: "TopUp10", charged: 1000, returned: 0, disputed: false, readAt: 1 } as const;
   await run(recordPayment(cloud.env.DB, accountId, facts, Math.floor(Date.now() / 1000)));
   await cloud.env.DB.prepare(
-    "INSERT INTO plans (account_id, item, subscription_id, paid_until, as_of) VALUES (?, 'Link', ?, 4000000000, 1)",
+    "INSERT INTO plans (account_id, item, subscription_id, paid_until, as_of) VALUES (?, 'Studio', ?, 4000000000, 1)",
   )
     .bind(accountId, `sub_${accountId}`)
     .run();
@@ -174,6 +178,7 @@ describe("A request whose sender waits halfway", () => {
     const waiting = [
       speakLate(key),
       speakLate(key),
+      thinkLate(key),
       begin("/v1/audio/transcriptions", { ...asAgent(key), "content-type": "multipart/form-data; boundary=edge" }, form),
       begin(`/mcp/${linkId}`, asAgent(key), VOICES),
       begin(`/mcp/${linkId}`, asAgent(key), VOICES),
@@ -182,7 +187,7 @@ describe("A request whose sender waits halfway", () => {
     const id = (await who.ask("GET /api/cloud/account")).body.projects[0]?.keys[0]?.id ?? "";
     expect((await who.ask("DELETE /api/cloud/keys/:id", undefined, { id })).status).toBe(200);
     const asked = speech.asked.length;
-    expect(await finishAll(waiting)).toEqual(["SIGN_IN", "SIGN_IN", "SIGN_IN", "SIGN_IN", "SIGN_IN"]);
+    expect(await finishAll(waiting)).toEqual(["SIGN_IN", "SIGN_IN", "SIGN_IN", "SIGN_IN", "SIGN_IN", "SIGN_IN"]);
     expect(speech.asked).toHaveLength(asked);
     expect(await moneyLeft(account.id)).toBe(10_000_000);
     expect(computer.asks).toHaveLength(0);
@@ -190,15 +195,22 @@ describe("A request whose sender waits halfway", () => {
     computer.leave();
   }, 30_000);
 
-  test("gets no key that outlives a deleted account", async () => {
+  test("gets no key and no voice that outlives a deleted account", async () => {
     const { who, account, project } = await enter("leaving@example.com");
     await pay(account.id);
     const key = await newKey(who, project);
-    const waiting = begin(`/api/cloud/projects/${project}/keys`, asPerson(who), JSON.stringify({ name: "Later" }));
+    const { sentenceId, sentence } = (await who.ask("POST /api/cloud/voices/sentence")).body;
+    speech.hear(sentence);
+    const waiting = [
+      begin(`/api/cloud/projects/${project}/keys`, asPerson(who), JSON.stringify({ name: "Later" })),
+      begin("/api/cloud/voices", { ...asPerson(who), ...FORM }, formOf(recording(9), { sentenceId, name: "Me", agree: "yes" })),
+      begin("/api/cloud/speak", asPerson(who), JSON.stringify({ text: "Hello", voiceId: "voi_1" })),
+    ];
     await untilTheyWait();
     await cloud.env.DB.prepare("DELETE FROM plans WHERE account_id = ?").bind(account.id).run();
     expect((await who.ask("DELETE /api/cloud/account")).status).toBe(200);
-    expect(await finishAll([waiting])).toEqual(["SIGN_IN"]);
+    expect(await finishAll(waiting)).toEqual(["SIGN_IN", "SIGN_IN", "SIGN_IN"]);
+    expect(speech.voices.size).toBe(0);
     await cloud.env.DB.prepare("UPDATE api_keys SET removed_at = NULL WHERE project_id = ?").bind(project).run();
     const answer = await fetch(`${cloud.address}/v1/voices`, { headers: asAgent(key) });
     expect(((await answer.json()) as { readonly error?: string }).error).toBe("SIGN_IN");
@@ -219,6 +231,7 @@ describe("A request whose sender waits halfway", () => {
     await pay(account.id);
     const { linkId, computer, view } = await newLink(who, project);
     const key = await newKey(who, project);
+    await makeVoice(who, speech);
     const waiting = [
       begin(`/api/cloud/projects/${project}/keys`, asPerson(who), JSON.stringify({ name: "Second" })),
       speakLate(key),
@@ -228,7 +241,7 @@ describe("A request whose sender waits halfway", () => {
     await Effect.runPromise(Effect.sleep("1 second"));
     for (const { finish } of waiting) finish();
     expect(await Promise.all(waiting.map(async ({ answer }) => (await answer).status))).toEqual([200, 200, 200]);
-    expect(await moneyLeft(account.id)).toBe(10_000_000 - 60_000);
+    expect(await moneyLeft(account.id)).toBe(10_000_000 - 200_000);
     expect(computer.asks).toHaveLength(1);
     expect((await view())?.agents).toMatchObject([{ name: "Robot" }]);
     computer.leave();

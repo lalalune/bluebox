@@ -120,6 +120,16 @@ export function knock(
   });
 }
 
+export function later<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void; readonly reject: (cause: unknown) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (cause: unknown) => void = () => undefined;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
 export const pause = (ms: number) => Effect.runPromise(Effect.sleep(Duration.millis(ms)));
 
 export async function startModel(

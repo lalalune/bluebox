@@ -1,0 +1,375 @@
+.sl {
+  --foot: 104px;
+
+  height: 100svh;
+  min-height: 320px;
+  padding: 0 12px;
+  overflow: clip;
+  display: grid;
+  grid-template: calc(var(--bb-bar) - 2px) minmax(0, 1fr) var(--foot) / minmax(0, 1fr);
+  background: var(--bb-black);
+  color: var(--bb-cream);
+  font: 700 20px/1.08 var(--bb-say);
+  letter-spacing: -0.022em;
+}
+
+.sl button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sl :is(button, a):focus-visible {
+  outline: 3px solid var(--bb-orange);
+  outline-offset: 4px;
+}
+
+.sl > .bb-early {
+  grid-row: 2;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.sl-track {
+  grid-row: 2;
+  grid-column: 1;
+  position: relative;
+  border-radius: var(--round, 100px);
+  overflow: hidden;
+  background: var(--bb-black);
+  isolation: isolate;
+  contain: strict;
+  user-select: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sl-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sl-pill {
+  position: absolute;
+  left: 0;
+  touch-action: none;
+  outline: none;
+  border-radius: 999px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sl-track:has([data-held]) {
+  cursor: grabbing;
+}
+
+.sl[data-mode="call"] .sl-track {
+  cursor: default;
+}
+
+.sl:is([data-mode="answer"], [data-mode="end"]) .sl-track {
+  cursor: pointer;
+}
+
+.sl-pill:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 999px;
+  border: 4px solid var(--bb-orange);
+}
+
+.sl-pill canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.sl-pill[data-flat] {
+  background: rgb(255 255 255 / 22%);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 65%), 0 0 30px rgb(0 0 0 / 30%);
+  backdrop-filter: blur(6px);
+}
+
+.sl-arrow {
+  position: absolute;
+  left: 21%;
+  top: 50%;
+  width: 58%;
+  height: auto;
+  translate: 0 -50%;
+  display: none;
+  fill: var(--bb-cream);
+  pointer-events: none;
+}
+
+.sl-pill[data-flat]:is([data-mode="rest"], [data-mode="note"]) .sl-arrow {
+  display: block;
+}
+
+.sl-under {
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 0 calc(var(--bb-side) - 12px);
+}
+
+.sl-under > p {
+  min-width: 0;
+  text-wrap: balance;
+  font-size: clamp(22px, 2.35vw, 34px);
+}
+
+.sl-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  white-space: nowrap;
+}
+
+.sl-list {
+  display: flex;
+  gap: clamp(14px, 1.6vw, 24px);
+}
+
+.sl-list button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #b7aa92;
+  font: 600 clamp(16px, 1.3vw, 19px)/1 var(--bb-say);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  text-decoration-thickness: 2px;
+}
+
+.sl-list button:hover {
+  color: var(--bb-cream);
+}
+
+.sl-list button[aria-current] {
+  color: var(--bb-cream);
+  text-decoration: underline;
+  text-underline-offset: 7px;
+}
+
+.sl-list button[data-heard]:not([aria-current]) {
+  text-decoration: line-through;
+}
+
+.sl-name {
+  color: var(--bb-orange);
+  margin-right: 0.45em;
+}
+
+.sl-name[data-who="Bluebox"] {
+  color: #7da2ff;
+}
+
+.sl-under small {
+  display: block;
+  margin-top: 7px;
+  color: #cbbea6;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.sl-come {
+  animation: sl-come 0.16s ease-out;
+}
+
+@keyframes sl-come {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.sl-shine {
+  color: transparent;
+  background: linear-gradient(100deg, #8f8371 0 40%, #fff 50%, #8f8371 60% 100%) 0 0 / 300% 100%;
+  background-clip: text;
+  animation: sl-shine 2.8s linear infinite;
+  margin-right: 0.2em;
+}
+
+@keyframes sl-shine {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+.sl .sl-next {
+  gap: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #a4977d;
+  color: var(--bb-black);
+}
+
+.sl .sl-next::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bb-cream);
+  transform-origin: 0 50%;
+  animation: sl-fill var(--read) linear both;
+}
+
+.sl .sl-next[data-rests]::before {
+  animation-play-state: paused;
+}
+
+@keyframes sl-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (width <= 719px) {
+  .bb:not([data-open]):has(.sl) .bb-brand {
+    display: none;
+  }
+}
+
+@media (width <= 1100px) {
+  .sl-side {
+    gap: 18px;
+  }
+}
+
+@media (width <= 860px) {
+  .sl {
+    --foot: 132px;
+
+    padding: 0 8px;
+  }
+
+  .sl-under {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 calc(var(--bb-side) - 8px);
+  }
+
+  .sl-under > p {
+    min-height: 2.16em;
+    display: flow-root;
+    align-content: center;
+    font-size: 21px;
+  }
+
+  .sl-side {
+    justify-content: space-between;
+    min-height: 48px;
+    gap: 10px;
+  }
+
+  .sl-list {
+    gap: 13px;
+  }
+
+  .sl .bb-go {
+    padding: 0 18px;
+  }
+}
+
+@media (width <= 480px) {
+  .sl .bb-go {
+    padding: 0 14px;
+    font-size: 17px;
+  }
+
+  .sl .sl-next {
+    padding: 0 26px;
+  }
+
+  .sl-what {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+@media (width <= 370px) {
+  .sl-list {
+    gap: 10px;
+  }
+
+  .sl-list button {
+    font-size: 15px;
+  }
+
+  .sl .bb-go {
+    padding: 0 11px;
+    font-size: 15px;
+  }
+
+  .sl .sl-next {
+    padding: 0 20px;
+  }
+}
+
+@media (width <= 350px) {
+  .sl-list {
+    gap: 8px;
+  }
+
+  .sl-list button {
+    font-size: 14px;
+  }
+
+  .sl .bb-go {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+}
+
+@media (height <= 480px) and (aspect-ratio >= 11 / 10) {
+  .sl {
+    --foot: 62px;
+  }
+
+  .sl-under {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sl-under > p {
+    min-height: 0;
+    font-size: 19px;
+  }
+
+  .sl .bb-go {
+    height: 42px;
+    font-size: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl *, .sl *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .sl-shine {
+    color: inherit;
+    background: none;
+  }
+
+  .sl .sl-next {
+    background: var(--bb-cream);
+  }
+}

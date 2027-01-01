@@ -9,6 +9,7 @@ export interface StopAsk {
   readonly detail: string
 }
 export type MacLine = "gone" | "still-there" | "cannot-see"
+export type MacCallSign = "end-button" | "banner" | "nothing" | "cannot-see"
 export type PhoneUi = (args: readonly string[]) => Promise<Readonly<Record<string, unknown>> | undefined>
 
 export interface CallStopSignal {
@@ -27,7 +28,7 @@ export const MAC_STILL_ON_THE_LINE = `${STILL_ON_THE_LINE}: Bluebox stopped talk
 export const CARRIER_STILL_ON_THE_LINE = `${STILL_ON_THE_LINE}: the voice is off, but the phone company has not confirmed the hang-up. Check the other phone or your carrier's page.`
 export const CANNOT_HANG_UP_MESSAGE =
   "Bluebox will not start a call it cannot end. Let BlueboxHelper press End for you first: run \"pnpm bluebox setup --open accessibility\" and switch BlueboxHelper on."
-export const HELPER_VERSION = 2
+export const HELPER_VERSION = 3
 export const HELPER_TOO_OLD_MESSAGE = `This BlueboxHelper is from an older Bluebox and cannot close the Call banner when you press stop. Build it again with: bash "${resolveNativeFile("setup-voice-env.sh")}" --rebuild-helper. Then switch BlueboxHelper on under System Settings, Privacy & Security, Accessibility.`
 
 const STOP_POLL_MS = 150
@@ -114,7 +115,7 @@ export effect function untilCallStop(
     if (record?.outcome === "hung-up-by-hand") {
       return { reason: "hung up by hand", hungUpByHand: true }
     }
-    if (store.lastStop() !== stopsAtStart || (try store.policyMachine.get()).killSwitch) {
+    if (store.lastStop() !== stopsAtStart) {
       return { reason: "stop all", hungUpByHand: false }
     }
     if (record?.outcome === "stop-requested") {
@@ -165,12 +166,12 @@ export effect function whyMacLineCouldNotEnd(phoneUi: PhoneUi | undefined): stri
   return seen?.trusted === true ? undefined : CANNOT_HANG_UP_MESSAGE
 }
 
-export effect function lookAtMacLine(phoneUi: PhoneUi): MacLine {
+export effect function lookForMacCall(phoneUi: PhoneUi): MacCallSign {
   const seen = tryPromise(() => phoneUi(["status"])) catch () => undefined
   if (seen === undefined || seen.ok !== true) {
     return "cannot-see"
   }
-  return showsEndButton(seen) ? "still-there" : "gone"
+  return showsEndButton(seen) ? "end-button" : showsCallBanner(seen) ? "banner" : "nothing"
 }
 
 export effect function hangUpMacLine(phoneUi: PhoneUi | undefined, watch?: MacLineWatch): MacLine {

@@ -1,152 +1,103 @@
-# Running Bluebox Yourself, and Hosting It
+# Hosted Bluebox
 
-Bluebox is MIT-licensed, all of it, including the hosted service. Running it yourself is free and complete. It needs no account and never calls us.
+A person copies their own voice and types what it says. The same voice can also talk on the phone: calls go out over the person's own iPhone, and Bluebox listens, thinks and speaks. All of that runs online, in [`apps/cloud`](../apps/cloud). Nothing has to be downloaded to hear, think or speak.
 
-**Where hosting stands:** the hosted service is in `apps/cloud`. It works from sign-up to deleted account on one computer, with stand-ins for Stripe, email and the speech model. It has never run on Cloudflare, never talked to the real Stripe and never sent a real email. It is not open and nothing is for sale.
+**Where it stands:** it works from sign-up to deleted account on one computer, with pretend versions of the voice, the ears, the brain, Stripe and email. It has never run online. The voice, the live ears and the brain were tried with real keys on one Mac. It is not open, and nothing is for sale.
+
+- [What runs where](#1-what-runs-where)
+- [What it costs](#2-what-it-costs)
+- [What it promises](#3-what-it-promises)
+- [Try it on your own computer](#4-try-it-on-your-own-computer)
+- [Put it online](#5-put-it-online)
+- [How it is built](#6-how-it-is-built)
+- [What is not done](#7-what-is-not-done)
 
 ---
 
-## 1. Run it yourself
+## 1. What runs where
 
-| | Run it yourself | Let us run it (when it opens) |
+| Part | Who does it | Where |
 | --- | --- | --- |
-| Price | Free | 15 minutes of calls free, then $0.09 a minute. Links from $5 a month, top-ups from $10 |
-| Account | None | An email address |
-| Where sound goes | Stays on your computer, unless you set up a cloud voice | Passes through our service and Cloudflare. We do not store it |
-| Fast local voices | Yes, on an Apple Silicon Mac | No. Hosted speech uses a different English voice |
-| Copying your own voice | Yes, with consent | Yes, one copy, from your recorded yes |
-| Practice calls | Yes | Through a link to your own Bluebox |
-| Real calls | Yes, after your yes in your Mac's own window | Yes |
-| An address your online agents can reach | You set up your own tunnel | Yes, a link |
-| Has to be awake | Your computer | Your computer for a link. Not for calls or hosted speech |
+| Voice | Cartesia, Sonic 3.6 | Online |
+| Ears | In a call Ink 2 at Cartesia, live. For files, and as the spare in a call, Whisper at Cloudflare | Online |
+| Brain | gpt-oss-120b, at Cloudflare. The owner can pick Cerebras, which runs the same model | Online |
+| Accounts, money, pages | Our own code at Cloudflare. Stripe takes the payments | Online |
+| The phone line, dialing, hanging up, the address book, stopping | The Bluebox program | The person's own Mac |
 
-`bluebox serve` is for one person on their own computer. `bluebox console` opens the Control Panel and hands your browser its key. The Control Panel, the relay and the page that approves an agent answer only that computer, also when a tunnel is in front of it. From outside, an agent reaches `/mcp` and the speech addresses, and only with the token of an agent you approved. A plain TCP tunnel can hide where a visitor comes from, so do not use one. It has no hosted mode and refuses to start with `BLUEBOX_MODE=hosted`.
+There is one address for everything: `https://blueboxphone.com`. The pages, the accounts and the addresses for programs are all there.
 
-Two ways to start, both in the [README](../README.md#run-it-yourself): the one-line install in [`scripts/install.sh`](../scripts/install.sh) for a Mac or Linux, and a container with [`compose.yaml`](../compose.yaml). The container publishes its port to `127.0.0.1` only. Real calls need a Mac: on Linux and in the container there are voices and practice calls. The container also has no voices that need an Apple chip, no voice copying, no microphone or loudspeaker and no Mac contacts.
+The program on the Mac is free and small. It has no voice, no ears and no brain of its own. It needs a Bluebox key, which the person makes on the website and enters once with `bluebox key add`. Without a key it calls nobody and says where to get one. How to install it is in the [README](../README.md#start).
+
+The code is open (MIT), also the code of the hosted service. Anybody may run the whole service for themselves, with their own accounts at Cartesia, Cloudflare and Stripe. The steps are the same as in [Put it online](#5-put-it-online).
 
 ---
 
-## 2. The hosted service
+## 2. What it costs
 
-### What it sells
+**Your first call is free. Then from $9 a month.** The free call lasts at most three minutes and speaks with a ready voice. It needs no card. Each email address and each Mac gets one. When it reached nobody it is still there, for three tries at most. All free calls together cost us at most $10 a day, until the owner changes that. The rules are in [`spec/cloud/free.md`](../spec/cloud/free.md). There is no free plan. Prices are written once, in [`spec/core/plans.md`](../spec/core/plans.md), and `bluebox billing plans` prints them without going online.
 
-Prices are written once, in [`spec/core/plans.md`](../spec/core/plans.md). An item is for sale only when its Stripe price is set and the owner has switched on what it buys.
+| Plan | Price | Voices | If you only type | If you only call |
+| --- | ---: | ---: | --- | --- |
+| Starter | $9 a month | 1 | about 90 minutes | about 128 minutes |
+| Creator | $19 a month | 3 | about 190 minutes | about 271 minutes |
+| Studio | $39 a month | 10 | about 390 minutes | about 557 minutes |
 
-| Item | Price | What you get |
-| --- | ---: | --- |
-| Link | $5 a month | One address that lets online agents use the Bluebox on your own computer. 100,000 requests and 10,000 minutes in use a month, then it pauses. A minute counts when an agent uses the link in it |
-| Pro | $20 a month | One link, plus $20 to spend each month |
-| Top-up | $10 or $25 | Money to spend. No plan needed |
-| Scale | $60 a month | Five links, plus $60 to spend. Not for sale yet |
-| Top-up | $100 | Not for sale yet |
+Each plan gives its whole price as money to spend. What is not spent stays and never expires. A top-up adds $10 or $25. Only somebody with an open plan that has a voice can buy one.
 
 | Use | Price |
 | --- | ---: |
-| Speaking | $0.03 for 1,000 letters |
-| Listening to a file | $0.006 a minute, counted by the second |
+| Speaking | $0.10 for 1,000 letters, which is about a minute |
+| Listening | $0.0108 a minute, counted by the second |
+| Thinking | $0.002 for 1,000 tokens, which are about 750 words |
 
-Money to spend does not expire. $20 paid shows as $20.
+**A call minute costs about 7 cents.** In a usual minute Bluebox says six short answers (4 cents), listens all the time (1.1 cents) and thinks (1.4 cents). The pages round that up. A call in which Bluebox talks all the time costs about 13 cents a minute. The phone line is the person's own, so we charge nothing for it.
 
-### Rules that are proved
+**Before paying**, a person has the free call, and can copy one voice and hear it say one fixed sentence. Typing, saving a sound, more calls and everything else with a key need a plan with money left.
 
-Each of these is written in `spec/` and proved by `pnpm check`.
+Two things have a price and are not offered: the $100 top-up, and Link. Link is $5 a month for one web address through which online agents reach the Bluebox on a person's own computer. It can be sold when the owner opens links.
 
-- **Pay first.** A job that the wallet cannot cover is refused before any work starts. Used money can never pass paid money.
-- **Count once.** A payment is known by its Stripe payment id. A message that comes twice, late or in the wrong order changes nothing.
-- **Charge only finished work.** The highest price is set aside, the real price is charged after the work succeeds, and the rest goes back.
-- **Refunds and disputes come back out.** An open dispute takes the whole payment out and refuses new work.
-- **Limits.** $25 a day for each account, $10 a day until seven days after its first payment, two jobs at the same time, and $50 a day for all customers together until the owner changes it. A job that failed costs the customer nothing, but it counts in those $50, because Cloudflare may bill it. An account with 100 failed jobs on one day waits until the next day. What a link used in a month stays with the account when the link is removed.
-- **One switch stops everything.** The next job after it is refused, and nobody new can open an account.
+---
+
+## 3. What it promises
+
+These rules are written in [`spec/`](../spec) and proved by `pnpm check`.
+
+**Money**
+
+- **One free call, then pay first.** After the free call, work that the money does not cover is refused before it starts.
+- **The free call ends politely.** Our service counts the three minutes, not the Mac. Then Bluebox says goodbye and hangs up. Somebody with bad will can still get more than one: three short calls with a changed program, or a new one with a new address and a fresh folder. That is why each free call and each day has a limit in money.
+- **Only what arrived costs something.** The highest price is set aside, the real price is charged when the work is done, and the rest goes back. When a sound breaks off, only the parts that were heard are paid. Who leaves in the middle pays for the parts that were already being made. A draft that a call throws away is free. When an answer of the brain breaks off, the question and the words that were sent are paid. A sound or an answer of which nothing arrived is free.
+- **Each payment counts once**, also when Stripe tells us twice, late or in the wrong order.
+- **Refunds and disputes take the money back out.** An open dispute stops new work. A full refund or a lost dispute also ends the plan at Stripe at once. A part refund ends it with the month that was paid, so nobody is charged again after getting money back.
+- **Limits.** $25 a day for each account, and $10 a day until seven days after its first payment. The person can choose less. Four jobs at the same time, because one call listens, thinks and speaks at once. $200 a day for all customers together, until the owner changes it. Free calls are not in it, they have their own $10 a day. Work that fails costs the customer nothing, and only what it cost us stays in those limits. A program that drops a lot of work waits for 15 minutes, then longer, but never in the middle of a call and never because of our own failures.
+
+**Voices**
+
+- **Ready voices from the first day.** Five public voices of Cartesia speak for everybody who has a plan, in calls and for typed text, and in the free call. Nobody has to copy a voice first.
+- **Copies only of your own voice.** A person reads a fresh sentence with three random words out loud and agrees, and then a short text with five more. The ears listen to the first 40 seconds, in one channel, and only the part in which both were really read, and which sounds like the person who said the random words, goes to Cartesia. The comparison allows for accents and small slips. It makes copying somebody else hard. It cannot make it impossible.
+- **Nobody else can use it.** Somebody else's voice gets the same answer as one that does not exist.
+- **Gone means gone.** A deleted voice stops at once, and we ask Cartesia again until it is deleted there too. Without a plan a voice goes after 7 days, with a plan 30 days after the last paid day.
+
+**Calls and keys**
+
+- **Calls stay in the person's hands.** The hosted service cannot dial. Only the program on the person's own Mac can, when the person or an AI app they connected starts it. Stop ends everything at once. The rules are in [`spec/policy`](../spec/policy/index.md) and [`spec/call`](../spec/call/index.md).
+- **A call does not end in silence.** When the money runs out, Bluebox says goodbye and hangs up.
+- **A removed key does nothing any more**, also for work that began before it was removed.
+- **What is said is not kept.** We store how many letters, seconds and tokens were used. Never the words, never the sound.
+
+**The owner**
+
+- **Everything starts closed:** sign-ups, speaking, listening, links and free calls. Thinking opens and closes with speaking.
+- **People can get in line.** While sign-ups are closed a person leaves an address, once. On `/desk` you let the next ten in with one press, or invite one address. Each gets one mail, and a link in it takes the address away.
+- **One yes.** Nobody opens an account without ticking that they are 18 or older and agree to the terms and the privacy page. The day and the version are kept.
+- **Never call again.** A number that said so to one Bluebox is called by none. You can add one on `/desk` when somebody writes to you. The service keeps only a keyed fingerprint of it.
+- **A voice that should not exist.** Put the account on hold on `/desk`, then delete its voices there.
+- **One switch stops everything.** The next job after it is refused.
 - **A hold stays.** Somebody who deletes an account that is on hold or owes money finds the hold again under the same email.
-- **A private voice stays at home.** An agent on a link does not see it and cannot speak with it.
-- **Your calls stay at home.** An agent on a link sees only the calls it prepared itself, and never what was said in them. It hears a call only while it runs, when you allowed that.
-- **A removed key does nothing any more.** That is also true for a request that began before the key was removed and ended after it.
-- **Dialing, copying a voice and reading contacts never pass a link.** A real call still needs your yes in your Mac's own window.
-- **Sign-ups start closed.** Only the owner can sign in until sign-ups are opened.
 
-### How it is built
+---
 
-One Cloudflare Worker in `apps/cloud`, meant for `cloud.blueboxphone.com`. The public site stays separate, so a fault in the service cannot take the site down.
-
-| Part | Where | What it keeps |
-| --- | --- | --- |
-| Accounts, keys, projects, wallet lines, orders | D1, [`apps/cloud/migrations`](../apps/cloud/migrations) | Hashes of keys and sessions, never the keys |
-| One object for each link | Durable Object `Box` | The connection, approved agents, this month's counters. No text, no sound |
-| Cards, invoices, tax, cancelling | Stripe | We never see card numbers |
-| Speech | Cloudflare Workers AI | Nothing after the answer |
-
-The Mac program, the website and the service share one contract, [`packages/core/src/cloud.vibe`](../packages/core/src/cloud.vibe): prices, limits, every browser request with its answer, link messages, and the words for every refusal.
-
-| Address | Who may use it |
-| --- | --- |
-| `/api/cloud/offer`, `/codes`, `/sessions`, `/passkeys/challenge`, `/passkeys/sign-in` | Anyone |
-| `/api/cloud/account`, `/projects`, `/keys`, `/links`, `/asks`, `/wallet`, `/checkout`, `/portal` | A signed-in person, from our own pages only |
-| `/api/cloud/desk` | The owner |
-| `/api/cloud/links/claim`, `/link/<link>` | A person's own Bluebox |
-| `/mcp/<link>` and its sign-in pages under `/oauth/<link>` | An agent the person approved |
-| `/v1/voices`, `/v1/audio/speech`, `/v1/audio/transcriptions` | A key, see "Hosted speech" below |
-| `/stripe/webhook` | Stripe, checked by signature |
-
-A payment message from Stripe is only a doorbell. The service checks its signature, reads the payment back from Stripe and stores that answer. The credit comes from our price list, never from the amount in the message, so tax and other currencies cannot become money to spend.
-
-### Hosted speech
-
-A key is made on `/account`. Send it with each request:
-
-```sh
-curl https://cloud.blueboxphone.com/v1/audio/speech -H "Authorization: Bearer YOUR_KEY" \
-  -d '{"voice": "luna", "input": "Hello"}' -o hello.wav
-curl https://cloud.blueboxphone.com/v1/audio/transcriptions -H "Authorization: Bearer YOUR_KEY" -F file=@hello.wav
-```
-
-- **Voices:** asteria, luna, stella, athena, hera, orion, arcas, perseus, angus, orpheus, helios, zeus. All speak English. Names from other services, such as "alloy", do not work.
-- **Limits:** up to 2,000 letters in one request, and sound files up to 10 MB.
-- **Sound:** WAV only. A file you send must have 16 bits, one or two channels and 8,000 to 48,000 samples a second.
-
-A refusal says which part is wrong.
-
-### Hosted calls
-
-A signed-in person writes a number and a task on `/calls`, and the service makes the call. The rules are in [`spec/core/plans.md`](../spec/core/plans.md), "Story: Call as myself with fifteen minutes free".
-
-- **Time:** each mailbox gets 15 free minutes once. After that a call costs $0.09 a minute from the money paid in. A call needs one minute covered, lasts at most 30 minutes, and one runs at a time.
-- **Numbers:** ordinary numbers in the United States and Canada. Emergency, premium and short numbers are refused.
-- **What it says first:** every call opens by saying that an AI assistant is calling and that the call is recorded.
-- **Recordings:** Twilio records each call. Bluebox keeps the recording only for a call whose opening was spoken, and deletes any other at Twilio. Only the person who asked for the call can play it, at `GET /api/cloud/calls/:id/recording`, and deleting the account deletes the recordings at Twilio.
-- **Trying a voice without an account:** `/clone-your-voice` copies a visitor's voice from a recording with the same spoken sentence, lets them talk with the copy for two minutes (`POST /api/cloud/demo`, `POST /api/cloud/demo/:id/say`), then deletes the copy at Cartesia. A visitor gets three tries a day and the service two hundred. A trial copy never makes a call.
-- **Voices:** the ready-made voices, or a copy of the person's own voice. A copy is made only from a recording in which the person says "I agree that Bluebox may copy my voice." The person can delete it, and deleting the account deletes it too.
-- **How it is built:** Twilio carries the call and sends the sound to a Durable Object for that call. Cloudflare's speech model turns what the other side says into text, Claude chooses the answer, and Cloudflare's voices or Cartesia (for a copied voice) speak it. Twilio's own time limit ends a call when the covered time is used.
-- **Settings:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `ANTHROPIC_API_KEY` and, for copied voices, `CARTESIA_API_KEY`, all as secrets. Then open "Calls" on `/desk`.
-
-None of this has run against real Twilio, Cartesia or Anthropic yet. The tests use stand-ins at those three addresses.
-
-### The pages
-
-[`apps/console`](../apps/console) is built once and served in three places: by `bluebox serve`, on the public site and by the hosted service. A page finds out where it is by asking its own address, following [`spec/console/index.md`](../spec/console/index.md):
-
-- A Bluebox answers: it is a person's own copy. It sells nothing, links to no service and does not ask what is for sale.
-- A complete offer answers: it is the hosted service. Only here are there accounts and buying buttons, and only for what is for sale at that moment.
-- Neither answers: on our known public addresses it is the public site, with prices and at most one link to the hosted service. Any other address counts as a person's own copy.
-
-| Page | For |
-| --- | --- |
-| `/#pricing` | The prices, on the front page. The old `/prices` address leads there |
-| `/run` | The guide to running it yourself |
-| `/sign-in` | Signing in or signing up, with an emailed code or a passkey |
-| `/account` | Money left, the stop button, links, agents, keys, charges, passkeys, deleting the account |
-| `/calls` | Free and paid minutes left, a new call, the copy of your voice, and what was said in each call |
-| `/billing` | The plan, buying, Stripe's own page for cards and cancelling, and the daily limit. Stripe sends people back to `/billing?session=…` |
-| `/approve/<ask>` | Allowing or refusing one agent on one link |
-| `/desk` | The owner's switches, limits, accounts on hold and notes about things that need a person |
-| `/terms`, `/privacy` | Drafts. A lawyer has to read both, and the legal name and support address are missing |
-
-To see all of them without a service, a database or Stripe, run `pnpm --filter @bluebox/console exec vite --mode stand-in`. It uses a small stand-in with invented data. The sign-in code is `ABCD-2345`.
-
-### Settings
-
-All of them are in [`.env.example`](../.env.example) with empty values. The two Stripe secrets go to Cloudflare as secrets. To try real Stripe pages on your own computer, `node scripts/setup-stripe.mjs --local` saves a test key and the price ids in `apps/cloud/.dev.vars`, which git ignores. It never saves a live key there. `CLOUD_STRIPE_API`, `CLOUD_MAIL_API` and `CLOUD_SPEECH_API` are for tests and accept only an address on `127.0.0.1`.
-
-### Try all of it on your own computer
+## 4. Try it on your own computer
 
 ```sh
 pnpm install --frozen-lockfile
@@ -154,143 +105,263 @@ pnpm build
 pnpm --filter @bluebox/cloud run try
 ```
 
-This starts the real service at `http://localhost:5340` and a second page at `http://127.0.0.1:5341` that plays the world outside: the letters with sign-in codes, a Stripe page without a card, refunds and disputes, a pretend computer with its own Bluebox, and an online agent. It uses the ports 5340 to 5347. Nothing leaves your computer, and everything is deleted when you stop it.
+This starts two pages:
 
-`pnpm --filter @bluebox/cloud run walk` goes the whole way by itself in a browser: sign up, buy, connect a computer, let an agent in, speak, reach the limit, a refund, a dispute, delete the account, come back. It needs a test browser. Get it once with `pnpm --filter @bluebox/cloud exec playwright install chromium`. With `--pictures /full/path/to/a/folder` at the end it saves a picture of every screen, in two sizes, light and dark.
+- `http://localhost:5340` is the real service.
+- `http://127.0.0.1:5341` is the world outside: letters with sign-in codes, a Stripe page without a card, refunds and disputes, a pretend computer, an online agent, and a program with a key. That program speaks a text, or does one round of a call: it listens, thinks and speaks, with the same code as the program on the Mac.
 
-To run only the Worker, with your own settings in `apps/cloud/.dev.vars`:
+Sign in as `owner@example.com` first and open the switches on `/desk`. Nothing leaves your computer, and everything is deleted when you press Ctrl-C. The voice is a short tone, the ears believe every sentence, and the brain always gives the same answer.
+
+It uses the ports 5340 to 5347. `TRY_PORT=5440` in front of the command moves all eight, so that two can run side by side.
+
+**From your phone.** A phone gives a page the microphone only at an `https://` address. Let something forward two such addresses to the ports 5340 and 5341, for example Tailscale Serve, and name them:
+
+```sh
+TRY_SERVICE=https://my-mac.example.ts.net:8443 TRY_OUTSIDE=https://my-mac.example.ts.net:8444 \
+  pnpm --filter @bluebox/cloud run try
+```
+
+Do this only inside your own network. Everybody who can open the second address can read the sign-in codes.
+
+**With a real voice or brain.** Set `CLOUD_VOICE_KIND`, `CLOUD_VOICE_API` and `CLOUD_VOICE_KEY`, or the ones for the brain, in your terminal before you start it. They are explained in [`.env.example`](../.env.example). Then your voice and your words go to that company, and it costs money there. The ears stay pretend.
+
+**All of it by itself.** `pnpm --filter @bluebox/cloud run walk` goes the whole way in a browser: sign up, copy a voice, pay, type, make a key, one round of a call, a refund, connect a computer, let an agent in, a dispute, delete the account, come back. It needs a test browser. Get it once with `pnpm --filter @bluebox/cloud exec playwright install chromium`. With `--pictures /full/path/to/a/folder` at the end it saves a picture of every screen, in two sizes, light and dark.
+
+**Only the pages.** `pnpm --filter @bluebox/console exec vite --mode stand-in` shows them with invented data. The sign-in code is `ABCD-2345`.
+
+**Only the service**, with your own settings in `apps/cloud/.dev.vars`:
 
 ```sh
 pnpm --filter @bluebox/cloud run migrate:local
 pnpm --filter @bluebox/cloud run dev:cloud
 ```
 
-[`wrangler.jsonc`](../apps/cloud/wrangler.jsonc) is for local use only and has no speech model in it.
+---
 
-### Put it online
+## 5. Put it online
+
+Steps that only the owner can do start with **You**. Nothing opens by itself, and no step makes a phone ring.
+
+One program does the rest, [`scripts/cloud.mjs`](../scripts/cloud.mjs). Without a word behind it, it lists what it can do. It works only from the Cloudflare sign-in of the owner, and asks before it changes something. Only `stop` does not ask.
+
+### Before the first time
+
+1. **You:** if you pick Cerebras for the brain, ask there first: it says that its pay-as-you-go plan is not for production.
+2. **You:** let a lawyer read `/terms` and `/privacy`. Both are drafts.
+3. **You:** at Cartesia, take a paid plan (the free one copies no voices). Switch off training on your data before the first voice goes in. Switch on extra use, or Bluebox goes silent when the plan is used up. Then make a key.
+4. **You:** at Cloudflare, take the Workers Paid plan, $5 a month, and set a spending alert. Then:
+   - Storage, R2: switch it on. It asks for a card and costs nothing up to 10 GB. The daily copy of the database goes there.
+   - Email Service, Email Sending, Onboard Domain, `blueboxphone.com`. This adds DNS records under `cf-bounce` and, if there is none yet, a DMARC record that tells others to refuse mail that only pretends to come from you. Add your own address as a verified destination.
+   - `blueboxphone.com`, SSL/TLS, Edge Certificates: switch on "Always Use HTTPS". Today the address also answers without a lock.
+
+The older website stays where it is (Cloudflare Pages, project `bluebox-voice`). Do not take the address off it.
+
+**Try the real keys first.** Nothing goes online for it. It costs about 20 cents, asks for the keys in hidden prompts and never saves them:
 
 ```sh
-node scripts/deploy-cloud.mjs --owner you@example.com
+node scripts/first-real-test.mjs
 ```
 
-[This script](../scripts/deploy-cloud.mjs) is a dry run. It builds, checks the pages for private data, lists what it would make, and lets wrangler pack the service without sending it. `--publish` does it, only from the Cloudflare sign-in that you name with `--owner`, and only after you type "publish". That address also becomes the owner of the service. It opens nothing and sets no secret. To run the service for yourself, change the names in `TARGET` at the top.
+[This script](../scripts/first-real-test.mjs) tests the voice, the brain, the ears and one whole call without a phone. Then it writes one page with the times and the money that says Go or Not yet. After a Go it can lead you through the first real call, to a second phone of your own. `--plan` shows all of it and sends nothing.
 
-| What it makes | Cost when nobody uses it |
-| --- | ---: |
-| Worker `bluebox-cloud` with the pages, and a timer every five minutes | $0 |
-| Database `bluebox-cloud` (D1) | $0 |
-| Object class `Box` (Durable Objects) | $0 |
-| Address `cloud.blueboxphone.com` with its DNS record and certificate | $0 |
+### Publish
 
-All of it fits in Cloudflare's free plan while only the owner uses it. The owner has one link without a plan, so you need no Stripe to use your own service: open links on `/desk`, then make a link on `/account`. The free plan has two limits that matter: it sends email only to addresses you verified yourself, and it stops a request after 10 milliseconds of computing. We have not measured if that is enough. **Before other people can sign in, the account needs the Workers Paid plan, $5 a month.** It includes 3,000 emails a month. Set a spending limit there too.
-
-**Before the first publish**, in the Cloudflare dashboard: Email Service, Email Sending, Onboard Domain, `blueboxphone.com`. This adds DNS records under `cf-bounce` and, if there is none yet, a DMARC record that tells others to refuse mail that only pretends to come from you. Add your own address as a verified destination.
-
-Then add one rate limiting rule for the zone: Security, Security rules, Rate limiting rules. When the hostname is `cloud.blueboxphone.com` and one address sends more than 100 requests in 10 seconds, block it for 10 seconds. The service has its own limits, but each request that it refuses still costs a little. This rule stops a flood before it reaches the service.
-
-**After the first publish**, sign in on `/desk` and add a passkey on `/account`. One address gets at most 15 codes a day, so a stranger who asks for codes in your name could keep you out for a day. A passkey still works then. A new key or passkey needs a sign-in from the last hour.
-
-**To sell.** Try it with Stripe's test keys first. While a test key is in, only you can buy and sign-ups cannot open, so nobody gets real speech for a test card. The owner page says "Payments are tests". Before you change to the live keys, delete the test database with `npx wrangler d1 delete bluebox-cloud` and publish again, which makes an empty one. Stripe's test customers do not exist with live keys.
-
-1. Run this and paste your Stripe test key. The key stays hidden:
+5. Look at the plan. This sends nothing:
 
    ```sh
-   node scripts/setup-stripe.mjs --webhook https://cloud.blueboxphone.com --put
+   node scripts/cloud.mjs plan --owner you@example.com
    ```
 
-   [This script](../scripts/setup-stripe.mjs) makes what is missing in Stripe: one product with one price for each thing you sell (Link $5 a month, Pro $20 a month, top-ups $10 and $25 once) and the webhook with the messages the service listens to. Run it again and it changes nothing. `--put` hands the two secrets to Cloudflare. It takes only a test key, until you add `--live`.
-2. It prints the price ids. The prices must stay the same as in [`spec/core/plans.md`](../spec/core/plans.md), or nobody can buy them.
-3. Stripe shows the secret of a webhook only once. If you lost it, delete the webhook in Stripe and run the script again.
-4. In the Cloudflare dashboard, add the price ids as variables of the Worker: `STRIPE_PRICE_LINK_MONTHLY`, `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_TOPUP_10`, `STRIPE_PRICE_TOPUP_25`. Leave one out and that thing is not sold. People who already have that plan keep it. To change a price id, write the new one first and keep the old one after a comma. Add `CLOUD_SUPPORT_EMAIL` with the address customers can write to. A later publish keeps all of them.
-5. Buy a Link with your own card and give the money back in Stripe. That is the first real proof. For this, open links on `/desk`.
-6. On `/desk`, open links or speech, then sign-ups. Hosted speech also needs `--speech` when you publish.
-7. Change the texts that say hosting is not open: "What Is Free, and What We Host" and "Hosting" in the [README](../README.md) and "Hosted links" in [`SKILL.md`](../skills/bluebox/SKILL.md).
+   It builds, checks the pages for private data and missing files, and lists what it would make and what that costs. It remembers the address, so later you leave `--owner` out.
 
-**When something is wrong:** press "Stop everything" on `/desk`. It refuses all paid work, hangs up all links and lets nobody new in. Money, cards and plans stay as they are. An account on hold can still be charged by Stripe each month, so cancel its plan in Stripe if you do not want it back. `npx wrangler delete --name bluebox-cloud` takes the service offline and keeps the database.
+   The brain is at Cloudflare and needs no key. For Cerebras add `--brain cerebras`, at every publish, because each one sets it again. Neither ever steps in for the other.
+6. **You:** run `npx wrangler login`, then `node scripts/cloud.mjs publish`, and type "publish". Your sign-in address also becomes the owner of the service. Commit first: it refuses changes that are not committed.
 
-### What is not done
+   It makes the database and the store, brings the database up to date, puts the service online and walks the way of a stranger. The older website is replaced in one moment, see [below](#how-the-older-website-is-replaced).
+7. **You:** wait for the first mail, "Bluebox today". It comes within five minutes. If it does not, the email part of step 4 is not right, and nobody can sign in. Then sign in on `/desk` and add a passkey on `/account`. One address gets at most 15 codes a day, so a stranger who asks for codes in your name could keep you out for a day. A passkey still works then.
+8. **You:** in Cloudflare, add one rate limiting rule (Security, Security rules): when the hostname is `blueboxphone.com` and one address sends more than 100 requests in 10 seconds, block it for 10 seconds.
+9. **You:** put in the key from Cartesia, from the folder `apps/cloud`. The command asks for it and does not show it:
 
-- No real Stripe, Cloudflare or email yet. Everything above was tried with stand-ins.
-- No protection against robots at sign-up beyond limits: for each visitor, for each mailbox (a plus sign or dots in the address do not make a new one), 200 letters a day to new people and 1,000 a day in all. The owner page tells you when a limit for the day is reached. Add a robot check, such as Cloudflare Turnstile, before you open sign-ups widely.
-- A person on hold can still come back with another email address. A rule in Stripe Radar can catch the same card.
-- The passkey check is our own code. Somebody else should review it.
-- Nobody can move from Link to Pro directly. They cancel and wait until the paid month ends.
-- The terms and the privacy page are drafts.
+   ```sh
+   npx wrangler secret put CLOUD_VOICE_KEY --name bluebox-cloud
+   ```
+
+   Only if you picked Cerebras, do the same with `CLOUD_BRAIN_KEY` and the key from there.
+
+   Then make the secret for the list of numbers that nobody calls again. This makes it and puts it in without showing it. Do it once and never again, because with a new secret the old list is empty:
+
+   ```sh
+   openssl rand -hex 32 | npx wrangler secret put CLOUD_NEVER_KEY --name bluebox-cloud
+   ```
+10. **You:** in the Cloudflare dashboard, add the variable `CLOUD_SUPPORT_EMAIL` with the address customers can write to.
+11. See what is still missing, each by its name. It never shows a value:
+
+    ```sh
+    node scripts/cloud.mjs check
+    ```
+
+The script sets the other addresses. All names are in [`.env.example`](../.env.example). To run the service at your own address, change the names in `TARGET` at the top of [`scripts/deploy-cloud.mjs`](../scripts/deploy-cloud.mjs).
+
+Finding a number needs a second database, `bluebox-places`, with a list of American places. While it is not there, or empty, finding is closed and says so. Everything else works. When it is loaded, publish again and set the variable `CLOUD_FIND_KIND` to `overture`.
+
+### How the older website is replaced
+
+A Worker route is a rule in front of an address. Publishing sets one, `blueboxphone.com/*`, only after the new pages are uploaded. From then on the new service answers, and the older website still stands behind it. So there is no minute without a page and no wait for DNS or a certificate. `node scripts/cloud.mjs old-site` takes the rule away again. That is how Cloudflare describes its routes. At this address it has not been tried yet, so look at the page while you publish. If the rule does not work, people simply go on seeing the older website.
+
+`www.blueboxphone.com` leads to `blueboxphone.com` from then on. The older website had no address that the new one does not have. Addresses that move get a line in the file `_redirects` beside the pages, and every publish checks that each of them leads to a page in one step.
+
+### Sell
+
+12. **You:** start with Stripe's test key. Run this and paste it. The key stays hidden:
+
+    ```sh
+    node scripts/setup-stripe.mjs --webhook https://blueboxphone.com --put
+    ```
+
+    [This script](../scripts/setup-stripe.mjs) makes what is missing in Stripe, hands the two secrets to Cloudflare and prints the price ids. Run it again and it changes nothing. Stripe shows the secret of a webhook only once: if you lost it, delete the webhook in Stripe and run the script again.
+13. **You:** add the price ids as variables of the Worker: `STRIPE_PRICE_STARTER_MONTHLY`, `STRIPE_PRICE_CREATOR_MONTHLY`, `STRIPE_PRICE_STUDIO_MONTHLY`, `STRIPE_PRICE_TOPUP_10` and `STRIPE_PRICE_TOPUP_25`. Leave one out and that thing is not sold. Leave out `STRIPE_PRICE_LINK_MONTHLY` while links stay closed. The prices in Stripe must be the same as in [`spec/core/plans.md`](../spec/core/plans.md), or nobody can buy. To change an id later, write the new one first and keep the old one after a comma.
+14. **You:** open speaking and listening on `/desk`. While a test key is in, only you can buy, and sign-ups cannot open. Buy with a test card, copy your voice, type, and call somebody who agreed to it. Measure how long the first sound takes. Delete the voice, and look at Cartesia if it is gone there too.
+15. **You:** change to real payments. Delete all test voices. Delete the test database with `npx wrangler d1 delete bluebox-cloud`. That cannot be undone, so do it only while no real customer exists. Do the steps 6, 7 and 12 again, with `--live` and the live key in step 12, and put in the new price ids.
+16. **You:** buy Starter with your own card, use it, and give the money back in Stripe. The service then ends the plan there by itself. Look if it did.
+17. **You:** on `/desk`, choose a low daily limit for the first week. Then open speaking, listening and free calls, and let the first people in with "Invite" or from the line. While "Free calls" is closed, the pages show only the price. Open sign-ups for everybody last.
+18. Change the texts that say the service is not open: "Start" and "Hosting" in the [README](../README.md), and [`SKILL.md`](../skills/bluebox/SKILL.md).
+
+A later publish keeps the secrets, the price ids and the support address. It says what is open before and after, and stops with a loud word when something opened by itself.
+
+### What it costs to run
+
+| | Price when we looked, December 2026 |
+| --- | --- |
+| Cloudflare, Workers Paid, with the database, the pages and 3,000 emails a month | $5 a month |
+| Cartesia, Startup plan | $49 a month for 1.25 million letters, then about $45 for each million |
+| Ink 2 at Cartesia, live in a call | 180 letters of the plan above for each minute, about $0.0081 when they are used up |
+| Whisper at Cloudflare, for files and as the spare | about $0.001 a minute, because it is asked twice |
+| gpt-oss-120b, at Cloudflare or Cerebras | $0.35 for a million tokens in, $0.75 for a million out |
+
+While nobody uses it, only the first two cost anything.
+
+Cartesia limits how many calls can be heard live at the same moment: 20 with the Startup plan and 60 with Scale. A call that finds no place after three seconds is heard one sentence at a time by Whisper.
+
+### When something is wrong
+
+| What happened | What to do | How long it takes |
+| --- | --- | --- |
+| Anything, and you want it to stop | "Stop everything" on `/desk`, also from a phone. Or `node scripts/cloud.mjs stop` | Seconds |
+| The new version is bad | `node scripts/cloud.mjs back` | Under a minute |
+| The first version ever is bad | `node scripts/cloud.mjs old-site` | Under a minute |
+| Data was damaged | `node scripts/cloud.mjs restore --at 2026-12-31T08:00:00Z`, a moment before the damage, up to 30 days ago | A few minutes |
+| The database is gone | `node scripts/cloud.mjs backups`, then `restore --from` with one of the names, then `publish` | About ten minutes |
+
+**Stop.** It refuses all paid work, hangs up all links and lets nobody new in. A sentence that is being spoken still ends, a running call says goodbye. Money, cards and plans stay as they are, and Stripe goes on charging the monthly plans. `go-on` opens again what was open.
+
+**Back.** Only the code goes back, to what was online before the last publish, with the keys it had then. The database stays, so no payment is lost. That works because every change to the database only adds something. A test refuses any other change.
+
+**Restore.** This is for damaged data only, because it takes the money back to that moment, too:
+
+- What people deleted since then stays deleted: accounts, voices, keys, passkeys, links. New people keep their account and their voice.
+- Payments of the last seven days are read again from Stripe by themselves. What was used since then is given to the customers. The program says how much that is before it asks you.
+- Everybody signs in again. Everything stays stopped until you say `go-on`.
+- After `--from` a copy nothing is left that says what was deleted after that copy. Tell your customers.
+
+Cloudflare can take the database back to any minute of the last 30 days. The daily copies in the store `bluebox-backup` are for the case that the database itself is deleted. They are kept for 30 days, too, and hold no session and no code.
+
+An account on hold can still be charged by Stripe each month, so cancel its plan in Stripe if you do not want it back.
+
+### A night without you
+
+Every five minutes the service looks at itself. What needs a person stands on `/desk` under "Needs you" and is sent to you by mail, at once, and then at most every half hour. When something solved itself, the next mail says so. Every morning at 7 in California (8 in summer) one mail tells about the last 24 hours. **If that mail does not come, something is wrong.** No mail names a customer or a word that was said.
+
+| What goes wrong at night | What happens by itself | What you hear |
+| --- | --- | --- |
+| Cartesia, the ears or the brain is down | Each job fails and costs nothing. Nothing else steps in, except that a call goes on with one sentence at a time when only the live ears are away. It works again when they do | "The voice is down", with what the company answered: no answer, our key refused, or the plan is used up |
+| One company is slow for a minute | Nothing. One or two bad jobs wake nobody | Nothing |
+| Somebody uses far too much | An account stops at $25 a day, or $10 in its first week. All together stop at the limit you set on `/desk` | At four fifths of the limit, when it is used up, and when a day is three times the busiest one of the week |
+| Stripe is down | Nobody can buy. Payments that arrive late are compared once a day and put right | "Buying is down" |
+| Money does not fit | Nothing is stopped by itself | "The books do not add up". Press "Stop everything" and look before anybody pays again |
+| A dispute | That account cannot start new work | One mail. Answer in Stripe |
+| Mails cannot be sent | Tried again every five minutes. A passkey still works | Nothing by mail. No morning mail |
+| The whole service or its timer is down | Nothing can happen | Nothing by mail. No morning mail |
+
+For the last two somebody outside has to look. `https://blueboxphone.com/api/cloud/health` answers 200 while all is well and 503 when the timer stands still. **You:** let a free watching service ask that address every five minutes and call your phone.
 
 ---
 
-## 3. Publishing the public site
+## 6. How it is built
 
-- **Address:** `https://blueboxphone.com`
-- **Preview:** `https://bluebox-voice.pages.dev`
+One Cloudflare Worker, `bluebox-cloud`, serves the pages and does the work.
 
-> Steps 1 and 2 only build and check on your own machine. Do not run the publishing commands before you have decided to publish.
+| Part | Where | What it keeps |
+| --- | --- | --- |
+| Accounts, keys, voices, money | D1, [`apps/cloud/migrations`](../apps/cloud/migrations) | Hashes of keys and sessions, the id of each voice at Cartesia, the sentence that was read, payments and charges |
+| Links | Durable Object `Box`, one for each link | The connection, approved agents, this month's counters. No text, no sound |
+| Voice | Cartesia, through [`voice-service.ts`](../apps/cloud/src/speech/voice-service.ts) | The copied voices, until we delete them there. The ready voices are its own |
+| Brain | Cloudflare or Cerebras, through [`apps/cloud/src/brain`](../apps/cloud/src/brain) | We store nothing of it |
+| Ears | Cartesia or Cloudflare, through [`apps/cloud/src/speech`](../apps/cloud/src/speech) | We store nothing of it |
+| Finding a number | A list of American places from the Overture Maps Foundation in a D1 database of its own, through [`apps/cloud/src/find`](../apps/cloud/src/find) | How many look-ups each account had today. Never what was looked for |
+| Cards, invoices, tax, cancelling | Stripe | We never see card numbers |
+| Watching and mails to the owner | [`apps/cloud/src/watch`](../apps/cloud/src/watch), every five minutes | Counts of what worked and failed |
+| A copy of the database each day | R2, store `bluebox-backup` | The database without sessions, codes and counters, for 30 days |
 
-`apps/console/dist/` holds only files: `index.html`, `/assets/*`, `SKILL.md` in two places, `licenses.txt` with the notices of everything built into the pages, and [`_headers`](../apps/console/public/_headers) with the security headers. The other pages (`/prices`, `/console` and so on) are the same `index.html`.
+The voice file can also talk to a voice server that somebody runs on their own ([`services/voice`](../services/voice)). That server is set aside and not part of the launch.
 
-Set `VITE_BLUEBOX_HOSTED_URL` to the address of the hosted service when you build, and every start button on the public site leads to its sign-in page. It must start with `https://`. Leave it empty while the service is closed: the start buttons then lead to the prices.
+A message from Stripe is only a doorbell. The service checks its signature, reads the payment back from Stripe and stores that answer. The money to spend comes from our own price list, never from the message.
 
-The build writes one HTML file for every public page (the front page, a page for each kind of caller under `/for/`, `/clone-your-voice`, the blog and each post), each with its own title, description, canonical address, share picture and structured data, plus `sitemap.xml`, `rss.xml`, `robots.txt` and `llms.txt`. The words live in `apps/console/src/site/content/`. After adding a market or a post, run `node og-images.ts` in `apps/console` to draw its share picture.
+The program on the Mac, the pages and the service share one contract, [`packages/core/src/cloud.vibe`](../packages/core/src/cloud.vibe): prices, limits, every request with its answer, and the words for every refusal.
 
-To be found and to count visits:
+| Address | Who may use it |
+| --- | --- |
+| `/v1/voices`, `/v1/audio/speech`, `/tts/bytes`, `/v1/audio/transcriptions`, `/v1/chat/completions`, `/v1/left` (only reads the money and the plan) | Anybody with a key |
+| `/api/cloud/voices` and what is below it | A signed-in person, from our own pages, and that person's own Mac, connected with a short code. Never a key that somebody copied |
+| `/api/cloud/offer`, `/health`, `/codes`, `/sessions`, `/passkeys/challenge`, `/passkeys/sign-in` | Anyone |
+| `/api/cloud/desk` | The owner |
+| The rest of `/api/cloud` | A signed-in person, from our own pages only |
+| `/api/cloud/links/claim`, `/link/<link>` | A person's own Bluebox |
+| `/mcp/<link>` and `/oauth/<link>` | An agent the person approved |
+| `/stripe/webhook` | Stripe, checked by signature |
 
-1. Set `VITE_GA_MEASUREMENT_ID` to the Google Analytics 4 id (`G-…`) when you build. Visits are counted only on pages anyone may read, never on account pages, a person's own copy, or a browser that asks not to be tracked. Clicks on a start button arrive as the event `start_click`, and on "Clone your voice" as `clone_click`: mark `start_click` as a key event.
-2. In Google Search Console add `blueboxphone.com`, choose the HTML tag, and set its token as `VITE_GOOGLE_SITE_VERIFICATION`. After the site is published, submit `https://blueboxphone.com/sitemap.xml` there, and do the same in Bing Webmaster Tools.
-3. Link the Search Console property to the Analytics property, so searches and visits show together.
+### The addresses for a key
 
-### Step 1: Build & Dry-Run Verify Locally (`pnpm console:check`)
-
-```sh
-pnpm install --frozen-lockfile
-pnpm build
-pnpm console:check
-```
-
-`pnpm console:check` runs [`scripts/verify-console-dist.mjs`](../scripts/verify-console-dist.mjs) (also supports `--json` and `--dir <path>`) to verify `apps/console/dist/` contains `index.html`, `_headers`, `SKILL.md`, `.well-known/agent-skills/bluebox/SKILL.md`, `licenses.txt`, built JS/CSS assets, security/markdown headers, and **0 personal or secret leaks**: no email address (except of the authors in `licenses.txt`), home folder or key. Put your own words, such as a private handle, into `BLUEBOX_PRIVATE_WORDS`, with commas between them, and it looks for those too.
-
-Preview locally without deploying:
-
-```sh
-pnpm --filter @bluebox/console exec vite preview --host 127.0.0.1 --port 4173
-```
-
-Verify that:
-- `http://127.0.0.1:4173/` shows the start page, and its prices show no buying button.
-- `http://127.0.0.1:4173/SKILL.md` and `http://127.0.0.1:4173/.well-known/agent-skills/bluebox/SKILL.md` return `text/markdown`.
-- `http://127.0.0.1:4173/console` gracefully reports disconnected/offline when no local `bluebox serve` daemon is attached.
-
-### Step 2: Cloudflare Workers Static Assets & Pages (Canonical `blueboxphone.com` · `$0` Staging `bluebox-voice.pages.dev`)
-
-Both read `apps/console/dist/_headers` and serve `index.html` for the other pages (`not_found_handling = "single-page-application"` on Workers, or automatic on Pages when there is no `404.html`).
-
-**Option A — Direct CLI deploy (run manually only when ready to publish):**
+They have the same shape as those of OpenAI and Cartesia. The program on the Mac uses them for calls.
 
 ```sh
-# 1. Create the Pages project once (skip if already created)
-npx wrangler pages project create bluebox-voice --production-branch=main
-
-# 2. Deploy the verified static bundle to the $0 staging host https://bluebox-voice.pages.dev
-npx wrangler pages deploy apps/console/dist \
-  --project-name=bluebox-voice \
-  --branch=main
+curl https://blueboxphone.com/v1/audio/speech -H "Authorization: Bearer YOUR_KEY" \
+  -d '{"input": "Hello"}' -o hello.wav
+curl https://blueboxphone.com/v1/audio/transcriptions -H "Authorization: Bearer YOUR_KEY" -F file=@hello.wav
+curl https://blueboxphone.com/v1/chat/completions -H "Authorization: Bearer YOUR_KEY" \
+  -d '{"model": "bluebox-brain", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
-Attach `blueboxphone.com` and `www.blueboxphone.com` via Workers Static Assets custom domains (`routes = [{ pattern = "blueboxphone.com", custom_domain = true }, { pattern = "www.blueboxphone.com", custom_domain = true }]`) or in **Cloudflare Dashboard → Workers & Pages → `bluebox-voice` → Custom domains**.
+- **Speaking:** with your own copied voices and the ready ones, all listed at `GET /v1/voices`. Without `voice` it takes your newest own one, or else the first ready one. Up to 2,000 letters at once, as WAV or raw sound with 24,000 samples a second.
+- **Listening:** 16-bit WAV files up to 10 MB, one or two channels. Live, over a WebSocket at `/v1/audio/live?sample_rate=16000`: send 16-bit sound as it is spoken, and act only on `said`.
+- **Thinking:** text only, up to 16,000 tokens in and 800 out. The only model name is `bluebox-brain`.
 
-**Option B — Cloudflare Pages Git Integration:**
-- **Production branch:** `main`
-- **Build command:** `pnpm install --frozen-lockfile && pnpm build && pnpm console:check`
-- **Build output directory:** `apps/console/dist`
-- **Environment variables:** `NODE_VERSION=26.13.0` (match `.nvmrc`)
+### The pages
 
-### Step 3: GitHub Pages Fallback
+[`apps/console`](../apps/console) is built once and served in two places: online, and by `bluebox serve` on a person's own computer. A page finds out by itself where it is ([`spec/console/index.md`](../spec/console/index.md)). On a person's own computer nothing is sold.
 
-If hosting the static onboarding site on GitHub Pages (`*.github.io`) instead of Cloudflare Pages:
+| Page | For |
+| --- | --- |
+| `/voice` | Copying your voice |
+| `/create` | Typing, hearing, saving |
+| `/calls` | What calls from your own phone are and cost, and the key for them |
+| `/call`, `/set-up` | Making a call. Only on the person's own Mac |
+| `/plans`, `/billing` | Prices, buying, cancelling, the daily limit |
+| `/account`, `/keys` | Money left, charges, keys, links, passkeys, deleting the account |
+| `/developers`, `/run` | For people who write programs or run Bluebox themselves |
+| `/desk` | The owner's switches, limits, accounts on hold and things that need a person |
+| `/terms`, `/privacy` | Drafts |
 
-1. Because GitHub Pages does not perform SPA fallback automatically for `/console`, copy `apps/console/dist/index.html` to `apps/console/dist/404.html` inside the publish workflow artifact step (and add an empty `.nojekyll` file so `.well-known/agent-skills/bluebox/SKILL.md` is not ignored by Jekyll):
-   ```sh
-   cp apps/console/dist/index.html apps/console/dist/404.html
-   touch apps/console/dist/.nojekyll
-   ```
-2. Publish `apps/console/dist/` using `actions/upload-pages-artifact` + `actions/deploy-pages`.
-3. If serving under a repository subpath (for example `/bluebox/`), build with `--base=/bluebox/`; if serving at the canonical apex domain (`blueboxphone.com` with a `CNAME` file), keep the default `/` base path.
+`pnpm console:check` looks at the built pages for missing files and private data. The pages can also stand alone on any host for plain files that answers every address with `index.html`. At `blueboxphone.com` they then show the prices and sell nothing. `VITE_BLUEBOX_HOSTED_URL`, set when you build, gives them one link to the hosted service.
+
+---
+
+## 7. What is not done
+
+- **Only parts have been tried for real,** on one Mac and not online: the voice and the live ears at Cartesia, and the brain. No Stripe and no email yet. How fast a real call answers is not measured.
+- **No written yes yet** from Cerebras. It says that its pay-as-you-go plan is not for production.
+- **The terms and the privacy page are drafts.** The legal name, the support address and the refund rule are missing, and the privacy page has to name every company that a voice or a text goes to.
+- **Listening while somebody talks** and waiting on hold were tried on pretend phone lines only.
+- **There is no robot check at sign-up**, only limits: for each visitor, for each mailbox, 200 letters a day to new people and 1,000 a day in all. Add one, such as Cloudflare Turnstile, before you open sign-ups widely.
+- **A person on hold can come back** with another email address. A rule in Stripe Radar can catch the same card.
+- **The passkey check is our own code.** Somebody else should review it.
+- **Nobody can move from one plan to another directly.** They cancel and wait until the paid month ends.

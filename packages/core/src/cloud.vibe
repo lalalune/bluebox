@@ -1,28 +1,19 @@
-// spec/core/plans.md, "Story: See what hosting costs"; spec/core/link.md, "Story: Reach my own Bluebox from an online agent"
+// spec/core/plans.md, "Story: See what hosting costs"; spec/cloud/voices.md, "Story: Speak with my own copied voice"; spec/core/link.md, "Story: Reach my own Bluebox from an online agent"
 import type { LinkStatus, Permission } from "../gen/core__link.ts"
-import type { Item, Meter } from "../gen/core__plans.ts"
+import { priceCents, type FreeCallAnswer, type Item, type Meter } from "../gen/core__plans.ts"
 
 export * as Links from "../gen/core__link.effect.vibe"
 export * as Plans from "../gen/core__plans.effect.vibe"
 
-export const CLOUD_ADDRESS = "https://cloud.blueboxphone.com"
-export const CLOUD_ITEMS: readonly Item[] = ["Link", "Pro", "Scale", "TopUp10", "TopUp25", "TopUp100"]
-export const CLOUD_METERS: readonly Meter[] = ["SpokenLetters", "HeardSeconds", "CallSeconds"]
+export const CLOUD_ADDRESS = "https://blueboxphone.com"
+export const CLOUD_ITEMS: readonly Item[] = ["Link", "Starter", "Creator", "Studio", "TopUp10", "TopUp25", "TopUp100"]
+export const CLOUD_METERS: readonly Meter[] = ["SpokenLetters", "HeardSeconds", "ThoughtTokens"]
+export const CLOUD_BRAIN_MODEL = "bluebox-brain"
+export const CLOUD_WORDS_VERSION = 1
+export const FREE_CALL_HEADER = "bluebox-mac"
+export const STARTS_AT = `$${priceCents("Starter") / 100}`
 
-export const CLOUD_VOICES = [
-  "asteria",
-  "luna",
-  "stella",
-  "athena",
-  "hera",
-  "orion",
-  "arcas",
-  "perseus",
-  "angus",
-  "orpheus",
-  "helios",
-  "zeus",
-] as const
+export const FREE_CALL_IS_USED = `Your free call is used. Calls go on from ${STARTS_AT} a month.`
 
 export const CLOUD_LIMITS = {
   signInCodeSeconds: 600,
@@ -32,6 +23,15 @@ export const CLOUD_LIMITS = {
   keysPerProject: 20,
   speechLetters: 2_000,
   speechFileBytes: 10_000_000,
+  speechSampleRate: 24_000,
+  speechSeconds: 55,
+  questionTokens: 16_000,
+  answerTokens: 800,
+  voiceSentenceSeconds: 900,
+  voiceClipLeastSeconds: 8,
+  voiceClipMostSeconds: 90,
+  voiceClipUsedSeconds: 40,
+  voiceNameLetters: 40,
   linkMessageBytes: 8_000_000,
   linkRequestsAtOnce: 8,
   linkAnswerSeconds: 55,
@@ -67,7 +67,7 @@ export const PERMISSION_WORDS: Readonly<Record<Permission, string>> = {
   CallPrepare: "Prepare calls, without dialing them, and see how those calls end",
   CallRelay: "Hear, answer and end a call that is already running",
   PolicyRead: "Read your safety settings and the numbers in them",
-  CallDial: "Dial a call",
+  CallDial: "Call people for you, without asking you again",
   VoiceClone: "Copy a voice",
   ContactsRead: "Read your contacts",
 }
@@ -85,16 +85,20 @@ export const CLOUD_KEY_STARTS = { api: "bbx_key_", box: "bbx_box_", agent: "bbx_
 export const CLOUD_REFUSALS = {
   SIGN_IN: { status: 401, message: "Sign in first." },
   SIGN_IN_AGAIN: { status: 403, message: "Sign in again first. A new key or passkey needs a sign-in from the last hour." },
+  MUST_AGREE: { status: 403, message: "One yes is missing: that you are 18 or older and agree to the terms and the privacy page." },
   TEST_PAYMENTS: { status: 409, message: "Payments are still tests. Put in Stripe's live key first." },
   NOT_OPEN: { status: 503, message: "This is not open yet." },
   STOPPED: { status: 503, message: "Work is stopped for now. Nothing was charged." },
   FROZEN: { status: 403, message: "This account is on hold. Open the billing page to see why." },
   NO_MONEY: { status: 402, message: "There is not enough money left. Add money, then try again." },
   NO_PLAN: { status: 402, message: "This needs a plan. Pick one on the prices page." },
+  FREE_OVER: { status: 402, message: "The three free minutes are over." },
+  FREE_LIMIT: { status: 503, message: `Free calls are used up for today. Try tomorrow, or start for ${STARTS_AT}.` },
+  FREE_BUSY: { status: 503, message: `Many free calls are running right now. Try again in ten minutes, or start for ${STARTS_AT}.` },
   DAY_LIMIT: { status: 429, message: "Your limit for today is reached. It starts again at midnight UTC." },
   HOUSE_LIMIT: { status: 503, message: "The service has reached its limit for today. Nothing was charged." },
   LINK_LIMIT: { status: 429, message: "This link has reached its limit for the month. Nothing extra is charged." },
-  BUSY: { status: 429, message: "Two jobs are already running. Wait for one to finish." },
+  BUSY: { status: 429, message: "Four jobs are already running. Wait for one to finish." },
   TOO_OFTEN: { status: 429, message: "Too many tries. Wait a few minutes." },
   OFFLINE: { status: 503, message: "The computer behind this link is not connected. Wake it and run: bluebox serve" },
   NOT_ALLOWED: { status: 403, message: "This is not allowed." },
@@ -102,26 +106,68 @@ export const CLOUD_REFUSALS = {
   BAD_REQUEST: { status: 400, message: "Something in this request is missing or wrong." },
   TOO_LARGE: { status: 413, message: "This is too large." },
   PROVIDER_FAILED: { status: 502, message: "The speech service did not answer. Nothing was charged." },
-  CALL_RUNNING: { status: 429, message: "A call is already running. Wait for it to end, or hang up." },
-  NO_CALL_TIME: { status: 402, message: "There is less than one minute of call time left. Add money, then try again." },
-  NUMBER_REFUSED: { status: 400, message: "Bluebox calls ordinary phone numbers in the United States and Canada only." },
-  NO_CONSENT: { status: 400, message: `Say "${CLOUD_VOICE_CONSENT}" in the recording, then send it again.` },
-  NO_VOICE: { status: 400, message: "Copy your voice first, or pick a ready-made voice." },
-  DEMO_OVER: { status: 410, message: "The two minutes are over. Sign up to keep your voice and call with it." },
+  VOICE_CHECK: { status: 422, message: "We could not hear the sentence. Read it again, a little slower." },
   STRIPE_SILENT: { status: 502, message: "Stripe did not answer. Try again in a minute." },
 } as const
+
+export const VOICE_PREVIEW = "Hi, it's me. I never said this out loud. I just typed it."
+export const READY_VOICE_PREVIEW = "Hi, I'm an AI voice. I can speak for you on the phone, and this is how I sound."
+
+export function voicePage(words: readonly string[]): readonly string[] {
+  const [one = "", two = "", three = "", four = "", five = ""] = words
+  return [
+    `Today I am trying something new, and I think of the ${one}. In a moment a computer talks with my voice, just like the ${two}.`,
+    `I like slow mornings, warm bread and the ${three}. When a friend calls, I say: hello, how are you, and where is the ${four}?`,
+    `Well, that was easy. Thank you for listening, and good night to the ${five}!`,
+  ]
+}
+
+export const VOICE_SCRIPT = voicePage(["lantern", "pancake", "river", "kettle", "moonlight"])
+
+export type VoiceCheckWhy = "short" | "long" | "quiet"
 
 export type RefusalCode = keyof typeof CLOUD_REFUSALS
 
 export interface RefusalBody {
   readonly error: RefusalCode
   readonly message: string
+  readonly why?: VoiceCheckWhy
 }
+
+export interface VoiceView {
+  readonly id: string
+  readonly name: string
+  readonly createdAt: number
+}
+
+export interface ReadyVoiceView {
+  readonly id: string
+  readonly name: string
+  readonly line: string
+}
+
+export interface VoicesView {
+  readonly voices: readonly VoiceView[]
+  readonly ready: readonly ReadyVoiceView[]
+  readonly speaksUnasked: string | null
+  readonly allowed: number
+  readonly mayAdd: boolean
+  readonly maySpeak: boolean
+}
+
+export interface SpeakAsk {
+  readonly text: string
+  readonly voiceId: string
+}
+
+export type MailGoesTo = "Everybody" | "PeopleWithAnAccount" | "Nobody"
 
 export interface OfferView {
   readonly signupsOpen: boolean
+  readonly mailGoesTo: MailGoesTo
   readonly stopped: boolean
   readonly dayLimit: number
+  readonly freeCalls: boolean
   readonly supportEmail: string | null
   readonly items: readonly {
     readonly item: Item
@@ -172,8 +218,14 @@ export interface AccountView {
   readonly email: string
   readonly owner: boolean
   readonly mayAddKeys: boolean
+  readonly agreed: { readonly version: number; readonly at: number } | null
   readonly passkeys: readonly { readonly id: string; readonly name: string; readonly createdAt: number }[]
   readonly projects: readonly ProjectView[]
+}
+
+export interface FreeCallView {
+  readonly answer: FreeCallAnswer
+  readonly triesLeft: number
 }
 
 export type WalletLineKind = "payment" | "hold" | "finish" | "release" | "setting"
@@ -193,6 +245,7 @@ export interface WalletView {
     readonly ending: boolean
     readonly open: boolean
   }
+  readonly freeCall: FreeCallView
   readonly lines: readonly {
     readonly at: number
     readonly kind: WalletLineKind
@@ -209,14 +262,17 @@ export interface DeskView {
   readonly linksOpen: boolean
   readonly speakingOpen: boolean
   readonly listeningOpen: boolean
-  readonly callsOpen: boolean
+  readonly freeOpen: boolean
   readonly dayTotal: number
   readonly dayLimit: number
+  readonly free: { readonly limit: number; readonly spent: number; readonly running: number; readonly calls: number }
   readonly accounts: number
   readonly paidIn: number
   readonly takenOut: number
   readonly used: number
-  readonly held: readonly { readonly email: string }[]
+  readonly held: readonly { readonly email: string; readonly voices: number }[]
+  readonly line: { readonly waiting: number; readonly invited: number; readonly notMailedYet: number }
+  readonly neverCalled: { readonly works: boolean; readonly numbers: number }
   readonly testPayments: boolean
   readonly supportEmail: string | null
   readonly attention: readonly {
@@ -225,6 +281,13 @@ export interface DeskView {
     readonly what: string
     readonly doneByHand: boolean
   }[]
+  readonly health: {
+    readonly awake: boolean
+    readonly lookedAt: number
+    readonly backupAt: number
+    readonly parts: readonly { readonly name: "Voice" | "Ears" | "Brain" | "Buying"; readonly worked: number; readonly failed: number }[]
+    readonly missing: readonly { readonly door: string; readonly names: readonly string[] }[]
+  }
 }
 
 export interface AskView {
@@ -242,51 +305,19 @@ export interface OwnLinkView {
   readonly allowed: readonly Permission[]
 }
 
-export type DeskSwitch = "stopped" | "signupsOpen" | "linksOpen" | "speakingOpen" | "listeningOpen" | "callsOpen"
-
-export type CallStatus = "starting" | "ringing" | "talking" | "done" | "failed"
-
-export interface CallView {
-  readonly id: string
-  readonly number: string
-  readonly task: string
-  readonly voice: string
-  readonly status: CallStatus
-  readonly seconds: number
-  readonly freeSeconds: number
-  readonly charged: number
-  readonly result: string
-  readonly createdAt: number
-  readonly recorded: boolean
-  readonly turns: readonly { readonly who: "bluebox" | "them"; readonly words: string }[]
-}
-
-export interface DemoView {
-  readonly id: string
-  readonly secondsLeft: number
-}
-
-export interface DemoAnswerView {
-  readonly heard: string
-  readonly said: string
-  readonly sound: string
-  readonly secondsLeft: number
-}
-
-export interface CallsView {
-  readonly open: boolean
-  readonly freeSeconds: number
-  readonly paidSeconds: number
-  readonly voiceCopy: { readonly createdAt: number } | null
-  readonly voices: readonly string[]
-  readonly calls: readonly CallView[]
-}
+export type DeskSwitch = "stopped" | "signupsOpen" | "linksOpen" | "speakingOpen" | "listeningOpen" | "freeOpen"
 
 export interface OpenCalls {
   readonly "GET /api/cloud/offer": { readonly asks: null; readonly gives: OfferView }
-  readonly "POST /api/cloud/codes": { readonly asks: { readonly email: string }; readonly gives: { readonly codeId: string } }
+  readonly "POST /api/cloud/codes": {
+    readonly asks: { readonly email: string }
+    readonly gives: { readonly codeId: string; readonly mailGoesTo: MailGoesTo }
+  }
+  readonly "POST /api/cloud/line": { readonly asks: { readonly email: string }; readonly gives: null }
+  readonly "POST /api/cloud/line/link": { readonly asks: { readonly email: string }; readonly gives: null }
+  readonly "POST /api/cloud/line/leave": { readonly asks: { readonly token: string }; readonly gives: null }
   readonly "POST /api/cloud/sessions": {
-    readonly asks: { readonly codeId: string; readonly code: string }
+    readonly asks: { readonly codeId: string; readonly code: string; readonly agreed?: number }
     readonly gives: AccountView
   }
   readonly "POST /api/cloud/passkeys/challenge": {
@@ -299,12 +330,17 @@ export interface OpenCalls {
       readonly clientData: string
       readonly authenticatorData: string
       readonly signature: string
+      readonly agreed?: number
     }
     readonly gives: AccountView
   }
   readonly "POST /api/cloud/links/claim": {
     readonly asks: { readonly code: string }
     readonly gives: { readonly linkId: string; readonly key: string; readonly socket: string }
+  }
+  readonly "POST /api/cloud/keys/claim": {
+    readonly asks: { readonly code: string; readonly secret: string }
+    readonly gives: { readonly key: string; readonly email: string }
   }
 }
 
@@ -330,6 +366,10 @@ export interface PersonCalls {
     readonly gives: { readonly key: string; readonly account: AccountView }
   }
   readonly "DELETE /api/cloud/keys/:id": { readonly asks: null; readonly gives: AccountView }
+  readonly "POST /api/cloud/keys/code": {
+    readonly asks: { readonly proof: string; readonly projectId?: string; readonly name?: string }
+    readonly gives: { readonly code: string; readonly expiresAt: number }
+  }
   readonly "POST /api/cloud/projects/:id/links": {
     readonly asks: { readonly name: string }
     readonly gives: { readonly code: string; readonly account: AccountView }
@@ -345,6 +385,12 @@ export interface PersonCalls {
     readonly asks: { readonly allow: boolean }
     readonly gives: { readonly returnTo: string }
   }
+  readonly "GET /api/cloud/voices": { readonly asks: null; readonly gives: VoicesView }
+  readonly "POST /api/cloud/voices/sentence": {
+    readonly asks: null
+    readonly gives: { readonly sentenceId: string; readonly sentence: string; readonly page: readonly string[] }
+  }
+  readonly "DELETE /api/cloud/voices/:id": { readonly asks: null; readonly gives: VoicesView }
   readonly "GET /api/cloud/wallet": { readonly asks: null; readonly gives: WalletView }
   readonly "POST /api/cloud/wallet/stopped": { readonly asks: { readonly stopped: boolean }; readonly gives: WalletView }
   readonly "POST /api/cloud/wallet/day-limit": { readonly asks: { readonly micros: number }; readonly gives: WalletView }
@@ -367,8 +413,16 @@ export interface OwnerCalls {
     readonly gives: DeskView
   }
   readonly "POST /api/cloud/desk/day-limit": { readonly asks: { readonly micros: number }; readonly gives: DeskView }
+  readonly "POST /api/cloud/desk/free-limit": { readonly asks: { readonly micros: number }; readonly gives: DeskView }
   readonly "POST /api/cloud/desk/freeze": {
     readonly asks: { readonly email: string; readonly frozen: boolean }
+    readonly gives: DeskView
+  }
+  readonly "POST /api/cloud/desk/let-in": { readonly asks: null; readonly gives: DeskView }
+  readonly "POST /api/cloud/desk/invite": { readonly asks: { readonly email: string }; readonly gives: DeskView }
+  readonly "POST /api/cloud/desk/voices": { readonly asks: { readonly email: string }; readonly gives: DeskView }
+  readonly "POST /api/cloud/desk/never": {
+    readonly asks: { readonly number: string; readonly on: boolean }
     readonly gives: DeskView
   }
   readonly "POST /api/cloud/desk/done": { readonly asks: { readonly id: string }; readonly gives: DeskView }

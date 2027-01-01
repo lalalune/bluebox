@@ -7,7 +7,6 @@ import {
   CLOUD_REFUSALS,
   Links,
   isPermission,
-  isLoopbackUrl,
   parseLinkMessage,
   tryParseJsonRecord,
   type LinkMessage,
@@ -22,12 +21,14 @@ import {
 import { readTextIfExists, writePrivateFile } from "@bluebox/voice";
 import { Duration, Effect, Fiber, type Layer } from "effect";
 import { WebSocket } from "ws";
+import { isSafeCloudAddress } from "./cloud-address.ts";
 
 const LINK_FILE = "link.json";
 const LONGEST_MESSAGE = 2 * CLOUD_LIMITS.linkMessageBytes + 100_000;
 const FIRST_WAIT_SECONDS = 1;
 const LONGEST_WAIT_SECONDS = 60;
 const QUIET_SECONDS = 30;
+const LOOK_MS = 500;
 const PLAIN_REASON = /^[\x20-\x7e]{1,200}$/;
 
 export interface SavedLink {
@@ -45,10 +46,6 @@ type Ended =
   | { readonly why: "refused"; readonly code: RefusalCode }
   | { readonly why: "removed" }
   | { readonly why: "replaced" };
-
-export function isSafeCloudAddress(address: string): boolean {
-  return URL.canParse(address) && (/^(?:https|wss):$/.test(new URL(address).protocol) || isLoopbackUrl(address));
-}
 
 export function readLink(dataDir: string): SavedLink | undefined {
   const saved = tryParseJsonRecord(readTextIfExists(path.join(dataDir, LINK_FILE)) ?? "");
@@ -293,6 +290,7 @@ export function keepLinked(options: {
   watcher.on("error", () => {
     watcher.close();
   });
+  const lookAgain = Effect.runFork(Effect.forever(Effect.sleep(Duration.millis(LOOK_MS)).pipe(Effect.andThen(Effect.sync(refresh)))));
   refresh();
   return {
     view: () => {
@@ -301,6 +299,7 @@ export function keepLinked(options: {
     },
     close: async () => {
       watcher.close();
+      await Effect.runPromise(Fiber.interrupt(lookAgain));
       await Effect.runPromise(Fiber.interrupt(running));
     },
   };

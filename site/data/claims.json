@@ -1,0 +1,194 @@
+{
+  "words": [
+    {
+      "never": "[—–]",
+      "why": "No long dashes. Use a comma or a full stop."
+    },
+    {
+      "never": "[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{2B50}\\u{FE0F}]",
+      "why": "No emoji."
+    },
+    {
+      "never": "\\b(?:seamless|effortless|revolution|powerful|cutting.edge|unlock|supercharg|game.chang|leverag|delve|empower|robust|AI.powered|best.in.class|world.class|next.generation|state.of.the.art|streamlin|elevate|hassle.free|stress.free|delightful|innovative|transformative)\\w*",
+      "why": "Marketing word."
+    },
+    {
+      "never": "\\b(?:trusted by|join thousands|customers love|users love|loved by|our users|our customers|happy customers)\\b",
+      "why": "We have no customers yet."
+    },
+    {
+      "never": "\\b(?:indistinguishable|human.like|sounds? exactly like|nobody will notice)\\b",
+      "why": "It says that it is an AI. Never sell the opposite."
+    },
+    {
+      "never": "\\b(?:blazing|lightning.fast|instantly|in seconds|within seconds|in no time|real.time(?! text))\\b",
+      "why": "No speed promise."
+    },
+    {
+      "never": "\\bguarantee\\w*",
+      "why": "We guarantee nothing."
+    },
+    {
+      "never": "\\b(?:it is|it's) (?:completely |totally )?legal\\b",
+      "why": "Only a lawyer may say that."
+    },
+    {
+      "never": "\\bcancels? (?:any|every) (?:gym|subscription|contract)",
+      "why": "Not true."
+    },
+    {
+      "never": "\\blorem ipsum|\\bTODO\\b|\\bTBD\\b|undefined|\\[object|\\bNaN\\b",
+      "why": "Something was left behind."
+    }
+  ],
+  "claims": [
+    {
+      "id": "the only one",
+      "says": "\\b(?:the only (?:one|app|AI|tool|product) (?:that|who|which|to)|nobody else (?:does (?:it|this|that)|has (?:it|this|that)|shows|offers)|no other (?:app|AI|tool))\\b",
+      "about": "Bluebox|\\bwe\\b|\\bour\\b",
+      "true": "never",
+      "why": "Others show the person's own number, too."
+    },
+    {
+      "id": "others can't",
+      "says": "\\b(?:others|the rest|they) (?:can't|cannot|can not) (?:show|use|call from) your\\b",
+      "true": "never",
+      "why": "Several can."
+    },
+    {
+      "id": "waits on hold",
+      "says": "\\b(?:waits?|waiting|sits?|stays?) (?:\\w+ ){0,2}on hold|\\bminutes on hold\\b|\\bpress(?:es|ing)? (?:the |menu )?(?:keys|menu)",
+      "about": "Bluebox",
+      "unless": "\\bnot\\b|n't\\b|Until|unless|Not proven|Google|Apple|Genspark|DialMCP",
+      "true": "holdTestPassed",
+      "why": "No real call has shown it yet."
+    },
+    {
+      "id": "it is open",
+      "says": "\\b(?:sign up (?:now|today|here)|get started|try it (?:now|free|today)|download (?:it )?(?:now|today|Bluebox)|available now|now open|open today|buy now|start (?:for )?free)\\b",
+      "about": "Bluebox|\\bus\\b|\\bour\\b",
+      "unless": "\\bnot\\b|n't\\b|Mitra",
+      "true": "open",
+      "why": "Bluebox is not open."
+    },
+    {
+      "id": "answers calls",
+      "says": "\\b(?:answers?|picks? up|takes?) (?:your |incoming )?(?:calls?|the phone)\\b",
+      "about": "Bluebox",
+      "unless": "\\bnot\\b|n't\\b|\\bnever\\b|Mitra",
+      "true": "never",
+      "why": "It makes calls and takes none."
+    },
+    {
+      "id": "Android or Windows",
+      "says": "\\b(?:Android|Windows)\\b",
+      "about": "Bluebox|\\bwe\\b|\\bour\\b",
+      "unless": "\\bnot?\\b|n't\\b|without",
+      "true": "never",
+      "why": "iPhone and a Mac with an Apple chip only."
+    },
+    {
+      "id": "own voice is optional",
+      "says": "\\b(?:if you (?:want|like)|optional|optionally|or a normal voice)\\b",
+      "about": "(?:own|your|copied) voice",
+      "unless": "Apple|insurance",
+      "true": "callsWithoutOwnVoice",
+      "why": "There are ready voices now, so nobody needs a copied one."
+    },
+    {
+      "id": "how many people use it",
+      "says": "\\b[\\d,.]+\\+? (?:people|users|customers|calls) (?:use|used|trust|made|have made)\\b",
+      "about": "Bluebox|\\bwe\\b|\\bour\\b",
+      "true": "never",
+      "why": "We have no such number."
+    },
+    {
+      "id": "reviews",
+      "says": "\\b(?:stars?|ratings?|reviews?)\\b",
+      "about": "Bluebox",
+      "unless": "\\bnone\\b|\\bno\\b|\\bwill\\b",
+      "true": "never",
+      "why": "We have none."
+    },
+    {
+      "id": "more people pick up",
+      "says": "\\bmore (?:people|shops|businesses) (?:pick up|answer|stay)",
+      "unless": "don't know|not measured|\\?$|\\bIf\\b",
+      "true": "never",
+      "why": "We have not measured it."
+    },
+    {
+      "id": "partnership",
+      "says": "\\b(?:partner(?:ship|ed|s)?|together with|official(?:ly)?) \\w+ ?(?:Google|OpenAI|Anthropic|Apple|Cartesia)",
+      "true": "never",
+      "why": "Do not write that anywhere without a yes."
+    },
+    {
+      "id": "a fingerprint, a saved number or a second yes",
+      "says": "\\b(?:fingerprint|Touch ID|numbers? (?:that )?you(?:'ve| have)? saved|saved numbers?|asks you (?:for a yes|before (?:a|each|every) call)|say yes on your Mac|before you say yes)\\b",
+      "about": "Bluebox|\\bwe\\b|\\bour\\b|\\bit\\b|\\byour Mac\\b",
+      "unless": "\\bno fingerprint\\b|\"Ask me before each call\"|Nothing has to be saved",
+      "true": "never",
+      "why": "Pressing Go is the only yes since December 31."
+    },
+    {
+      "id": "something is free",
+      "says": "\\bfree (?:minutes?|calls?|trial|plan|credit|voices?|hold music)\\b|\\b(?:is|are|for) free\\b|\\bfree of charge\\b",
+      "about": "Bluebox|\\bwe\\b|\\bour\\b",
+      "unless": "\\b[Ff]irst call(?:, which)? is (?:planned to be )?free\\b|\\bno free\\b|\\bNo free\\b|Hold Assist|Hold for Me|Apple|Gemini|relay|Relay|interpreter|\\bno tricks\\b|two months|made free calls",
+      "true": "never",
+      "why": "Only the first call is free, up to 3 minutes, without a card. Nothing else is."
+    },
+    {
+      "id": "a Mac without its chip",
+      "says": "\\bmacOS 14\\.4\\b|\\bneeds? (?:a|your) Mac\\b",
+      "about": "Bluebox|\\bwe\\b|\\bour\\b|\\bYou need\\b",
+      "unless": "Apple chip",
+      "true": "never",
+      "why": "Say that the Mac needs an Apple chip. There is no build for Intel Macs."
+    },
+    {
+      "id": "Cloudflare hears the call",
+      "says": "\\bCloudflare (?:hears|listens|writes down|turns)\\b",
+      "unless": "spare",
+      "true": "never",
+      "why": "Cartesia hears. Cloudflare is the spare."
+    }
+  ],
+  "everywhere": [
+    {
+      "fact": "first-call",
+      "on": ["/", "/prices", "/get", "/llms.txt"],
+      "why": "The same sentence everywhere, also in the description for search engines."
+    }
+  ],
+  "never": [
+    {
+      "says": "\\bno free (?:one|calls?|plan|minutes?)\\b|\\bfree (?:plan|minutes)\\b|\\bfree forever\\b|\\bno strings\\b|\\bnothing else is free\\b|\\bnothing (?:at Bluebox )?is free\\b|\\bours sends a bill\\b|\\beverybody pays\\b",
+      "why": "The first call is free since December 31, 2026."
+    }
+  ],
+  "planned": "\\b(?:planned|plan(?:s|ned)? (?:are|is)|not open|once it is open|not for sale|Nothing is for sale|when it opens)\\b",
+  "old": [
+    {
+      "when": "open",
+      "says": "\\bnot open\\b|\\bonce it is open\\b|\\bwhen it opens\\b|\\bnobody can use us yet\\b|\\bwe are not\\. Read\\b|\\bIt exists for you\\b",
+      "why": "Bluebox is open now."
+    },
+    {
+      "when": "pricesConfirmed",
+      "says": "\\bplanned\\b|\\bnothing is for sale\\b",
+      "why": "The prices are final now."
+    },
+    {
+      "when": "callsWithoutOwnVoice",
+      "says": "\\bneeded for calls today\\b|\\bneeds a copy of the person's own voice\\b",
+      "why": "A call works without a copied voice now."
+    },
+    {
+      "when": "holdTestPassed",
+      "says": "\\bnot proven yet\\b|\\bwe don't promise it\\b",
+      "why": "It waits on hold now."
+    }
+  ]
+}

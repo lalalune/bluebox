@@ -20,6 +20,8 @@ import {
   ensureLiveCallRecord,
   watchCallStop,
 } from "./context.ts";
+import { readCallerName, sayOnlyWhoItIs, type FirstWords } from "./first-words.ts";
+import type { HostedCall } from "./hosted-call.ts";
 import { createPhoneConversation } from "./phone-line.ts";
 
 export interface TwimlOptions {
@@ -33,6 +35,7 @@ export interface TelephonyStreamHandlerOptions {
   readonly store: BlueboxStoreHandle;
   readonly voiceClient: VoiceClient;
   readonly relayHub: ChatRelayHub;
+  readonly openHosted?: (voiceId: string, first: FirstWords, goodbyes: readonly string[]) => Promise<HostedCall>;
   readonly getBaseUrl: () => string;
   readonly webhookSecret?: string;
   readonly twilioAuthToken?: string;
@@ -201,10 +204,12 @@ interface TwilioWireMessage {
 interface AuthorizedStreamGrant {
   readonly callId: string;
   readonly otherParty: string;
+  readonly isOurCall: boolean;
   readonly voiceId: string;
   readonly objective: string;
   readonly expiresAt: number;
   readonly allowParamOverride: boolean;
+  readonly startedAfterStop: string;
 }
 
 function readBearerHeader(rawHeader: string | undefined): string {
@@ -371,21 +376,26 @@ function attachTelephonySocket(
     turnCount: conversation.turnCount(),
   }));
 
+  const { openHosted } = options;
+  const first = sayOnlyWhoItIs(grant.isOurCall ? readCallerName(options.store.dataDir) : "");
+  const untilHeardOut = () =>
+    Effect.runPromise(Effect.sleep(Duration.millis(Math.max(0, heardOutAt - Date.now()) + GOODBYE_TAIL_MS)));
+
   const conversation = createPhoneConversation({
     store: options.store,
     voiceClient: options.voiceClient,
+    ...(openHosted ? { openHosted: () => openHosted(call.voiceId, first, [TOO_LONG_GOODBYE]) } : {}),
+    first,
     relayHub: options.relayHub,
     call,
     isOpen,
     onOpen: row.start,
     onTrouble: (reason) => options.onEvent?.(`[bluebox] ${call.callId}: ${reason}`),
-    giveUp: (trouble) => {
-      void hangUp("the call could not go on", trouble);
+    giveUp: (trouble, wordsAreOnTheLine = false) => {
+      void (wordsAreOnTheLine ? untilHeardOut() : Promise.resolve()).then(() => hangUp("the call could not go on", trouble));
     },
     onGoodbye: () => {
-      void Effect.runPromise(Effect.sleep(Duration.millis(Math.max(0, heardOutAt - Date.now()) + GOODBYE_TAIL_MS))).then(() =>
-        hangUp("goodbye"),
-      );
+      void untilHeardOut().then(() => hangUp("goodbye"));
     },
     sendAudio: (ulaw) => {
       heardOutAt = Math.max(heardOutAt, Date.now()) + ulaw.length / LINE_BYTES_PER_MS;
@@ -453,6 +463,7 @@ function attachTelephonySocket(
   const cleanupSocket = () => {
     stopWatching();
     activeSockets.delete(ws);
+    conversation.close();
     void Effect.runPromise(options.relayHub.cancelCallTurns(call.callId)).catch(() => undefined);
     endCall();
   };
@@ -516,7 +527,6 @@ export function createTelephonyStreamHandler(options: TelephonyStreamHandlerOpti
     callIds.set(ws, id);
     return id;
   };
-  const isStopped = () => Effect.runSync(options.store.policyMachine.get()).killSwitch;
 
   const getSharedSecret = (): string =>
     (options.webhookSecret ?? process.env.BLUEBOX_TELEPHONY_SECRET ?? "").trim();
@@ -536,7 +546,7 @@ export function createTelephonyStreamHandler(options: TelephonyStreamHandlerOpti
     }
   };
 
-  const mintStreamToken = (grant: Pick<AuthorizedStreamGrant, "callId" | "otherParty" | "voiceId" | "objective">): string => {
+  const mintStreamToken = (grant: Pick<AuthorizedStreamGrant, "callId" | "otherParty" | "isOurCall" | "voiceId" | "objective">): string => {
     const now = Date.now();
     pruneExpiredStreams(now);
     const id = crypto.randomBytes(16).toString("base64url");
@@ -545,6 +555,7 @@ export function createTelephonyStreamHandler(options: TelephonyStreamHandlerOpti
       ...grant,
       expiresAt: now + STREAM_TOKEN_TTL_MS,
       allowParamOverride: false,
+      startedAfterStop: options.store.lastStop(),
     });
     return `${id}.${sig}`;
   };
@@ -639,13 +650,6 @@ export function createTelephonyStreamHandler(options: TelephonyStreamHandlerOpti
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     };
-    if (isStopped()) {
-      return {
-        status: 200,
-        headers: xmlHeaders,
-        body: '<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n  <Hangup />\n</Response>',
-      };
-    }
     const baseUrl = options.getBaseUrl().replace(/\/+$/, "");
     const callId = sanitizeCallId(request.searchParams.callId, `carrier-${String(Date.now()).slice(-6)}`);
     const voiceId = sanitizeVoiceId(request.searchParams.voiceId);
@@ -654,8 +658,9 @@ export function createTelephonyStreamHandler(options: TelephonyStreamHandlerOpti
       "Handle an automated Bluebox local-voice phone call.",
     );
     const form = method === "POST" ? parseFormRecord(request.rawBody ?? "") : request.searchParams;
-    const otherParty = normalizePhoneNumber((form.Direction?.startsWith("outbound") ? form.To : form.From) ?? "") ?? UNKNOWN_NUMBER;
-    const streamToken = mintStreamToken({ callId, otherParty, voiceId, objective });
+    const isOurCall = form.Direction?.startsWith("outbound") === true;
+    const otherParty = normalizePhoneNumber((isOurCall ? form.To : form.From) ?? "") ?? UNKNOWN_NUMBER;
+    const streamToken = mintStreamToken({ callId, otherParty, isOurCall, voiceId, objective });
     const wsUrl = `${baseUrl.replace(/^http/i, "ws")}/api/telephony/stream?token=${encodeURIComponent(streamToken)}`;
     const carrier = request.pathname === "/api/telephony/texml" ? "texml" : "twiml";
     return {
@@ -698,17 +703,19 @@ export function createTelephonyStreamHandler(options: TelephonyStreamHandlerOpti
         grant = {
           callId: `stream-${String(Date.now()).slice(-6)}`,
           otherParty: UNKNOWN_NUMBER,
+          isOurCall: false,
           voiceId: DEFAULT_VOICE_ID,
           objective: "Hold a concise, helpful phone conversation.",
           expiresAt: Date.now() + STREAM_TOKEN_TTL_MS,
           allowParamOverride: true,
+          startedAfterStop: options.store.lastStop(),
         };
       }
     }
     if (!grant) {
       return rejectUpgradeSocket(socket, "401 Unauthorized");
     }
-    if (isStopped() || activeSockets.size >= MAX_TELEPHONY_WS_SESSIONS) {
+    if (grant.startedAfterStop !== options.store.lastStop() || activeSockets.size >= MAX_TELEPHONY_WS_SESSIONS) {
       return rejectUpgradeSocket(socket, "503 Service Unavailable");
     }
 

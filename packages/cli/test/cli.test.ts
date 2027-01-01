@@ -1,4 +1,4 @@
-// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -29,17 +29,17 @@ beforeEach(() => {
   vi.stubEnv("BLUEBOX_VOICE_PORT", "9");
 });
 
-describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
-  test('executes init, doctor, voice, allowlist, policy, call, pair, and mcp commands with --json (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens")', async () => {
+describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
+  test('executes init, doctor, voice, numbers, policy, call, pair, and mcp commands with --json (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens")', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-cli-test-"));
     try {
       const helpRes = await invokeCli(["--help", "--json"]);
       expect(helpRes.code).toBe(0);
       expect(helpRes.json?.ok).toBe(true);
 
-      const initRes = await invokeCli(["init", "--data-dir", tmpDir, "--posture", "LocalSafe", "--json"]);
+      const initRes = await invokeCli(["init", "--data-dir", tmpDir, "--json"]);
       expect(initRes.code).toBe(0);
-      expect((initRes.json?.data as { readonly posture: string }).posture).toBe("LocalSafe");
+      expect(initRes.json).toMatchObject({ data: { asksFirst: false } });
 
       const doctorRes = await invokeCli(["doctor", "--data-dir", tmpDir, "--json"]);
       expect(doctorRes.code).toBe(0);
@@ -51,8 +51,8 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
         readonly toolCount: number;
         readonly tools: readonly { readonly name: string }[];
       };
-      expect(mcpDescribeData.toolCount).toBe(14);
-      expect(mcpDescribeData.tools.some((t) => t.name === "contacts_search")).toBe(true);
+      expect(mcpDescribeData.toolCount).toBe(16);
+      expect(["place_find", "call_start", "contacts_search"].every((name) => mcpDescribeData.tools.some((t) => t.name === name))).toBe(true);
 
       const voiceList = await invokeCli(["voice", "list", "--data-dir", tmpDir, "--test-voice", "--json"]);
       expect(voiceList.code).toBe(0);
@@ -114,25 +114,16 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
       ]);
       expect(cloneOk.code).toBe(0);
 
-      const allowAdd = await invokeCli(["allowlist", "add", "415-555-0101", "--data-dir", tmpDir, "--json"]);
-      expect(allowAdd.code).toBe(0);
-      expect((allowAdd.json?.data as { readonly added: string }).added).toBe("+14155550101");
+      const numberAdd = await invokeCli(["numbers", "add", "415-555-0101", "--name", "Dentist", "--data-dir", tmpDir, "--json"]);
+      expect(numberAdd).toMatchObject({ code: 0, json: { data: { destination: "+14155550101", addressBook: ["+14155550101"] } } });
+      const numberList = await invokeCli(["numbers", "list", "--data-dir", tmpDir, "--json"]);
+      expect(numberList).toMatchObject({ code: 0, json: { data: { numbers: [{ number: "+14155550101", name: "Dentist" }], neverAgain: [] } } });
+      expect(await invokeCli(["numbers", "add", "911", "--data-dir", tmpDir])).toMatchObject({ code: 2 });
 
-      const allowList = await invokeCli(["allowlist", "list", "--data-dir", tmpDir, "--json"]);
-      expect(allowList.code).toBe(0);
-      expect(((allowList.json?.data as { readonly allowlist: unknown[] }).allowlist).length).toBe(1);
-
-      const postureRes = await invokeCli(["policy", "posture", "Supervised", "--data-dir", tmpDir, "--json"]);
-      expect(postureRes.code).toBe(0);
-      expect((postureRes.json?.data as { readonly posture: string }).posture).toBe("Supervised");
-
-      const killRes = await invokeCli(["policy", "kill", "--data-dir", tmpDir, "--json"]);
-      expect(killRes.code).toBe(0);
-      expect((killRes.json?.data as { readonly killSwitch: boolean }).killSwitch).toBe(true);
-
-      const resumeRes = await invokeCli(["policy", "resume", "--data-dir", tmpDir, "--json"]);
-      expect(resumeRes.code).toBe(0);
-      expect((resumeRes.json?.data as { readonly killSwitch: boolean }).killSwitch).toBe(false);
+      expect(await invokeCli(["policy", "ask", "on", "--data-dir", tmpDir, "--json"])).toMatchObject({ code: 0, json: { data: { asksFirst: true } } });
+      expect(await invokeCli(["policy", "ask", "off", "--data-dir", tmpDir, "--json"])).toMatchObject({ code: 0, json: { data: { asksFirst: false } } });
+      expect(await invokeCli(["policy", "stop", "--data-dir", tmpDir, "--json"])).toMatchObject({ code: 0, json: { data: { killedCallIds: [] } } });
+      for (const old of [["policy", "posture", "Supervised"], ["policy", "resume"], ["policy", "ask", "maybe"]]) expect((await invokeCli([...old, "--data-dir", tmpDir])).code).toBe(2);
 
       const rehearseRes = await invokeCli([
         "call",
@@ -141,6 +132,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
         "+14155550101",
         "--objective",
         "Confirm opening hours",
+        "--local",
         "--data-dir",
         tmpDir,
         "--json",
@@ -232,7 +224,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
         const relay = JSON.parse(fs.readFileSync(path.join(dir, "relay.json"), "utf8")) as Record<string, string>;
         const wellKnownSkill = await fetch(`${url}/.well-known/agent-skills/bluebox/SKILL.md`);
         expect(wellKnownSkill.status).toBe(200);
-        expect(await wellKnownSkill.text()).toContain("Bluebox Agent Skill");
+        expect(await wellKnownSkill.text()).toContain("# Bluebox");
 
         const voicesRes = await fetch(`${url}/voices`);
         expect(voicesRes.status).toBe(200);
@@ -409,7 +401,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-cli-stdio-e2e-"));
     const child = spawn(
       process.execPath,
-      [path.join(REPO_ROOT, "packages/cli/src/main.ts"), "mcp", "--stdio", "--test-voice", "--data-dir", tmpDir],
+      [path.join(REPO_ROOT, "packages/cli/src/main.ts"), "mcp", "--stdio", "--test-voice", "--local", "--data-dir", tmpDir],
       { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "pipe"] },
     );
 
@@ -478,7 +470,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
 
       const listResp = await sendRpc(2, "tools/list", {});
       const listResult = (listResp.result ?? {}) as { readonly tools?: readonly { readonly name?: string }[] };
-      expect(listResult.tools?.length).toBe(14);
+      expect(listResult.tools?.length).toBe(16);
       expect(listResult.tools?.some((t) => t.name === "contacts_search")).toBe(true);
 
       const parseTool = (resp: Record<string, unknown>): { readonly isError: boolean; readonly data: Record<string, unknown> } => {
@@ -494,7 +486,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
 
       const policy = parseTool(await sendRpc(3, "tools/call", { name: "policy_status", arguments: {} }));
       expect(policy.isError).toBe(false);
-      expect(policy.data.posture).toBe("LocalSafe");
+      expect(policy.data.asksFirst).toBe(false);
 
       const voices = parseTool(await sendRpc(4, "tools/call", { name: "voice_list", arguments: {} }));
       expect(voices.isError).toBe(false);
@@ -542,7 +534,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
     const mainScript = path.join(REPO_ROOT, "packages/cli/src/main.ts");
     const child = spawn(
       process.execPath,
-      [mainScript, "mcp", "--stdio", "--json", "--test-voice", "--data-dir", tmpDir],
+      [mainScript, "mcp", "--stdio", "--json", "--test-voice", "--local", "--data-dir", tmpDir],
       { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "pipe"] },
     );
 
@@ -655,7 +647,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
     }
   });
 
-  test('executes read-only contacts search CLI with mocked provider, --limit validation, and graceful degradation (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('executes read-only contacts search CLI with mocked provider, --limit validation, and graceful degradation (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     const helpRes = await invokeCli(["contacts", "--help"]);
     expect(helpRes.code).toBe(0);
     expect(helpRes.stdout).toContain("bluebox contacts search <query> [--limit <n>] [--json]");
@@ -764,7 +756,7 @@ describe('Bluebox CLI & Unified Daemon (spec/policy/index.md, "Story: Evaluate o
 async function callTool(store: BlueboxStoreHandle, name: string, args: Record<string, unknown>) {
   const layer = makeBlueboxRuntimeMcpLayer({
     store,
-    voiceClient: createCliVoiceClient({ dataDir: store.dataDir, voicePort: 9 }),
+    voiceClient: createCliVoiceClient({ dataDir: store.dataDir, voicePort: 9, local: true }),
     relayHub: await Effect.runPromise(createChatRelayHub()),
   });
   return Effect.runPromise(
@@ -798,17 +790,17 @@ async function consoleActions(
   };
 }
 
-describe('results say what really happened (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent")', () => {
-  test('a refused dial, a voice worker that is off and a failed MCP tool all give their reason (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+describe('results say what really happened (spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent")', () => {
+  test('a refused dial, a voice worker that is off and a failed MCP tool all give their reason (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     vi.stubEnv("BLUEBOX_VOICE_TEST_SYNTH", "0");
     await withTmpDir(async (dir) => {
-      await invokeCli(["call", "prepare", "--to", "+14155550101", "--id", "refused-1", "--data-dir", dir]);
+      await invokeCli(["call", "prepare", "--to", "+19005550134", "--id", "refused-1", "--data-dir", dir]);
       const dial = await invokeCli(["call", "dial", "refused-1", "--data-dir", dir]);
-      expect(dial).toMatchObject({ code: 1, stderr: "error: LocalSafe safety posture prohibits live outbound dialing\n" });
+      expect(dial).toMatchObject({ code: 1, stderr: "error: Bluebox never calls a number that costs extra. Look for another number of the same place.\n" });
 
-      const speak = await invokeCli(["voice", "speak", "hi", "--voice-port", "9", "--data-dir", dir]);
+      const speak = await invokeCli(["voice", "speak", "hi", "--local", "--voice-port", "9", "--data-dir", dir]);
       expect(speak.code).toBe(1);
-      expect(speak.stderr).toContain("The voices are not running. Start Bluebox with: pnpm bluebox serve --spawn-voice");
+      expect(speak.stderr).toContain("The voices are not running. Start Bluebox with: pnpm bluebox serve --local --spawn-voice");
 
       await withBlueboxStore(dir, async (store) => {
         const heard = await callTool(store, "voice_transcribe", { audioBase64: Buffer.from("RIFF").toString("base64") });
@@ -818,7 +810,7 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
     });
   });
 
-  test('no command prints the language model key, and the model still gets it (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('no command prints the language model key, and the model still gets it (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     const seenAuth: (string | undefined)[] = [];
     const llm = http.createServer((req, res) => {
       seenAuth.push(req.headers.authorization);
@@ -831,13 +823,11 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
     vi.stubEnv("BLUEBOX_LLM_API_KEY", "fixture-llm-key-123456");
     try {
       await withTmpDir(async (dir) => {
-        await invokeCli(["allowlist", "add", "+14155550101", "--data-dir", dir]);
-        await invokeCli(["policy", "posture", "LiveAutonomous", "--data-dir", dir]);
         const outputs = await Promise.all([
-          invokeCli(["brain", "status", "--json"]),
-          invokeCli(["doctor", "--data-dir", dir, "--json"]),
-          invokeCli(["setup", "--data-dir", dir, "--json"]),
-          invokeCli(["call", "live", "--to", "+14155550101", "--dry-run", "--data-dir", dir, "--json"]),
+          invokeCli(["brain", "status", "--local", "--json"]),
+          invokeCli(["doctor", "--local", "--data-dir", dir, "--json"]),
+          invokeCli(["setup", "--local", "--data-dir", dir, "--json"]),
+          invokeCli(["call", "live", "--to", "+14155550101", "--for", "Dave", "--dry-run", "--local", "--data-dir", dir, "--json"]),
         ]);
         for (const { stdout, stderr } of outputs) {
           expect(stdout + stderr).not.toContain("fixture-llm-key");
@@ -858,7 +848,7 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
     gone.stop();
     vi.stubEnv("BLUEBOX_LLM_URL", gone.url);
     await withTmpDir(async (dir) => {
-      const rehearse = () => invokeCli(["call", "rehearse", "--caller-turn", "We only have 3pm.", "--data-dir", dir]);
+      const rehearse = () => invokeCli(["call", "rehearse", "--caller-turn", "We only have 3pm.", "--local", "--data-dir", dir]);
       const noModel = await rehearse();
       expect(noModel).toMatchObject({ code: 1, stdout: "", stderr: expect.stringContaining("connect ECONNREFUSED") as string });
       vi.stubEnv("BLUEBOX_LLM_URL", model.url);
@@ -874,7 +864,7 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
     });
   });
 
-  test('settings come from the .env file of the Bluebox folder, and from no other folder (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('settings come from the .env file of the Bluebox folder, and from no other folder (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withTmpDir(async (root) => {
       const src = path.join(root, "packages/cli/src");
       const elsewhere = path.join(root, "elsewhere");
@@ -903,7 +893,7 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
   test('setup reports only what was measured (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent")', async () => {
     await withTmpDir(async (dir) => {
       const items = async () => {
-        const { json } = await invokeCli(["setup", "--data-dir", dir, "--json"]);
+        const { json } = await invokeCli(["setup", "--local", "--data-dir", dir, "--json"]);
         const found = (json?.data as { readonly items: readonly { readonly id: string; readonly status: string; readonly detail: string }[] }).items;
         return Object.fromEntries(found.map((item) => [item.id, item]));
       };
@@ -935,8 +925,6 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
   test('a real call that nobody could talk on is not dialed and never shown as live, a rehearsal is (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', async () => {
     await withTmpDir(async (dir) => {
       await withBlueboxStore(dir, async (store) => {
-        await Effect.runPromise(store.policyMachine.send({ type: "setPosture", nextPosture: "LiveAutonomous", humanConfirmed: true }));
-        await invokeCli(["allowlist", "add", "+14155550101", "--data-dir", dir]);
         const post = await consoleActions(store);
         const statusOf = async (callId: string) =>
           Call.findCall((await Effect.runPromise(store.callMachine.get())).calls, callId).status;
@@ -968,7 +956,7 @@ describe('results say what really happened (spec/policy/index.md, "Story: Evalua
     for (const [action, status] of [
       ["killCall", "CallKilled"],
       ["completeCall", "CallCompleted"],
-      ["engageKillSwitch", "CallKilled"],
+      ["stopEverything", "CallKilled"],
     ] as const) {
       await withTmpDir(async (dir) => {
         await withBlueboxStore(dir, async (store) => {
@@ -1023,7 +1011,7 @@ async function pairAgent(dir: string): Promise<string> {
   return `Bearer ${(approved.json?.data as { readonly bearerToken: string }).bearerToken}`;
 }
 
-describe('only the owner on this computer controls Bluebox (spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', () => {
+describe('only the owner on this computer controls Bluebox (spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', () => {
   test('a published server refuses strangers and websites, and still serves this computer and paired agents (spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens")', async () => {
     await withServe(["--test-voice", "--issuer", "https://bluebox.example.test"], async ({ url, dir, output }) => {
       const key = loadConsoleKey(dir);
@@ -1033,7 +1021,7 @@ describe('only the owner on this computer controls Bluebox (spec/pairing/index.m
       const tunnel = { host: "bluebox.example.test" };
       const post = (route: string, headers: Record<string, string>, body: unknown) =>
         knock(`${url}${route}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-      const action = { action: "setPosture", payload: { nextPosture: "LiveAutonomous" } };
+      const action = { action: "setAsksFirst", payload: { asks: true } };
       const speech = { transcript: "hello", voice: "af_heart" };
 
       expect((await knock(`${url}/api/console/snapshot`, { headers: { ...tunnel, "x-bluebox-console": key } })).status).toBe(403);
@@ -1042,7 +1030,7 @@ describe('only the owner on this computer controls Bluebox (spec/pairing/index.m
       expect((await post("/api/console/action", { "x-bluebox-console": "1" }, action)).status).toBe(401);
       const own = await knock(`${url}/api/console/snapshot`, { headers: { "x-bluebox-console": key } });
       expect(own.status).toBe(200);
-      expect((JSON.parse(own.body) as { readonly policy: { readonly posture: string } }).policy.posture).toBe("LocalSafe");
+      expect(JSON.parse(own.body)).toMatchObject({ policy: { asksFirst: false } });
 
       expect((await post("/tts/bytes", tunnel, speech)).status).toBe(401);
       expect((await post("/tts/bytes", { origin: "https://evil.example" }, speech)).status).toBe(403);
@@ -1058,7 +1046,7 @@ describe('only the owner on this computer controls Bluebox (spec/pairing/index.m
       expect((await knock(`${url}/voices/af_heart`, { method: "DELETE", headers: { ...tunnel, authorization } })).status).toBe(401);
     });
     vi.stubEnv("BLUEBOX_VOICE_TEST_SYNTH", "0");
-    await withServe(["--voice-port", "9", "--issuer", "https://bluebox.example.test"], async ({ url, dir }) => {
+    await withServe(["--local", "--voice-port", "9", "--issuer", "https://bluebox.example.test"], async ({ url, dir }) => {
       const tunnel = { host: "bluebox.example.test" };
       expect(await streamingStatus(url, { origin: "https://evil.example" })).toBe(403);
       expect(await streamingStatus(url, tunnel)).toBe(401);
@@ -1088,7 +1076,7 @@ describe('only the owner on this computer controls Bluebox (spec/pairing/index.m
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "policy_status", arguments: {} } }),
       });
       expect(mcp.status).toBe(200);
-      expect(mcp.body).toContain("LocalSafe");
+      expect(mcp.body).toContain("asksFirst");
     });
   });
 
@@ -1107,7 +1095,7 @@ describe('only the owner on this computer controls Bluebox (spec/pairing/index.m
     });
   });
 
-  test('bluebox console opens the unlocked Control Panel without printing its key (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('bluebox console opens the unlocked Control Panel without printing its key (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withTmpDir((pageDir) => withServe(["--test-voice", "--console-dir", pageDir], async ({ url, dir }) => {
       const opened = path.join(dir, "opened.txt");
       fs.writeFileSync(path.join(dir, "open"), `#!/bin/sh\nprintf %s "$1" > ${opened}\n`, { mode: 0o755 });
@@ -1136,14 +1124,14 @@ describe('only the owner on this computer controls Bluebox (spec/pairing/index.m
     }));
   });
 
-  test('serve --smoke checks the server without changing a setting (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('serve --smoke checks the server without changing a setting (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withTmpDir(async (dir) => {
       const smoke = await invokeCli(["serve", "--port", "0", "--test-voice", "--smoke", "--data-dir", dir, "--json"]);
       expect(smoke.json).toMatchObject({ ok: true, data: { consoleActionStatus: 200, consoleLockedStatus: 401 } });
-      const list = await invokeCli(["allowlist", "list", "--data-dir", dir, "--json"]);
-      expect(list.json).toMatchObject({ data: { allowlist: [] } });
+      const list = await invokeCli(["numbers", "list", "--data-dir", dir, "--json"]);
+      expect(list.json).toMatchObject({ data: { numbers: [] } });
       const init = await invokeCli(["init", "--data-dir", dir, "--json"]);
-      expect(init.json).toMatchObject({ data: { posture: "LocalSafe", requireDisclosure: true } });
+      expect(init.json).toMatchObject({ data: { asksFirst: false, requireDisclosure: true } });
     });
   });
 });
@@ -1173,15 +1161,15 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
       vi.stubEnv("BLUEBOX_VOICE_PYTHON", worker);
       const voicePort = await freePort();
       const pid = async () => ((await (await fetch(`http://127.0.0.1:${String(voicePort)}/health`)).json()) as { readonly pid: number }).pid;
-      await withServe(["--spawn-voice", "--voice-port", String(voicePort)], async ({ dir, output }) => {
+      await withServe(["--local", "--spawn-voice", "--voice-port", String(voicePort)], async ({ dir, output }) => {
         const before = await pid();
         await fetch(`http://127.0.0.1:${String(voicePort)}/die`).catch(() => undefined);
         await vi.waitFor(() => expect(output()).toContain("The voice worker stopped: out of memory while loading. Restart 1 of 5 in 1s."), { timeout: 5000 });
-        const doctor = await invokeCli(["doctor", "--data-dir", dir]);
+        const doctor = await invokeCli(["doctor", "--local", "--data-dir", dir]);
         expect(doctor.stdout).toContain("the voice worker last stopped with: out of memory while loading");
         await vi.waitFor(async () => expect(await pid()).not.toBe(before), { timeout: 10_000 });
         await vi.waitFor(() => expect(output()).toContain("The voice worker is running again."), { timeout: 5000 });
-        expect((await invokeCli(["doctor", "--data-dir", dir])).stdout).not.toContain("out of memory");
+        expect((await invokeCli(["doctor", "--local", "--data-dir", dir])).stdout).not.toContain("out of memory");
       });
     });
   }, 40_000);
@@ -1196,7 +1184,7 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
       vi.stubEnv("BLUEBOX_VOICE_TEST_SYNTH", "0");
       const voicePort = await freePort();
       vi.stubEnv("BLUEBOX_VOICE_PORT", String(voicePort));
-      const doctor = async () => (await invokeCli(["doctor", "--data-dir", dir])).stdout;
+      const doctor = async () => (await invokeCli(["doctor", "--local", "--data-dir", dir])).stdout;
       expect(await doctor()).toContain("[OK] Phonon-2 MLX STT: module=true, cached=true. Not tried: the voices are not running");
 
       let stt: readonly Record<string, unknown>[] = [];
@@ -1220,7 +1208,7 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
     });
   }, 30_000);
 
-  test('voice setup installs the listening engine in fixed versions, and says when the helper that presses End is too old (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent")', async () => {
+  test('setup installs only the sound bridge, brings the engines of this computer only with --local and in fixed versions, and says when the helper that presses End is too old (spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent")', async () => {
     await withTmpDir(async (dir) => {
       const native = path.join(dir, "native");
       const data = path.join(dir, "data");
@@ -1229,7 +1217,7 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
       for (const folder of [native, tools, path.join(data, "venv/bin"), path.dirname(helper)]) fs.mkdirSync(folder, { recursive: true });
       for (const file of ["setup-voice-env.sh", "bluebox-phone-ui.swift"]) fs.copyFileSync(path.join(REPO_ROOT, "packages/voice/native", file), path.join(native, file));
       const put = (file: string, script: string) => fs.writeFileSync(file, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-      put(path.join(native, "fetch-kokoro.sh"), "exit 0");
+      put(path.join(native, "fetch-kokoro.sh"), `: > "${dir}/kokoro-asked"`);
       put(path.join(tools, "uname"), 'if [ "$1" = -s ]; then echo Darwin; else echo arm64; fi');
       put(path.join(tools, "uv"), `echo "$*" >> "${dir}/uv.log"`);
       put(path.join(tools, "codesign"), "exit 0");
@@ -1253,7 +1241,14 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
       expect(again).toContain("Preserving existing");
       expect(again).not.toContain("from an older Bluebox");
 
-      const installed = fs.readFileSync(path.join(dir, "uv.log"), "utf8");
+      const log = path.join(dir, "uv.log");
+      const packages = () => new Set(fs.readFileSync(log, "utf8").trim().split("\n").flatMap((line) => line.split(" ").slice(4)));
+      expect(packages()).toEqual(new Set(["numpy>=1.26.0", "sounddevice>=0.5.0"]));
+      expect(fs.existsSync(path.join(dir, "kokoro-asked"))).toBe(false);
+      expect(await setup("--local")).toContain("pnpm bluebox serve --local --spawn-voice");
+      expect(fs.existsSync(path.join(dir, "kokoro-asked"))).toBe(true);
+
+      const installed = fs.readFileSync(log, "utf8");
       for (const name of ["fermion-research", "mlx", "mlx-audio", "mlx-lm", "transformers"]) expect(installed).toMatch(new RegExp(` ${name}==\\d`));
       expect(installed).not.toMatch(/ (mlx\S*|transformers)>=/);
       expect(fs.readFileSync(path.join(native, "bluebox-phone-ui.swift"), "utf8")).toContain(`private let helperVersion = ${String(HELPER_VERSION)}\n`);
@@ -1265,9 +1260,9 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
       const python = path.join(tools, "python");
       fs.writeFileSync(python, "#!/bin/sh\necho \"No module named 'fastapi'\" >&2\nexit 1\n", { mode: 0o755 });
       vi.stubEnv("BLUEBOX_VOICE_PYTHON", python);
-      await withServe(["--spawn-voice", "--voice-port", String(await freePort())], async ({ url, output }) => {
+      await withServe(["--local", "--spawn-voice", "--voice-port", String(await freePort())], async ({ url, output }) => {
         expect(output()).toContain("Voice is off: Voice daemon exited prematurely (code=1): No module named 'fastapi'");
-        expect(output()).toContain("Run the install line again, or from the source: bash packages/voice/native/setup-voice-env.sh.");
+        expect(output()).toContain("Install it with: bash packages/voice/native/setup-voice-env.sh --local.");
         expect((await fetch(`${url}/health`)).status).toBe(200);
       });
     });
@@ -1318,10 +1313,11 @@ describe('the server and its voice worker (spec/voice/index.md, "Story: Track da
       });
       expect(stdout).toContain("sudo apt install libportaudio2");
 
-      const lastWords = fs.readFileSync(path.join(native, "setup-voice-env.sh"), "utf8").trimEnd().split("\n").slice(-4).join("\n");
+      const lastWords = fs.readFileSync(path.join(native, "setup-voice-env.sh"), "utf8").trimEnd().split("\n").slice(-6).join("\n");
       const says = async (env: Record<string, string>) => (await promisify(execFile)("bash", ["-c", lastWords], { env: { PATH: process.env.PATH, ...env } })).stdout;
-      expect(await says({})).toContain("pnpm bluebox serve --spawn-voice");
+      expect(await says({})).toContain("pnpm bluebox key add\n  pnpm bluebox serve\n");
       expect(await says({ BLUEBOX_COMMAND: "/home/ann/.local/bin/bluebox" })).not.toContain("pnpm");
+      expect(await says({ LOCAL_ENGINES: "1" })).toContain("pnpm bluebox serve --local --spawn-voice");
     });
   }, 30_000);
 
@@ -1381,7 +1377,7 @@ print(json.dumps([
       const python = path.join(dir, "python");
       fs.writeFileSync(python, `#!/bin/sh\necho '{"ok": true, "voice": "af_heart", "model": "kokoro", "ttsLatencyMs": 9, "ttsEngine": "paradee-8m"}'\n`, { mode: 0o755 });
       vi.stubEnv("BLUEBOX_VOICE_PYTHON", python);
-      const spoke = await invokeCli(["talk", "--once", "--say", "Hi", "--data-dir", dir]);
+      const spoke = await invokeCli(["talk", "--once", "--say", "Hi", "--local", "--data-dir", dir]);
       expect(spoke.stdout).toContain("model=paradee-8m");
       expect(spoke.stdout).toContain("Kokoro is not installed here, so Paradee-8M spoke.");
     });

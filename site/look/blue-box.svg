@@ -1,0 +1,36 @@
+<svg viewBox="0 0 320 300" role="img" aria-label="Drawing of a small box with twelve keys, a switch and a loudspeaker on a wire">
+<path d="M206 72 C 250 40, 268 60, 262 104 S 286 150 276 176" fill="none" stroke="var(--muted-foreground)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="274" cy="206" r="30" fill="var(--card)" stroke="var(--foreground)" stroke-width="3"/>
+<circle cx="280.0" cy="206.0" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="277.0" cy="211.2" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="271.0" cy="211.2" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="268.0" cy="206.0" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="271.0" cy="200.8" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="277.0" cy="200.8" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="288.0" cy="206.0" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="285.3" cy="214.2" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="278.3" cy="219.3" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="269.7" cy="219.3" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="262.7" cy="214.2" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="260.0" cy="206.0" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="262.7" cy="197.8" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="269.7" cy="192.7" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="278.3" cy="192.7" r="1.8" fill="var(--muted-foreground)"/>
+<circle cx="285.3" cy="197.8" r="1.8" fill="var(--muted-foreground)"/>
+<rect x="28" y="24" width="180" height="256" rx="18" fill="var(--primary)"/>
+<rect x="42" y="38" width="152" height="228" rx="10" fill="var(--card)" opacity="0.14"/>
+<rect x="150" y="46" width="34" height="14" rx="7" fill="var(--primary-foreground)" opacity="0.35"/><circle cx="177" cy="53" r="6" fill="var(--primary-foreground)"/>
+<g fill="var(--primary-foreground)" font-family="system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">
+<circle cx="70" cy="92" r="19"/><text x="70" y="98" fill="var(--primary)">1</text>
+<circle cx="118" cy="92" r="19"/><text x="118" y="98" fill="var(--primary)">2</text>
+<circle cx="166" cy="92" r="19"/><text x="166" y="98" fill="var(--primary)">3</text>
+<circle cx="70" cy="140" r="19"/><text x="70" y="146" fill="var(--primary)">4</text>
+<circle cx="118" cy="140" r="19"/><text x="118" y="146" fill="var(--primary)">5</text>
+<circle cx="166" cy="140" r="19"/><text x="166" y="146" fill="var(--primary)">6</text>
+<circle cx="70" cy="188" r="19"/><text x="70" y="194" fill="var(--primary)">7</text>
+<circle cx="118" cy="188" r="19"/><text x="118" y="194" fill="var(--primary)">8</text>
+<circle cx="166" cy="188" r="19"/><text x="166" y="194" fill="var(--primary)">9</text>
+<circle cx="70" cy="236" r="19"/><text x="70" y="242" fill="var(--primary)" font-size="13">KP</text>
+<circle cx="118" cy="236" r="19"/><text x="118" y="242" fill="var(--primary)">0</text>
+<circle cx="166" cy="236" r="19"/><text x="166" y="242" fill="var(--primary)" font-size="13">ST</text>
+</g></svg>

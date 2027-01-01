@@ -1,0 +1,6 @@
+#!/bin/sh
+contents=$(dirname "$(dirname "$(readlink -f "$0")")")
+export BLUEBOX_COMMAND="$contents/Resources/bluebox"
+export BLUEBOX_VOICE_PYTHON="$contents/Resources/python/bin/python3"
+export PYTHONDONTWRITEBYTECODE=1
+exec "$contents/Helpers/node" "$contents/Resources/program/cli/main.js" "$@"

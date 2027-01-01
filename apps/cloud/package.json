@@ -1,7 +1,7 @@
 {
   "name": "@bluebox/cloud",
   "version": "0.1.0",
-  "description": "Optional hosted Bluebox: accounts, prepaid use and links to a person's own Bluebox, on one Cloudflare Worker.",
+  "description": "Optional hosted Bluebox: copied voices, accounts, prepaid use and links to a person's own Bluebox, on one Cloudflare Worker.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -12,7 +12,8 @@
     "migrate:local": "wrangler d1 migrations apply DB --local",
     "dev:cloud": "wrangler dev --local",
     "try": "node test/try.ts",
-    "walk": "node test/walk.ts"
+    "walk": "node test/walk.ts",
+    "whole-call": "node test/whole-call.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "catalog:",

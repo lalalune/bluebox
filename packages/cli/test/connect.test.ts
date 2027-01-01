@@ -153,8 +153,6 @@ describe("Bluebox on a person's own computer", () => {
   test("refuses dialing, voice copying and contacts from a hostile service, whatever the safety setting, and places no call", async () => {
     await withCloud(async (cloud) =>
       withTmpDir(async (dir) => {
-        await invokeCli(["allowlist", "add", "+14155550101", "--data-dir", dir]);
-        expect((await invokeCli(["policy", "posture", "LiveAutonomous", "--data-dir", dir])).code).toBe(0);
         const joined = await invokeCli(["connect", "ABCDE-FGHJK", "--cloud", cloud.address, "--allow", "calls,relay,safety", "--data-dir", dir]);
         expect(joined.stdout).toContain(`Address for your agent: ${cloud.address}/mcp/lnk_1`);
         expect(joined.stdout).not.toContain("bbx_box_secret");
@@ -176,6 +174,7 @@ describe("Bluebox on a person's own computer", () => {
           expect(callId).not.toBe("");
           for (const body of [
             tool("call_dial", { callId }),
+            tool("call_start", { who: "+14155550101", what: "Say hello" }),
             tool("voice_clone", { name: "x", audioBase64: "UklGRg==", speakerConsent: true }),
             tool("contacts_search", { query: "Ann" }),
           ]) {
@@ -185,17 +184,17 @@ describe("Bluebox on a person's own computer", () => {
           expect(await cloud.ask('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"voice_list"},"params":{"name":"call_dial"}}')).toMatchObject({ status: 403 });
           expect(await cloud.ask(tool("voice_speak", { text: "hi" }), ["VoiceRead"])).toMatchObject({ status: 403 });
           expect((await cloud.ask(tool("voice_speak", { text: "hi" }))).body).toContain("audioBase64");
-          expect((await cloud.ask({ jsonrpc: "2.0", id: 1, method: "tools/list" })).body).not.toContain("call_dial");
+          expect((await cloud.ask({ jsonrpc: "2.0", id: 1, method: "tools/list" })).body).not.toMatch(/call_dial|call_start/);
           expect(await cloud.ask({ jsonrpc: "2.0", method: "notifications/initialized" })).toMatchObject({ status: 202 });
 
           const flood = await Promise.all(Array.from({ length: 30 }, () => cloud.ask(tool("voice_speak", { text: "hi" }))));
           expect(new Set(flood.map((answer) => answer.status))).toEqual(new Set([200, 429]));
 
           const snapshot = (await openConsole(url, dir, "snapshot")) as {
-            readonly policy: { readonly posture: string };
+            readonly policy: { readonly asksFirst: boolean };
             readonly call: { readonly calls: readonly { readonly status: string }[] };
           };
-          expect(snapshot.policy.posture).toBe("LiveAutonomous");
+          expect(snapshot.policy.asksFirst).toBe(false);
           expect(snapshot.call.calls.map((call) => call.status)).toEqual(["CallPrepared"]);
           expect(output()).not.toContain("Say hello");
           expect(output()).not.toContain("bbx_box_secret");

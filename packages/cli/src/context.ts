@@ -1,12 +1,16 @@
 import {
   Call,
   Policy,
+  kindOfNumber,
   scrubSecrets,
   sha256Hex,
+  taskInWords,
   toErrorMessage,
+  whyThisTaskIsRefused,
 } from "@bluebox/core";
 import {
   askToDial,
+  createApprovalDesk,
   createCarrierTransport,
   createMacContinuityTransport,
   createRehearsalTransport,
@@ -15,12 +19,14 @@ import {
   spendApproval,
   untilCallIsTooLong,
   untilCallStop,
+  whyNotCalled,
   type ApprovalDesk,
   type ApprovalSubject,
   type BlueboxStoreHandle,
   type CallStopSignal,
   type CallTransport,
-  type PersonApproval,
+  type DialDecision,
+  type WhyNotDialed,
 } from "@bluebox/phone";
 import {
   DEFAULT_VOICE_DAEMON_HOST,
@@ -32,9 +38,14 @@ import {
 import { Duration, Effect, Fiber } from "effect";
 import path from "node:path";
 import { runBlueboxHelper } from "./commands/setup.ts";
+import { createHostedVoiceClient } from "./hosted-voice-client.ts";
+import { askingEverybody } from "./never-list.ts";
+import type { CliContext } from "./runner.ts";
 
 export { resolveDataDir };
 
+export const SOUND_BRIDGE_MISSING =
+  "The sound bridge of Bluebox is not installed on this computer. Run the install line again, or from the source: bash packages/voice/native/setup-voice-env.sh";
 export const GENERAL_CALL_TASK = "Hold a natural, helpful phone conversation via Bluebox.";
 export const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export const LONGEST_GOODBYE_MS = 45_000;
@@ -42,6 +53,18 @@ const LONGEST_CALL = `${String(Call.longestCallMinutes)} minutes`;
 export const TOO_LONG_GOODBYE = `I have to hang up now, because this call has reached its limit of ${LONGEST_CALL}. Goodbye.`;
 export const TOO_LONG_MESSAGE = `This call has lasted ${LONGEST_CALL}, the longest a call can last. Bluebox says goodbye and hangs up.`;
 export const TOO_LONG_OUTCOME = `ended by Bluebox after ${LONGEST_CALL}, the longest a call can last`;
+
+export const THEY_HUNG_UP_OUTCOME = "the other side hung up";
+export const NOBODY_PICKED_UP_OUTCOME = "nobody picked up";
+export const NOBODY_CAME = "nobody came";
+export const NO_PHONE_OUTCOME = "the iPhone could not be reached, so nobody was called";
+export const MONEY_RAN_OUT_OUTCOME = "ended by Bluebox, because the money ran out";
+export const FREE_CALL_OVER_OUTCOME = "ended by Bluebox, because the three free minutes were over";
+export const TROUBLE_OUTCOME = "ended by Bluebox, because the hosted service stopped answering";
+
+export function approvalDeskOf(ctx: Pick<CliContext, "makeApprovalDesk">, store: BlueboxStoreHandle): ApprovalDesk {
+  return askingEverybody(store, (ctx.makeApprovalDesk ?? createApprovalDesk)(store));
+}
 
 export async function withBlueboxStore<A>(
   dataDir: string,
@@ -62,10 +85,14 @@ export function createCliVoiceClient(options: {
   readonly voiceHost?: string;
   readonly voicePort?: number;
   readonly testMode?: boolean;
+  readonly local?: boolean;
   readonly machine?: BlueboxStoreHandle["voiceMachine"];
 }): VoiceClient {
   const testMode =
     options.testMode === true || process.env.BLUEBOX_VOICE_TEST_SYNTH === "1";
+  if (!testMode && options.local !== true) {
+    return createHostedVoiceClient({ dataDir: options.dataDir, ...(options.machine ? { machine: options.machine } : {}) });
+  }
   const host = options.voiceHost ?? DEFAULT_VOICE_DAEMON_HOST;
   const port = options.voicePort ?? (Number(process.env.BLUEBOX_VOICE_PORT) || DEFAULT_VOICE_DAEMON_PORT);
   return createVoiceClient({
@@ -97,47 +124,48 @@ export function describeStillRunning(
   stillRunning: readonly { readonly callId: string; readonly detail: string }[],
 ): string {
   return [
-    `New calls are blocked, but ${String(stillRunning.length)} call(s) could not be ended:`,
+    `${String(stillRunning.length)} call(s) could not be ended:`,
     ...stillRunning.map((call) => `${call.callId}: ${call.detail}`),
   ].join(" ");
 }
 
-export function explainLiveDialDenial(policy: Policy.PolicyState, destination: string): string | undefined {
-  if (policy.killSwitch) return "Kill switch is engaged. To call again, a person turns it off with: pnpm bluebox policy resume";
-  if (policy.posture === "LocalSafe") {
-    return 'Posture is LocalSafe (switch to Supervised or LiveAutonomous via "pnpm bluebox policy posture Supervised").';
-  }
-  if (!policy.allowlist.includes(destination)) {
-    return `Destination ${destination} is not allowlisted (run "pnpm bluebox allowlist add ${destination}").`;
-  }
-  return undefined;
-}
-
-export async function switchPosture(
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Asking before each call is one switch, off from the start, and only a person turns it off again"
+export async function setAsksFirst(
   store: BlueboxStoreHandle,
   approvals: ApprovalDesk,
-  nextPosture: Policy.SafetyPosture,
+  asks: boolean,
 ): Promise<{ readonly ok: true; readonly policy: Policy.PolicyState } | { readonly ok: false; readonly reason: string }> {
   const policy = await Effect.runPromise(store.policyMachine.get());
-  if (policy.posture === nextPosture) return { ok: true, policy };
-  let humanConfirmed = false;
-  if (!Policy.canSetPosture(policy, nextPosture, false)) {
-    const subject = { action: "autonomous" as const, destination: "", text: "", picked: policy.allowlist };
+  if (policy.asksFirst === asks) return { ok: true, policy };
+  let personSaidYes = false;
+  if (!Policy.canSetAsksFirst(policy, asks, false)) {
+    const subject = { action: "stop-asking" as const, destination: "", text: "" };
     const answer = await Effect.runPromise(approvals.request(subject));
-    if (!answer.approved) return { ok: false, reason: answer.detail };
-    humanConfirmed = spendApproval(answer.approval, subject);
-    if (!humanConfirmed) return { ok: false, reason: "Stop was pressed after this was asked." };
-    const { allowlist } = await Effect.runPromise(store.policyMachine.get());
-    if (allowlist.join() !== policy.allowlist.join()) return { ok: false, reason: "The saved numbers changed after this was asked. Try again." };
+    if (!answer.approved) return { ok: false, reason: `Bluebox still asks before each call. ${answer.detail}` };
+    personSaidYes = spendApproval(answer.approval, subject);
+    if (!personSaidYes) return { ok: false, reason: "Bluebox still asks before each call, because stop was pressed." };
   }
-  return { ok: true, policy: await Effect.runPromise(store.policyMachine.send({ type: "setPosture", nextPosture, humanConfirmed })) };
+  return { ok: true, policy: await Effect.runPromise(store.policyMachine.send({ type: "setAsksFirst", asks, personSaidYes })) };
 }
 
-export async function recordDialWithoutYes(store: BlueboxStoreHandle, destination: string): Promise<Policy.PolicyState> {
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / What Bluebox does not do is refused in one place, on every way in"; spec/policy/index.md, "Story: Press Go, and Bluebox calls / The same number is called at most five times in a day"
+export async function whyNobodyMayCall(
+  store: BlueboxStoreHandle,
+  destination: string,
+  taskKind: Policy.TaskKind,
+  startedBy: Policy.StartedBy = "ThePerson",
+): Promise<{ readonly why: WhyNotDialed; readonly detail: string } | undefined> {
   const policy = await Effect.runPromise(store.policyMachine.get());
-  const goesOutAlone = Policy.liveDialPermitted(policy.posture, policy.killSwitch, policy.allowlist, destination, false);
-  if (goesOutAlone || !Policy.canEvaluateDial(policy, destination, false)) return policy;
-  return Effect.runPromise(store.policyMachine.send({ type: "evaluateDial", destination, humanConfirmed: false }));
+  const refused = whyThisTaskIsRefused(taskKind);
+  const never = refused === undefined ? whyNotCalled(destination, policy) : ({ why: "refused_task", detail: refused } as const);
+  if (never === undefined) return undefined;
+  const kind = kindOfNumber(destination);
+  await Effect.runPromise(store.policyMachine.send({ type: "evaluateDial", destination, startedBy, kind, taskKind, stopWasPressed: false, personSaidYes: false }));
+  return never;
+}
+
+export async function noteCalled(store: BlueboxStoreHandle, destination: string): Promise<void> {
+  await Effect.runPromise(store.policyMachine.send({ type: "noteCalled", destination }).pipe(Effect.catch(() => Effect.void)));
 }
 
 export async function approveLiveDial(
@@ -145,23 +173,18 @@ export async function approveLiveDial(
   approvals: ApprovalDesk,
   subject: ApprovalSubject,
   unchanged: () => boolean = () => true,
-): Promise<
-  | { readonly allowed: true; readonly approval: PersonApproval }
-  | { readonly allowed: false; readonly reason: string }
-> {
-  const decision = await Effect.runPromise(
+  taskKind: Policy.TaskKind = taskInWords(subject.text),
+): Promise<DialDecision> {
+  return Effect.runPromise(
     askToDial({
       policyMachine: store.policyMachine,
+      lastStop: () => store.lastStop(),
       ask: (asked) => approvals.request(asked),
       subject,
+      taskKind,
       unchanged: () => Effect.sync(unchanged),
     }),
   );
-  if (decision.allowed) return decision;
-  return {
-    allowed: false,
-    reason: explainLiveDialDenial(decision.policy, subject.destination) ?? decision.detail,
-  };
 }
 
 export function watchCallStop(
@@ -242,7 +265,7 @@ export async function ensureLiveCallRecord(
         needsHangup: input.ended ? false : (existing?.needsHangup ?? false),
         turnCount: input.turnCount ?? existing?.turnCount ?? 0,
         outcome: input.outcome ?? (starting ? "" : (existing?.outcome ?? "")),
-        metadataJson: starting ? JSON.stringify({ ownerPid: process.pid }) : (existing?.metadataJson ?? "{}"),
+        metadataJson: starting ? JSON.stringify({ ownerPid: process.pid, startedAt: now }) : (existing?.metadataJson ?? "{}"),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         endedAt: starting ? undefined : (existing?.endedAt ?? now),

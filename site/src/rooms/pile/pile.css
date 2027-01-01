@@ -1,0 +1,358 @@
+.pile {
+  position: relative;
+  height: 100svh;
+  min-height: 290px;
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  background: var(--bb-black);
+  color: var(--bb-cream);
+  font-family: var(--bb-say);
+}
+
+.pile > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pile .pills button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 999px;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+  color: #fbf4e3;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pile .pills button:active {
+  cursor: grabbing;
+}
+
+.pile .pills button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.pile .own {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  border: 0;
+  padding: 0;
+  background: none;
+  outline: none;
+  border-radius: 999px;
+  text-align: center;
+  color: #fbf4e3;
+  caret-color: #fff;
+  font: inherit;
+  font-weight: 700;
+  user-select: text;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pile .own::placeholder {
+  color: rgb(251 244 227 / 62%);
+  opacity: 1;
+}
+
+.pile .speech {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: max(340px, 25vw);
+  padding: 0.62em 0.95em;
+  border-radius: 1.05em;
+  background: var(--bb-cream);
+  color: var(--bb-black);
+  font-size: max(21px, 1.5vw);
+  line-height: 1.16;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  visibility: hidden;
+}
+
+.pile .speech[data-on] {
+  visibility: visible;
+}
+
+.pile .speech[data-who="kyle"] {
+  background: var(--bb-orange);
+}
+
+.pile .speech[data-who="answer"] {
+  background: #fff;
+}
+
+.pile .speech::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  background: inherit;
+  left: 50%;
+  bottom: -6px;
+  transform: rotate(45deg);
+  border-radius: 3px;
+}
+
+.pile .speech[data-side="left"]::after {
+  left: auto;
+  right: -5px;
+  bottom: calc(50% - 9px);
+}
+
+.pile .hang {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--bb-red);
+  color: #fff;
+  font: 700 15px/1 var(--bb-say);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.pile .hang[data-door] {
+  background: var(--bb-blue);
+}
+
+.pile .strip {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px var(--bb-side) 26px;
+}
+
+.pile .says {
+  min-width: 0;
+}
+
+.pile .says p {
+  font-size: clamp(20px, 1.95vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.pile .says .facts {
+  margin-top: 8px;
+  font-size: clamp(15px, 1.15vw, 18px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: #d9ccb2;
+  text-wrap: pretty;
+}
+
+.pile .says span {
+  display: inline-block;
+}
+
+.pile .does {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex: none;
+}
+
+.pile .again {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 18px/1.2 var(--bb-say);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+
+.pile :is(.hang, .again, .strip a):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.pile[data-plain] {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  height: auto;
+  min-height: 100svh;
+  padding-top: var(--bb-bar);
+}
+
+.pile[data-plain] :is(canvas, .speech) {
+  display: none;
+}
+
+.pile[data-early] {
+  --words: 118px;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.pile[data-early] .strip {
+  position: relative;
+}
+
+.pile .early-title {
+  margin: 0 var(--bb-side) 4px;
+  font: 900 min(15.4vw, calc((100svh - var(--bb-bar) - var(--words)) / 2.75))/0.86 var(--bb-poster);
+  text-transform: uppercase;
+  text-wrap: balance;
+  animation: bb-late 0.3s 0.5s both;
+}
+
+.pile .plain-title {
+  order: 1;
+  margin-top: auto;
+  padding: 0 var(--bb-side);
+  font: 900 14.5vw/0.86 var(--bb-poster);
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.pile[data-plain] .pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 var(--bb-side);
+}
+
+.pile[data-plain] .pills button {
+  position: static;
+  padding: 10px 20px;
+  font: 700 19px/1.2 var(--bb-say);
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  touch-action: auto;
+}
+
+.pile[data-plain] .strip {
+  position: static;
+  order: 2;
+}
+
+@media (width <= 1100px) {
+  .pile .says span {
+    display: inline;
+  }
+}
+
+@media (width <= 1100px) and (width >= 720px) {
+  .pile .speech {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+    max-width: 250px;
+    font-size: 19px;
+  }
+
+  .pile .does {
+    gap: 20px;
+  }
+}
+
+@media (width <= 719px) {
+  .pile[data-early] {
+    --words: 220px;
+  }
+
+  .pile .speech {
+    font-size: 16px;
+    padding: 10px 14px;
+    border-radius: 17px;
+    max-width: 176px;
+    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pile .strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px var(--bb-side) 14px;
+  }
+
+  .pile .says p {
+    font-size: 19px;
+  }
+
+  .pile .says .facts {
+    margin-top: 5px;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  .pile .does {
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .pile .again {
+    font-size: 17px;
+    text-align: left;
+  }
+}
+
+@media (height <= 503px) and (width >= 720px) {
+  .pile[data-early] {
+    --words: 96px;
+  }
+
+  .pile .strip {
+    padding-top: 6px;
+    padding-bottom: 10px;
+  }
+
+  .pile .says p {
+    font-size: 17px;
+  }
+
+  .pile .says .facts {
+    margin-top: 3px;
+    font-size: 13px;
+  }
+
+  .pile .strip .bb-go {
+    height: 42px;
+    font-size: 17px;
+  }
+
+  .pile .speech {
+    flex-direction: row;
+    align-items: center;
+    max-width: 330px;
+    font-size: 17px;
+    padding: 8px 14px;
+  }
+}

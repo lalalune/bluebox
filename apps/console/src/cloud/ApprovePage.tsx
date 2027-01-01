@@ -1,7 +1,7 @@
 // spec/core/link.md, "Story: Reach my own Bluebox from an online agent"
 import { Links, PERMISSION_WORDS, type AskView } from "@bluebox/core";
 import { useState } from "react";
-import { SystemWindow } from "../components/shared.tsx";
+import { Panel } from "../components/shared.tsx";
 import type { PageProps } from "../pages.ts";
 import { createResource } from "../resource.ts";
 import { callCloud, type Reply } from "./client.ts";
@@ -29,7 +29,7 @@ function Question({ ask }: { readonly ask: AskView }) {
       data-story='spec/core/link.md, "Story: Reach my own Bluebox from an online agent"'
       data-quint="approveAgent"
     >
-      <SystemWindow title="Allow an agent" paneClassName="flex flex-col gap-4 p-5 sm:p-7">
+      <Panel ariaLabel={undefined}>
         <PageTitle>
           Let <span className="break-words">{ask.agentName}</span> use {ask.linkName}?
         </PageTitle>
@@ -38,7 +38,7 @@ function Question({ ask }: { readonly ask: AskView }) {
           <strong className="break-words">{whereItGoes(ask.returnsTo)}</strong>.
         </p>
         <div>
-          <h2 className="font-bold">It could</h2>
+          <h2 className="font-semibold">It could</h2>
           <ul className="list-disc pl-5">
             {ask.permissions.map((permission) => (
               <li key={permission}>
@@ -49,14 +49,14 @@ function Question({ ask }: { readonly ask: AskView }) {
           </ul>
         </div>
         <div>
-          <h2 className="font-bold">It can never</h2>
+          <h2 className="font-semibold">It can never</h2>
           <ul className="list-disc pl-5">
             {NEVER_THROUGH_A_LINK.map((permission) => (
               <li key={permission}>{PERMISSION_WORDS[permission]}</li>
             ))}
           </ul>
         </div>
-        <p>You can remove it on your account page at any time.</p>
+        <p>You can remove it at any time on the page Keys and links in your account.</p>
         <div className="flex flex-wrap gap-2">
           <PressButton busy={work.busy} onPress={() => answer(true)}>
             Allow
@@ -66,7 +66,7 @@ function Question({ ask }: { readonly ask: AskView }) {
           </PressButton>
         </div>
         <Problem message={work.problem} />
-      </SystemWindow>
+      </Panel>
     </section>
   );
 }

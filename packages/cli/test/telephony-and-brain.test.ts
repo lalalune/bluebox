@@ -1,4 +1,4 @@
-// spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"
+// spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"
 import { execFile } from "node:child_process";
 import dgram from "node:dgram";
 import fs from "node:fs";
@@ -9,6 +9,7 @@ import { createChatRelayHub, createTestApprovalDesk } from "@bluebox/phone";
 import { Duration, Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import WebSocket from "ws";
+import { saveCallerName } from "../src/first-words.ts";
 import {
   buildSdpOffer,
   buildSipRequest,
@@ -292,8 +293,8 @@ describe('telephony μ-law, WAV, webhook auth, and WS stream security (spec/call
   });
 });
 
-describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
-  test('validateBrainUrl blocks non-HTTP schemes and metadata IPs, and generateBrainReply enforces timeout (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
+  test('validateBrainUrl blocks non-HTTP schemes and metadata IPs, and generateBrainReply enforces timeout (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     expect(validateBrainUrl("file:///etc/passwd").ok).toBe(false);
     expect(validateBrainUrl("http://169.254.169.254/latest/meta-data").ok).toBe(false);
     expect(validateBrainUrl("http://metadata.google.internal/v1").ok).toBe(false);
@@ -332,7 +333,7 @@ describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec
     }
   });
 
-  test('a password or a key in the address of a language model is refused and shown nowhere (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a password or a key in the address of a language model is refused and shown nowhere (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withTmpDir(async (dir) => {
       for (const name of ["BLUEBOX_LLM_URL", "ELIZA_API_URL"]) {
         for (const address of ["https://ann:planted-password@llm.example.test/v1", "https://llm.example.test/v1?api_key=planted-password"]) {
@@ -344,16 +345,16 @@ describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec
             ["call", "live", "--to", "+14155550101", "--dry-run"],
             ["talk", "--dry-run"],
           ]) {
-            const told = await invokeCli([...argv, "--data-dir", dir]);
+            const told = await invokeCli([...argv, "--local", "--data-dir", dir]);
             expect(told.code, argv.join(" ")).not.toBe(0);
             expect(`${told.stdout}${told.stderr}`, argv.join(" ")).not.toContain("planted-password");
           }
-          expect((await invokeCli(["brain", "status"])).stderr).toContain("BLUEBOX_LLM_API_KEY");
+          expect((await invokeCli(["brain", "status", "--local"])).stderr).toContain("BLUEBOX_LLM_API_KEY");
           vi.stubEnv(name, "");
         }
       }
       vi.stubEnv("BLUEBOX_LLM_URL", "http://127.0.0.1:9/v1");
-      const told = await invokeCli(["brain", "status"]);
+      const told = await invokeCli(["brain", "status", "--local"]);
       expect(told).toMatchObject({ code: 0, stdout: expect.stringContaining("http://127.0.0.1:9/v1") as string });
       vi.stubEnv("BLUEBOX_LLM_URL", "");
     });
@@ -412,28 +413,12 @@ describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec
     }
   });
 
-  test('bluebox call live --dry-run enforces LocalSafe, allows Supervised allowlisted call, and records policy audit trail (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('bluebox call live --dry-run says what would happen, calls nobody, and writes down only what was refused (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-live-dryrun-"));
     try {
-      const initRes = await invokeCli(["init", "--data-dir", tmpDir, "--posture", "LocalSafe", "--json"]);
-      expect(initRes.code).toBe(0);
-
-      const blocked = await invokeCli([
-        "call",
-        "live",
-        "--data-dir",
-        tmpDir,
-        "--to",
-        "+14155550101",
-        "--dry-run",
-        "--json",
-      ]);
-      expect(blocked.code).toBe(1);
-      const blockedMsg = typeof blocked.json?.error === "string" ? blocked.json.error : blocked.stderr;
-      expect(blockedMsg).toContain("blocked by policy");
-
-      await invokeCli(["policy", "posture", "Supervised", "--data-dir", tmpDir, "--json"]);
-      await invokeCli(["allowlist", "add", "+14155550101", "--data-dir", tmpDir, "--json"]);
+      const refused = await invokeCli(["call", "live", "--data-dir", tmpDir, "--to", "+19005550134", "--dry-run", "--json"]);
+      expect(refused.code).toBe(1);
+      expect(String(refused.json?.error)).toContain("costs extra");
 
       const allowed = await invokeCli([
         "call",
@@ -442,15 +427,19 @@ describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec
         tmpDir,
         "--to",
         "+14155550101",
+        "--for",
+        "Dave",
         "--confirm",
         "--dry-run",
+        "--local",
         "--json",
       ]);
       expect(allowed.code).toBe(0);
       expect(allowed.json?.ok).toBe(true);
       const data = allowed.json?.data as Record<string, unknown> | undefined;
       expect(data?.dryRun).toBe(true);
-      expect(data?.needsPerson).toBe(true);
+      expect(data?.firstWords).toBe("Hi, I'm an AI, calling for Dave.");
+      expect(data?.asksFirst).toBe(false);
       expect(data?.destination).toBe("+14155550101");
 
       const policyRes = await invokeCli(["policy", "status", "--data-dir", tmpDir, "--json"]);
@@ -458,22 +447,20 @@ describe('brain discovery, SSRF/timeout guards, and call live policy audit (spec
         readonly auditCount: number;
         readonly recentAudit: readonly { readonly destination: string; readonly permitted: boolean }[];
       };
-      expect(policyData.auditCount).toBeGreaterThanOrEqual(2);
-      expect(policyData.recentAudit.some((e) => e.destination === "+14155550101" && e.permitted === false)).toBe(true);
-      expect(policyData.recentAudit.some((e) => e.destination === "+14155550101" && e.permitted === true)).toBe(false);
+      expect(policyData).toMatchObject({ auditCount: 1, recentAudit: [{ destination: "+19005550134", permitted: false }] });
 
-      await invokeCli(["policy", "posture", "LiveAutonomous", "--data-dir", tmpDir]);
-      const free = await invokeCli(["call", "live", "--data-dir", tmpDir, "--to", "+14155550101", "--dry-run", "--json"]);
-      expect(free.json?.data).toMatchObject({ dryRun: true, needsPerson: false });
+      await invokeCli(["policy", "ask", "on", "--data-dir", tmpDir]);
+      const asks = await invokeCli(["call", "live", "--data-dir", tmpDir, "--to", "+14155550101", "--dry-run", "--local", "--json"]);
+      expect(asks.json?.data).toMatchObject({ dryRun: true, asksFirst: true });
       const later = await invokeCli(["policy", "status", "--data-dir", tmpDir, "--json"]);
-      expect(later.json?.data).toMatchObject({ auditCount: policyData.auditCount });
+      expect(later.json?.data).toMatchObject({ auditCount: 1, addressBook: [] });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });
 
-describe('direct SIP/RTP security, static containment, Console Origin/Host guard, and CLI validation (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
+describe('direct SIP/RTP security, static containment, Console Origin/Host guard, and CLI validation (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Press Go, and Bluebox calls")', () => {
   test('RFC 3261 SIP parse, CRLF injection rejection, SHA-256 Digest auth, SDP, and RTP roundtrip cleanly (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
     const sdp = buildSdpOffer("192.168.1.50", 40000);
     expect(sdp).toContain("c=IN IP4 192.168.1.50");
@@ -553,7 +540,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
     expect(decoded?.payload.length).toBe(160);
   });
 
-  test('dialSipCall enforces answer timeout, ignores spoofed BYE Call-ID, returns ok:false on 4xx, and persists call/audit rows (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('dialSipCall enforces answer timeout, ignores spoofed BYE Call-ID, returns ok:false on 4xx, and persists call/audit rows (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-sip-live-test-"));
     const peerSock = dgram.createSocket("udp4");
     const silentSock = dgram.createSocket("udp4");
@@ -567,9 +554,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
         });
       const [peerPort, silentPort] = await Promise.all([bindPort(peerSock), bindPort(silentSock)]);
 
-      await invokeCli(["init", "--data-dir", tmpDir, "--posture", "Supervised", "--json"]);
-      await invokeCli(["allowlist", "add", "+14155550101", "--data-dir", tmpDir, "--json"]);
-
+      saveCallerName(tmpDir, "Dave");
       await withBlueboxStore(tmpDir, async (store) => {
         const voiceClient = createCliVoiceClient({ dataDir: tmpDir, testMode: true });
 
@@ -727,7 +712,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
     }
   });
 
-  test('tryServeStatic blocks symlink escapes, traversal, non-GET methods, and sets security headers (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
+  test('tryServeStatic blocks symlink escapes, traversal, non-GET methods, and sets security headers (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-static-sec-"));
     const staticDir = path.join(tmpRoot, "dist");
     const outsideSecret = path.join(tmpRoot, "secret.txt");
@@ -769,7 +754,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
     }
   });
 
-  test('Console API rejects DNS rebinding Host, cross-origin Origin/Sec-Fetch-Site, invalid enums, unknown actions, and oversized bodies (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('Console API rejects DNS rebinding Host, cross-origin Origin/Sec-Fetch-Site, invalid enums, unknown actions, and oversized bodies (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-console-sec-"));
     try {
       await withBlueboxStore(tmpDir, async (store) => {
@@ -813,7 +798,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
             method: "POST",
             pathname: "/api/console/action",
             headers: { "x-bluebox-console": consoleKey, origin: "https://evil.example" },
-            rawBody: JSON.stringify({ action: "clearKillSwitch", payload: {} }),
+            rawBody: JSON.stringify({ action: "stopEverything", payload: {} }),
           }),
         );
         expect(crossOrigin?.status).toBe(403);
@@ -877,14 +862,14 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-setup-test-"));
     try {
-      const res = await invokeCli(["setup", "--data-dir", tmpDir, "--json"]);
+      const res = await invokeCli(["setup", "--local", "--data-dir", tmpDir, "--json"]);
       expect(res.code).toBe(0);
       expect(res.json?.ok).toBe(true);
       const data = res.json?.data as { readonly items?: readonly { readonly id: string }[] } | undefined;
       expect(data?.items?.some((item) => item.id === "carrier-sip")).toBe(true);
       expect(data?.items?.some((item) => item.id === "voice-local")).toBe(true);
 
-      const talkDry = await invokeCli(["talk", "--cmd", "claude -p", "--dry-run", "--json"]);
+      const talkDry = await invokeCli(["talk", "--cmd", "claude -p", "--dry-run", "--local", "--json"]);
       expect(talkDry.code).toBe(0);
       expect(talkDry.json?.ok).toBe(true);
       const talkData = talkDry.json?.data as { readonly mode?: string; readonly target?: string } | undefined;
@@ -892,13 +877,13 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
       expect(talkData?.target).toContain("claude -p");
 
       expect((await invokeCli(["serve", "--port", "99999", "--json"])).code).toBe(2);
-      expect((await invokeCli(["voice", "list", "--voice-port", "0", "--json"])).code).toBe(2);
+      expect((await invokeCli(["voice", "list", "--local", "--voice-port", "0", "--json"])).code).toBe(2);
       expect((await invokeCli(["voice", "speak", "hi", "--sample-rate", "1234", "--json"])).code).toBe(2);
       expect((await invokeCli(["call", "live", "--to", "+14155550101", "--mode", "Bogus", "--json"])).code).toBe(2);
-      const badAllow = await invokeCli(["allowlist", "bogus", "--data-dir", tmpDir, "--json"]);
-      expect(badAllow.code).toBe(2);
-      expect(String(badAllow.json?.error)).toContain('Unknown allowlist subcommand "bogus"');
-      expect((await invokeCli(["brain", "status", "--llm-url", "http://169.254.169.254", "--json"])).code).toBe(2);
+      const badNumbers = await invokeCli(["numbers", "bogus", "--data-dir", tmpDir, "--json"]);
+      expect(badNumbers.code).toBe(2);
+      expect(String(badNumbers.json?.error)).toContain('Unknown numbers subcommand "bogus"');
+      expect((await invokeCli(["brain", "status", "--local", "--llm-url", "http://169.254.169.254", "--json"])).code).toBe(2);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -925,6 +910,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
       "1500",
       "--no-chime",
       "--dry-run",
+      "--local",
       "--json",
     ]);
     expect(dryRun.code).toBe(0);
@@ -967,8 +953,8 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
       ["talk", "--once", "--silence-ms", "50", "--dry-run", "--json"],
       ["talk", "--once", "--silence-ms", "12.5", "--dry-run", "--json"],
       ["talk", "--once", "--silence-ms", "abc", "--dry-run", "--json"],
-      ["talk", "--once", "--voice-url", "file:///etc/passwd", "--dry-run", "--json"],
-      ["talk", "--once", "--voice-url", "http://169.254.169.254", "--dry-run", "--json"],
+      ["talk", "--once", "--local", "--voice-url", "file:///etc/passwd", "--dry-run", "--json"],
+      ["talk", "--once", "--local", "--voice-url", "http://169.254.169.254", "--dry-run", "--json"],
       ["talk", "--once", "--cmd", "claude -p", "--dry-run", "--json"],
     ];
     for (const argv of invalidCases) {
@@ -1020,6 +1006,7 @@ describe('direct SIP/RTP security, static containment, Console Origin/Host guard
           "kokoro",
           "--voice-url",
           `http://127.0.0.1:${String(port)}`,
+          "--local",
           "--json",
         ],
         { ...process.env, BLUEBOX_API_KEY: secretKey },

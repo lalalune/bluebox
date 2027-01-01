@@ -1,13 +1,24 @@
-// spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"
-import { type Call, Policy, formatPhoneDisplay, safeJsonStringify, toErrorMessage } from "@bluebox/core"
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls"
+import { type Call, DEFAULT_VOICE_ID, Policy, formatPhoneDisplay, kindOfNumber, safeJsonStringify, taskInWords, toErrorMessage, whyThisTaskIsRefused } from "@bluebox/core"
+
+export interface WishPlace {
+  readonly name: string
+  readonly number: string
+}
 
 export interface ApprovalSubject {
-  readonly action: "call" | "allowlist" | "autonomous" | "resume" | "line-closed" | "pairing"
+  readonly action: "call" | "wish" | "line-closed" | "stop-asking" | "pairing" | "voice"
   readonly destination: string
   readonly text: string
   readonly mode?: Call.CallMode
   readonly picked?: readonly string[]
   readonly rights?: readonly string[]
+  readonly places?: readonly WishPlace[]
+  readonly calledFor?: string
+  readonly asksAll?: boolean
+  readonly insteadOf?: string
+  readonly startedBy?: Policy.StartedBy
+  readonly startedAfterStop?: string
 }
 
 export interface PersonAnswer {
@@ -34,6 +45,12 @@ export interface StopLog {
   readonly policyMachine?: Pick<Policy.Machine.Shape, "get">
 }
 
+export interface WishYes {
+  readonly desk: ApprovalDesk
+  readonly callIsOver: () => void
+  readonly stop: () => void
+}
+
 interface ApprovalEntry {
   readonly subjectKey: string
   readonly dialKey: string
@@ -47,14 +64,29 @@ interface ApprovalEntry {
 
 export const APPROVAL_TTL_MS = 30_000
 export const NO_PERSON_WINDOW_MESSAGE =
-  "Real calls, calls without asking, new allowlist numbers, turning the stop switch off and pairing from the command line are not possible here: they need a person's yes in the Mac's own Touch ID or password window, and this system does not have one. Rehearsals still work."
-export const STOPPED_BEFORE_DIAL_MESSAGE =
-  "Stop was pressed after this was asked, so the answer does not count any more. Nothing was called."
-export const NOT_APPROVED_MESSAGE =
-  "The permission for this call ran out, was taken back, or was for another number or task. Nothing was called. Start the call again."
+  "This needs a person's yes in the Mac's own Touch ID or password window, and this computer does not have one."
+export const STOPPED_BEFORE_DIAL_MESSAGE = "Nobody was called, because stop was pressed."
+export const NOT_APPROVED_MESSAGE = "Nobody was called, because stop was pressed or this call took too long to start. Start it again."
+export const NOT_CONNECTED_MESSAGE = "Nobody was called. Only you and the AI apps you connected can start a call."
+const CANNOT_READ_SETTINGS_MESSAGE = "Nobody was called, because Bluebox could not read its own settings."
+export const NEVER_AGAIN_MESSAGE = "Bluebox does not call this number, because somebody there said never to call again."
+export const TOO_OFTEN = {
+  reason: `Bluebox called this number ${String(Policy.mostCallsADay)} times in the last day, and that is the most.`,
+  instead: "Call them yourself, or try again tomorrow.",
+} as const
+export const TOO_OFTEN_MESSAGE = `${TOO_OFTEN.reason} ${TOO_OFTEN.instead}`
+export const FORBIDDEN_NUMBER_WORDS: Readonly<Record<Exclude<Policy.NumberKind, "OrdinaryNumber" | "AbroadNumber">, string>> = {
+  EmergencyNumber: "Bluebox never calls an emergency number. Take your phone and call it yourself, now.",
+  ExtraCostNumber: "Bluebox never calls a number that costs extra. Look for another number of the same place.",
+  NotANumber: "This is not a whole phone number. Write it with the area code.",
+}
+export const GO_ENDED_MESSAGE = "Nobody else was called. Go counted only for the places and the task that were shown, and only for then."
 const MAX_SHOWN_TEXT_CHARS = 300
+const MAX_SHOWN_NAME_CHARS = 60
+const SECOND_MS = 1000
+const MINUTE_MS = 60_000
+const USUAL_VOICE = `voice ${DEFAULT_VOICE_ID}`
 const MAX_SHOWN_PICKED_CHARS = 200
-const MAX_SHOWN_NUMBERS = 8
 const entries = new WeakMap<PersonApproval, ApprovalEntry>()
 
 function shown(raw: string): string {
@@ -65,9 +97,40 @@ function shownPicks(subject: ApprovalSubject): string {
   return shown((subject.picked ?? []).join(", "))
 }
 
+function numbersOf(subject: ApprovalSubject): readonly string[] {
+  if (subject.action === "wish") {
+    return (subject.places ?? []).map(({ number }) => number)
+  }
+  return subject.action === "call" ? [subject.destination] : []
+}
+
+export interface WhyNotCalled {
+  readonly why: "forbidden_number" | "never_again" | "too_often"
+  readonly detail: string
+}
+
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / The same number is called at most five times in a day"
+export function whyNotCalled(number: string, policy: Policy.PolicyState = Policy.initial, now: number = Date.now()): WhyNotCalled | undefined {
+  const kind = kindOfNumber(number)
+  if (!Policy.mayEverBeCalled(kind)) {
+    return { why: "forbidden_number", detail: FORBIDDEN_NUMBER_WORDS[kind] }
+  }
+  if (policy.neverAgain.includes(number)) {
+    return { why: "never_again", detail: NEVER_AGAIN_MESSAGE }
+  }
+  return Policy.calledTooOften(callsInADay(number, policy, now)) ? { why: "too_often", detail: TOO_OFTEN_MESSAGE } : undefined
+}
+
+export function callsInADay(number: string, policy: Policy.PolicyState, now: number = Date.now()): number {
+  return Policy.callsInADayTo(policy.auditLog, number, Math.max(policy.clock, Math.floor(now / SECOND_MS)))
+}
+
 function whyNotShowable(subject: ApprovalSubject): string | undefined {
-  if (subject.action === "autonomous") {
-    return undefined
+  if (subject.action === "wish") {
+    const places = subject.places ?? []
+    if (places.some(({ name }) => shown(name) === "" || shown(name).length > MAX_SHOWN_NAME_CHARS)) {
+      return `The name of a place has 1 to ${String(MAX_SHOWN_NAME_CHARS)} letters, so that a person can see all of it.`
+    }
   }
   const length = shown(subject.text).length
   if (length > MAX_SHOWN_TEXT_CHARS) {
@@ -79,28 +142,50 @@ function whyNotShowable(subject: ApprovalSubject): string | undefined {
   return undefined
 }
 
+function numberInWords(number: string): string {
+  return `${formatPhoneDisplay(number)}${Policy.saysItMayCostExtra(kindOfNumber(number)) ? " (another country, may cost extra)" : ""}`
+}
+
+function whyNoWish(subject: ApprovalSubject): string | undefined {
+  const numbers = numbersOf(subject)
+  const fits = Policy.fitsOneWish(numbers.length) && new Set(numbers).size === numbers.length
+  return subject.action !== "wish" || fits ? undefined : `One Go covers 1 to ${String(Policy.mostPlaces)} different places.`
+}
+
+function describeWish(subject: ApprovalSubject): string {
+  const places = (subject.places ?? []).map(({ name, number }) => {
+    const [title, digits] = [shown(name), numberInWords(number)]
+    return title === formatPhoneDisplay(number) ? digits : `${title}, ${digits}`
+  })
+  const picks = shownPicks(subject)
+  const who = places.length === 1 ? `call ${places.join("")} now` : `call these ${String(places.length)} now, one after the other: ${places.join("; ")}`
+  const until = places.length === 1 ? "" : subject.asksAll === true ? ". It asks all of them" : ". It stops at the first good answer"
+  return `let Bluebox ${who}. For ${shown(subject.calledFor ?? "")}: "${shown(subject.text)}"${until}${picks === "" ? "" : `. Picked for this: ${picks}`}`
+}
+
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Only the person and their own Mac look after the voices, and no agent ever makes one"
+function describeVoice(subject: ApprovalSubject): string {
+  const before = subject.insteadOf === undefined ? "" : ` in place of "${shown(subject.insteadOf)}"`
+  return `make a copy of the voice you just recorded and call it "${shown(subject.text)}"${before}. Say yes only if you are 18 or older and it is your own voice`
+}
+
 export function describeApproval(subject: ApprovalSubject): string {
-  if (subject.action === "resume") {
-    return "turn Bluebox's stop switch off, so that real calls are possible again"
+  if (subject.action === "wish") {
+    return describeWish(subject)
   }
-  if (subject.action === "autonomous") {
-    const numbers = (subject.picked ?? []).map(formatPhoneDisplay)
-    const more = numbers.length - MAX_SHOWN_NUMBERS
-    const saved =
-      numbers.length === 0
-        ? "None is saved yet"
-        : `Saved now: ${numbers.slice(0, MAX_SHOWN_NUMBERS).join(", ")}${more > 0 ? ` and ${String(more)} more` : ""}`
-    return `let Bluebox call the numbers you saved without asking you each time. ${saved}. A new number asks you once, and stop still ends every call`
+  if (subject.action === "voice") {
+    return describeVoice(subject)
+  }
+  if (subject.action === "stop-asking") {
+    return "let Bluebox call without asking you before each call. Stop still ends every call"
   }
   if (subject.action === "pairing") {
     const rights = (subject.rights ?? []).join("; ").toLowerCase()
-    return `let the agent "${shown(subject.text)}" use Bluebox until you take that back. It may: ${rights}. It can never add a number that Bluebox may call`
+    return `let the agent "${shown(subject.text)}" use Bluebox until you take that back. It may: ${rights}`
   }
   const display = formatPhoneDisplay(subject.destination)
-  const number = display === subject.destination ? display : `${subject.destination} (${display})`
-  if (subject.action === "allowlist") {
-    return `let Bluebox add ${number} to the numbers it may call`
-  }
+  const abroad = Policy.saysItMayCostExtra(kindOfNumber(subject.destination)) ? ", another country, may cost extra" : ""
+  const number = display === subject.destination ? `${display}${abroad}` : `${subject.destination} (${display}${abroad})`
   if (subject.action === "line-closed") {
     const microphone = subject.mode === "MacContinuity" ? " and give your microphone back" : ""
     return `mark the call with ${number} as over${microphone}. Say yes only if you checked that it has ended`
@@ -110,7 +195,19 @@ export function describeApproval(subject: ApprovalSubject): string {
 }
 
 function subjectKey(subject: ApprovalSubject): string {
-  return safeJsonStringify([subject.action, subject.destination, subject.text, subject.mode ?? "", subject.picked ?? [], subject.rights ?? []])
+  const places = (subject.places ?? []).map(({ name, number }) => [name, number])
+  return safeJsonStringify([
+    subject.action,
+    subject.destination,
+    subject.text,
+    subject.mode ?? "",
+    subject.picked ?? [],
+    subject.rights ?? [],
+    places,
+    subject.calledFor ?? "",
+    subject.asksAll === true,
+    subject.insteadOf ?? "",
+  ])
 }
 
 function dialKey(
@@ -146,37 +243,127 @@ export function takeApprovalToDial(
   return entry.spent && entry.dialKey === dialKey("call", call) && stillCounts(entry)
 }
 
+function handOutApproval(
+  subject: ApprovalSubject,
+  { stops, now, askedAfterStop }: Pick<ApprovalEntry, "stops" | "now" | "askedAfterStop">,
+  stillAllowed: () => boolean = () => true,
+): PersonApproval {
+  const approval: PersonApproval = { subject }
+  entries.set(approval, {
+    subjectKey: subjectKey(subject),
+    dialKey: dialKey(subject.action, subject),
+    stops,
+    askedAfterStop,
+    now,
+    expiresAt: now() + APPROVAL_TTL_MS,
+    spent: false,
+    stillAllowed,
+  })
+  return approval
+}
+
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / One Go covers one wish: the places that were shown, each called once, and nothing else"
+export function takeWishYes(approval: PersonApproval, wish: ApprovalSubject, desk: ApprovalDesk): WishYes | undefined {
+  const entry = entries.get(approval)
+  if (wish.action !== "wish" || entry === undefined || !spendApproval(approval, wish)) {
+    return undefined
+  }
+  entries.delete(approval)
+  const { stops, now, askedAfterStop } = entry
+  const inTheWindow = (wish.places ?? []).map(({ number }) => number)
+  const picks = new Set([...(wish.picked ?? []), USUAL_VOICE])
+  const called: string[] = []
+  let stopPressed = false
+  let quietSince = now()
+  const isStopped = () => stopPressed || stops.lastStop() !== askedAfterStop
+  const saidNever = (number: string) => stops.policyMachine !== undefined && policyNow(stops.policyMachine)?.neverAgain.includes(number) !== false
+  const covers = (asked: ApprovalSubject) =>
+    asked.mode === wish.mode &&
+    (asked.picked ?? []).every((pick) => picks.has(pick)) &&
+    Policy.goCovers(
+      [...inTheWindow],
+      [...called],
+      asked.destination,
+      wish.text,
+      asked.text,
+      isStopped(),
+      Math.max(0, Math.floor((now() - quietSince) / MINUTE_MS)),
+    )
+  return {
+    desk: {
+      effect request(asked) {
+        if (asked.action !== "call") {
+          return try desk.request(asked)
+        }
+        if (saidNever(asked.destination)) {
+          return { approved: false as const, detail: NEVER_AGAIN_MESSAGE }
+        }
+        if (!covers(asked)) {
+          return { approved: false as const, detail: isStopped() ? STOPPED_BEFORE_DIAL_MESSAGE : GO_ENDED_MESSAGE }
+        }
+        called.push(asked.destination)
+        return { approved: true as const, approval: handOutApproval(asked, entry, () => !isStopped()) }
+      },
+    },
+    callIsOver: () => {
+      quietSince = now()
+    },
+    stop: () => {
+      stopPressed = true
+    },
+  }
+}
+
+function whyNotStarted(
+  subject: ApprovalSubject,
+  numbers: readonly string[],
+  startedBy: Policy.StartedBy,
+  policyMachine: StopLog["policyMachine"],
+  now: number,
+): string | undefined {
+  const policy = policyMachine === undefined ? Policy.initial : policyNow(policyMachine)
+  if (policy === undefined) {
+    return CANNOT_READ_SETTINGS_MESSAGE
+  }
+  if (startedBy === "SomethingElse") {
+    return NOT_CONNECTED_MESSAGE
+  }
+  const refused = whyThisTaskIsRefused(taskInWords(subject.text))
+  return numbers.map((number) => whyNotCalled(number, policy, now)?.detail).find((why) => why !== undefined) ?? refused ?? whyNoWish(subject)
+}
+
 export function makeApprovalDesk(
   prompt: PersonPrompt | undefined,
   stops: StopLog,
   now: () => number = () => Date.now(),
 ): ApprovalDesk {
   let windowOpen = false
-  const handOut = (subject: ApprovalSubject, askedAfterStop: string, stillAllowed = () => true): PersonApproval => {
-    const approval: PersonApproval = { subject }
-    entries.set(approval, {
-      subjectKey: subjectKey(subject),
-      dialKey: dialKey(subject.action, subject),
-      stops,
-      askedAfterStop,
-      now,
-      expiresAt: now() + APPROVAL_TTL_MS,
-      spent: false,
-      stillAllowed,
-    })
-    return approval
-  }
+  const handOut = (subject: ApprovalSubject, askedAfterStop: string, stillAllowed?: () => boolean): PersonApproval =>
+    handOutApproval(subject, { stops, now, askedAfterStop }, stillAllowed)
   return {
     effect request(subject) {
-      const policyMachine = stops.policyMachine
-      if (subject.action === "call" && policyMachine !== undefined) {
-        const stoppedBefore = stops.lastStop()
-        const goesOutAlone = () => {
+      const { policyMachine } = stops
+      const { startedBy = "ThePerson", startedAfterStop = stops.lastStop() } = subject
+      const numbers = numbersOf(subject)
+      const isStopped = () => stops.lastStop() !== startedAfterStop
+      const why = numbers.length === 0 ? whyNoWish(subject) : whyNotStarted(subject, numbers, startedBy, policyMachine, now())
+      if (why !== undefined) {
+        return { approved: false as const, detail: why }
+      }
+      if (numbers.length > 0 && isStopped()) {
+        return { approved: false as const, detail: STOPPED_BEFORE_DIAL_MESSAGE }
+      }
+      if (policyMachine !== undefined && (numbers.length > 0 || subject.action === "line-closed")) {
+        const asksNobody = () => {
           const policy = policyNow(policyMachine)
-          return policy !== undefined && Policy.liveDialPermitted(policy.posture, policy.killSwitch, policy.allowlist, subject.destination, false)
+          return (
+            policy !== undefined &&
+            !policy.asksFirst &&
+            numbers.every((number) => Policy.callGoesOut(startedBy, kindOfNumber(number), policy.neverAgain.includes(number), callsInADay(number, policy, now()), taskInWords(subject.text), isStopped(), policy.asksFirst, false))
+          )
         }
-        if (goesOutAlone()) {
-          return { approved: true as const, approval: handOut(subject, stoppedBefore, goesOutAlone), withoutAsking: true as const }
+        if (asksNobody()) {
+          return { approved: true as const, approval: handOut(subject, startedAfterStop, asksNobody), withoutAsking: true as const }
         }
       }
       if (prompt === undefined) {
@@ -190,7 +377,6 @@ export function makeApprovalDesk(
         return { approved: false as const, detail: "Another approval window is already open. Answer that one first." }
       }
       windowOpen = true
-      const askedAfterStop = stops.lastStop()
       const answer: PersonAnswer =
         tryPromise(() => prompt(describeApproval(subject)).finally(() => {
           windowOpen = false
@@ -198,10 +384,10 @@ export function makeApprovalDesk(
       if (answer.approved !== true) {
         return { approved: false as const, detail: `Nobody said yes on this Mac: ${answer.detail}` }
       }
-      if (stops.lastStop() !== askedAfterStop) {
+      if (isStopped()) {
         return { approved: false as const, detail: STOPPED_BEFORE_DIAL_MESSAGE }
       }
-      return { approved: true as const, approval: handOut(subject, askedAfterStop) }
+      return { approved: true as const, approval: handOut(subject, startedAfterStop) }
     },
   }
 }

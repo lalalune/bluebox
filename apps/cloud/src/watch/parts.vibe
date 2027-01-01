@@ -1,0 +1,102 @@
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking / A part is called down only when most of its work fails, and a quiet hour changes nothing"
+import type { D1Database } from "@cloudflare/workers-types"
+import type { Plans, RefusalCode } from "@bluebox/core"
+import { lookSeconds, partState } from "../../gen/cloud__watch.ts"
+import { many, one, sql, together } from "../db.vibe"
+import type { Env } from "../env.vibe"
+import { settledForOwner, tellOwner, whatOwnerWasTold } from "../money/attention.vibe"
+import { whyItFails, type PartName } from "./reasons.ts"
+
+const WINDOW_SECONDS = 300
+const MINUTE = 60
+const NOT_OUR_FAULT: readonly RefusalCode[] = ["PROVIDER_FAILED", "STRIPE_SILENT"]
+
+const JOBS = `SELECT started.meter AS meter, SUM(ended.units > 0) AS worked, SUM(ended.units = 0 AND ended.dropped = 0) AS failed
+  FROM wallet_lines AS ended JOIN wallet_lines AS started
+    ON started.account_id = ended.account_id AND started.hold_id = ended.hold_id AND started.kind = 'hold'
+  WHERE ended.at >= ?1 AND ended.kind IN ('finish', 'release') GROUP BY started.meter
+  UNION ALL SELECT meter, SUM(units > 0) AS worked, SUM(units = 0 AND dropped = 0) AS failed FROM free_work WHERE at >= ?1 GROUP BY meter`
+
+const PART_OF: Readonly<Record<Plans.Meter, PartName>> = { SpokenLetters: "Voice", HeardSeconds: "Ears", ThoughtTokens: "Brain" }
+
+const DOWN: Readonly<Record<PartName, readonly [string, string]>> = {
+  Voice: ["The voice is down.", "People cannot speak, call or copy a voice."],
+  Ears: ["The ears are down.", "Calls do not hear the other side, and nobody can copy a voice."],
+  Brain: ["The brain is down.", "Calls get no answers."],
+  Buying: ["Buying is down.", "Nobody can buy a plan or a top-up."],
+}
+
+const FAILS_AS: Readonly<Record<string, PartName>> = {
+  "POST /api/cloud/voices": "Voice",
+  "POST /api/cloud/voices/:id/preview": "Voice",
+  "POST /api/cloud/checkout": "Buying",
+}
+
+export interface Counted {
+  readonly name: PartName
+  readonly worked: number
+  readonly failed: number
+}
+
+export function partThatFails(code: RefusalCode, route: string): PartName | undefined {
+  return NOT_OUR_FAULT.includes(code) ? FAILS_AS[route] : undefined
+}
+
+function windowOf(now: number): number {
+  return Math.floor(now / WINDOW_SECONDS) * WINDOW_SECONDS
+}
+
+export effect function countFailure(db: D1Database, what: string, now: number): void!! {
+  try together(db, [
+    sql(
+      db,
+      "INSERT INTO tries (what, window) VALUES (?, ?) ON CONFLICT (what, window) DO UPDATE SET count = count + 1",
+      `failed:${what}`,
+      windowOf(now),
+    ),
+  ])
+}
+
+export effect function failuresSince(db: D1Database, since: number): ReadonlyMap<string, number>!! {
+  const rows = try many<{ readonly what: string; readonly count: number }>(
+    db,
+    "SELECT substr(what, 8) AS what, SUM(count) AS count FROM tries WHERE what >= 'failed:' AND what < 'failed;' AND window >= ? GROUP BY what",
+    windowOf(since),
+  )
+  return new Map(rows.map(({ what, count }) => [what, count]))
+}
+
+effect function countRows(db: D1Database, table: "voices WHERE removed_at IS NULL AND" | "orders WHERE", since: number): number!! {
+  return (try one<{ readonly count: number }>(db, `SELECT COUNT(*) AS count FROM ${table} created_at >= ?`, since))?.count ?? 0
+}
+
+export effect function countParts(db: D1Database, since: number): readonly Counted[]!! {
+  const jobs = try many<{ readonly meter: Plans.Meter; readonly worked: number; readonly failed: number }>(db, JOBS, since)
+  const failures = try failuresSince(db, since)
+  const extra: Readonly<Partial<Record<PartName, number>>> = {
+    Voice: try countRows(db, "voices WHERE removed_at IS NULL AND", since),
+    Buying: try countRows(db, "orders WHERE", since),
+  }
+  return (["Voice", "Ears", "Brain", "Buying"] as const).map((name) => {
+    const done = jobs.filter(({ meter }) => PART_OF[meter] === name)
+    const worked = done.reduce((sum, job) => sum + job.worked, extra[name] ?? 0)
+    return { name, worked, failed: done.reduce((sum, job) => sum + job.failed, failures.get(name) ?? 0) }
+  })
+}
+
+export effect function watchParts(env: Env, now: number): void!! {
+  const { DB: db } = env
+  for (const { name, worked, failed } of try countParts(db, now - lookSeconds)) {
+    const note = `part:${name}`
+    const state = partState(worked, failed)
+    if (state === "Works") {
+      try settledForOwner(db, [note], now)
+    }
+    if (state === "Down" && (try whatOwnerWasTold(db, note)) !== "waiting") {
+      const [down, stops] = DOWN[name]
+      const reason = try orDie(tryPromise(() => whyItFails(env, name)))
+      const count = `${failed} of ${worked + failed} jobs failed in the last ${lookSeconds / MINUTE} minutes.`
+      try tellOwner(db, note, `${down} ${count} ${stops} Failed jobs cost them nothing. ${reason}`, now)
+    }
+  }
+}

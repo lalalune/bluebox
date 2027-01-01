@@ -1,12 +1,8 @@
-// spec/cloud/desk.md, "Story: Stop everything with one switch"
+// spec/cloud/desk.md, "Story: Stop everything with one switch"; spec/cloud/watch.md, "Story: Know when something is wrong without looking"
 import type { ExecutionContext } from "@cloudflare/workers-types"
-import { tidyAccess } from "./access/calls.vibe"
-import { tidyCalls } from "./calls/calls.vibe"
-import { tidyDemos } from "./calls/demo.vibe"
 import type { Env } from "./env.vibe"
-import { tidyLinks } from "./links/links.vibe"
-import { tidyMoney } from "./money/calls.vibe"
 import { answer } from "./router.vibe"
+import { look } from "./watch/watch.vibe"
 
 export { CallRoom } from "./calls/room.vibe"
 export { Box } from "./links/box.vibe"
@@ -16,7 +12,6 @@ export default {
     return runPromise(answer(request, env, (work) => context.waitUntil(work)))
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    const now = Math.floor(Date.now() / 1000)
-    await runPromise(all([tidyMoney(env, now), tidyAccess(env, now), tidyLinks(env, now), tidyCalls(env, now), tidyDemos(env, now)]))
+    await look(env, Math.floor(Date.now() / 1000))
   },
 }

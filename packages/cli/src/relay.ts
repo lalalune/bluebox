@@ -15,6 +15,11 @@ function relayFile(dataDir: string): string {
   return path.join(dataDir, "relay.json");
 }
 
+export function readRelayAddress(dataDir: string): string | undefined {
+  const url = tryParseJsonRecord(readTextIfExists(relayFile(dataDir)) ?? "")?.url;
+  return typeof url === "string" ? url : undefined;
+}
+
 export function publishRelay(dataDir: string, url: string, hub: ChatRelayHub): () => void {
   writePrivateFile(relayFile(dataDir), JSON.stringify({ url, callerKey: hub.callerKey, chatKey: hub.chatKey }));
   return () => fs.rmSync(relayFile(dataDir), { force: true });

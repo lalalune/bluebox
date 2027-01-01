@@ -8,7 +8,7 @@ An account is one person, known by an email address. Signing in needs no account
 
 ### A code works once, for ten minutes and at most five tries, and new accounts open only while sign-ups are open
 
-While sign-ups are closed only people who already have an account, and the owner of the service, can sign in. The page says the same thing in every case, so nobody can learn who has an account. The code goes only to the address that asked. It has eight letters and digits, so nobody can guess it. There is a limit on codes for each mailbox, however its address is written, for each visitor, for new people together and for everybody together, and the owner is told when one of the last two is reached.
+While sign-ups are closed only people who already have an account, people whom the owner let in, and the owner of the service can sign in. The page says the same thing in every case, so nobody can learn who has an account. The code goes only to the address that asked. It has eight letters and digits, so nobody can guess it. There is a limit on codes for each mailbox, however its address is written, for each visitor, for new people together and for everybody together, and the owner is told when one of the last two is reached.
 
 ```quint
 type CodeStatus = CodeOpen | CodeUsed | CodeDead
@@ -20,7 +20,7 @@ type SignInCode = {
   expiresAt: int
 }
 
-type KeyKind = ApiKey | Passkey | BoxKey
+type KeyKind = ApiKey | MacKey | Passkey | BoxKey
 
 type KeyRecord = {
   kind: KeyKind,
@@ -35,7 +35,9 @@ type Access = {
   codeIds: Set[str],
   codes: str -> SignInCode,
   keyIds: Set[str],
-  keys: str -> KeyRecord
+  keys: str -> KeyRecord,
+  inLine: Set[str],
+  invited: Set[str]
 }
 
 pure val ownerEmail = "owner@example.com"
@@ -49,7 +51,9 @@ pure val initial: Access = {
   codeIds: Set(),
   codes: Map(),
   keyIds: Set(),
-  keys: Map()
+  keys: Map(),
+  inLine: Set(),
+  invited: Set()
 }
 
 pure val noCode: SignInCode = { email: "", tries: 0, status: CodeDead, expiresAt: 0 }
@@ -65,7 +69,7 @@ pure def codeOf(s: Access, codeId: str): SignInCode = s.codes.getOr(codeId, noCo
 pure def keyOf(s: Access, keyId: str): KeyRecord = s.keys.getOr(keyId, noKey)
 
 pure def mayEnter(s: Access, email: str): bool =
-  s.accounts.contains(email) or s.signupsOpen or email == ownerEmail
+  s.accounts.contains(email) or s.signupsOpen or s.invited.contains(email) or email == ownerEmail
 
 pure def canSetSignups(s: Access, signupsOpen: bool): bool = signupsOpen != s.signupsOpen
 pure def setSignups(s: Access, signupsOpen: bool): Access = { ...s, signupsOpen: signupsOpen }
@@ -85,21 +89,24 @@ pure def askCode(s: Access, codeId: str, email: str): Access =
     })
   }
 
-pure def canTryCode(s: Access, codeId: str): bool = {
+pure def canTryCode(s: Access, codeId: str, right: bool, agreed: bool): bool = {
   val code = codeOf(s, codeId)
   s.codeIds.contains(codeId) and
   code.status == CodeOpen and
   code.expiresAt > s.clock and
-  mayEnter(s, code.email)
+  mayEnter(s, code.email) and
+  (right implies (agreed or s.accounts.contains(code.email)))
 }
 
-pure def tryCode(s: Access, codeId: str, right: bool): Access = {
+pure def tryCode(s: Access, codeId: str, right: bool, agreed: bool): Access = {
   val code = codeOf(s, codeId)
   if (right)
     {
       ...s,
       codes: s.codes.put(codeId, { ...code, status: CodeUsed }),
-      accounts: s.accounts.union(Set(code.email))
+      accounts: s.accounts.union(Set(code.email)),
+      inLine: s.inLine.exclude(Set(code.email)),
+      invited: s.invited.exclude(Set(code.email))
     }
   else
     {
@@ -135,7 +142,7 @@ pure def stepAnAccountOpensOnlyWithACodeAndOpenSignups(before: Access, via: str,
   before.accounts.forall(a => after.accounts.contains(a)) and
   after.accounts.forall(a =>
     before.accounts.contains(a) or
-    (via == "tryCode" and (before.signupsOpen or a == ownerEmail))
+    (via == "tryCode" and (before.signupsOpen or before.invited.contains(a) or a == ownerEmail))
   )
 
 pure def sometimesTheOwnerSignsInWhileSignupsAreClosed(s: Access): bool =
@@ -146,22 +153,126 @@ pure def sometimesFiveWrongTriesEndACode(s: Access): bool =
 
 pure val eval_witness_sometimesTheOwnerSignsInWhileSignupsAreClosed = (
   ("askCode", "code-1", "owner@example.com"),
-  ("tryCode", "code-1", true)
+  ("tryCode", "code-1", true, true)
 )
 
 pure val eval_witness_sometimesFiveWrongTriesEndACode = (
   ("askCode", "code-1", "owner@example.com"),
-  ("tryCode", "code-1", false),
-  ("tryCode", "code-1", false),
-  ("tryCode", "code-1", false),
-  ("tryCode", "code-1", false),
-  ("tryCode", "code-1", false)
+  ("tryCode", "code-1", false, false),
+  ("tryCode", "code-1", false, false),
+  ("tryCode", "code-1", false, false),
+  ("tryCode", "code-1", false, false),
+  ("tryCode", "code-1", false, false)
 )
+```
+
+### An address stands in line once, and only the owner lets somebody in while sign-ups are closed
+
+Who wants to come later leaves an email address, and nothing else. The answer is the same for every address, so nobody learns who is in line or who has an account. An address that is already in line, was let in, or has an account is not written down a second time.
+
+The owner page shows how many people are in line. One press lets the ten in who have waited longest. The owner can also type an address and invite somebody who never stood in line. Both open an account while sign-ups are closed, for this address only. While everything is stopped, or payments are still tests, nobody can be let in, and an invitation waits.
+
+Who is let in gets one mail and never a second one. It is tried again every five minutes until it went out. It says that it is their turn, and it has a link that takes the address away. Until then nobody in line gets a mail, except when they ask for that link on the page. A link takes the address away at once, for somebody who waits and for somebody who was let in. It works only from the mailbox itself, and only the newest one works. When the account opens, the address leaves the line by itself. Who neither comes nor leaves is taken off the list a year after getting in line, or a year after being let in.
+
+```quint
+pure val letInAtOnce = 10
+pure val lineKeptSeconds = 31536000
+
+pure val waitedSecondsValues = Set(0, 31535999, 31536000)
+
+pure def staysInLine(waitedSeconds: int): bool = waitedSeconds < lineKeptSeconds
+
+pure def lawNoAddressIsKeptForEver(waitedSeconds: int): bool =
+  waitedSeconds >= lineKeptSeconds implies not(staysInLine(waitedSeconds))
+
+pure def isKnown(s: Access, email: str): bool =
+  s.accounts.contains(email) or s.inLine.contains(email) or s.invited.contains(email)
+
+pure def canGetInLine(s: Access, email: str): bool = email != "" and not(isKnown(s, email))
+pure def getInLine(s: Access, email: str): Access = { ...s, inLine: s.inLine.union(Set(email)) }
+
+pure def canLetIn(s: Access, email: str): bool =
+  email != "" and not(s.accounts.contains(email)) and not(s.invited.contains(email))
+pure def letIn(s: Access, email: str): Access =
+  { ...s, inLine: s.inLine.exclude(Set(email)), invited: s.invited.union(Set(email)) }
+
+pure def canLeaveLine(s: Access, email: str): bool = s.inLine.contains(email) or s.invited.contains(email)
+pure def leaveLine(s: Access, email: str): Access =
+  { ...s, inLine: s.inLine.exclude(Set(email)), invited: s.invited.exclude(Set(email)) }
+
+pure def alwaysAnAddressStandsInOnePlace(s: Access): bool =
+  s.inLine.forall(e => e != "" and not(s.invited.contains(e)) and not(s.accounts.contains(e))) and
+  s.invited.forall(e => e != "" and not(s.accounts.contains(e)))
+
+pure def stepOnlyTheOwnerLetsSomebodyIn(before: Access, via: str, after: Access): bool =
+  after.invited.forall(e => before.invited.contains(e) or via == "letIn")
+
+pure def sometimesSomebodyComesInWhileSignupsAreClosed(s: Access): bool =
+  not(s.signupsOpen) and s.accounts.contains("ann@example.com")
+
+pure val eval_witness_sometimesSomebodyComesInWhileSignupsAreClosed = (
+  ("getInLine", "ann@example.com"),
+  ("letIn", "ann@example.com"),
+  ("askCode", "code-1", "ann@example.com"),
+  ("tryCode", "code-1", true, true)
+)
+```
+
+### An account opens only after one yes to being 18 and to the terms
+
+After the right code, and before the account opens, the page shows one line to tick: "I am 18 or older and I agree to the terms and the privacy page." Without it no account is made, nothing is written down, and the code still works. The service keeps the day of the yes and the version of the words. The page sends the version that it showed, and a yes to other words does not count.
+
+The question comes once. It comes again only at the next sign-in after the words got a new version. An account that said yes before goes on working until then, so nobody is stopped in the middle of a call.
+
+```quint
+pure val agreedVersionValues = Set(0, 1, 2)
+pure val shownVersionValues = Set(0, 1, 2)
+pure val wordsVersionValues = Set(1, 2)
+
+pure def mustAgree(agreedVersion: int, wordsVersion: int): bool = agreedVersion != wordsVersion
+pure def yesCounts(shownVersion: int, wordsVersion: int): bool = shownVersion == wordsVersion
+
+pure def lawNobodyNewComesInWithoutTheYes(wordsVersion: int): bool =
+  wordsVersion > 0 implies mustAgree(0, wordsVersion)
+
+pure def lawNobodyIsAskedTwiceForTheSameWords(wordsVersion: int): bool =
+  not(mustAgree(wordsVersion, wordsVersion))
+
+pure def lawAYesToOtherWordsDoesNotCount(shownVersion: int, wordsVersion: int): bool =
+  shownVersion != wordsVersion implies not(yesCounts(shownVersion, wordsVersion))
+```
+
+### When no more sign-in mails go out, the page says so and shows the line
+
+The service sends at most 200 sign-in mails a day to people without an account and 1,000 in all, so that nobody can use it to flood mailboxes. Somebody who was let in is no stranger and counts only to the 1,000. When the 200 are used up, people with an account still get their code. When the 1,000 are used up, or the company that sends our mails does not take them, nobody does. Then a passkey still works.
+
+The page says this before somebody asks for a code, and again in the answer to it. It says the same to everybody, so it tells nothing about one address. Whoever is new can get in line right there.
+
+```quint
+type WhoGetsMail = Everybody | PeopleWithAnAccount | Nobody
+
+pure val lettersToNewPeopleADay = 200
+pure val lettersADay = 1000
+
+pure val newLettersValues = Set(0, 199, 200)
+pure val allLettersValues = Set(0, 200, 999, 1000)
+
+pure def whoGetsMail(newLetters: int, allLetters: int, mailIsBroken: bool): WhoGetsMail =
+  if (mailIsBroken or allLetters >= lettersADay) Nobody
+  else if (newLetters >= lettersToNewPeopleADay) PeopleWithAnAccount
+  else Everybody
+
+pure def lawNobodyWaitsForAMailThatDoesNotCome(newLetters: int, allLetters: int): bool =
+  whoGetsMail(newLetters, allLetters, true) == Nobody and
+  whoGetsMail(newLetters, lettersADay, false) == Nobody
+
+pure def lawManyNewPeopleShutNobodyOut(newLetters: int, allLetters: int): bool =
+  allLetters < lettersADay implies whoGetsMail(newLetters, allLetters, false) != Nobody
 ```
 
 ### A key belongs to one account for ever and never works again once it is removed
 
-This covers the keys agents use, passkeys, and the key a person's own computer uses to connect a link. A key is shown once when it is made. The service keeps only its SHA-256 hash. Making a key or adding a passkey needs a sign-in from the last hour, so a stolen session cannot make a way in that lasts. A sign-in or a key is looked at when the whole request has arrived, not when it began. So a request that waits halfway does nothing once its key was removed or its person signed out.
+This covers the keys agents use, passkeys, and the key a person's own computer uses to connect a link. A key is shown once when it is made. The service keeps only its SHA-256 hash. A person's own Mac gets its key without anybody copying one. The program on the Mac keeps a secret and shows our page only the hash of it. The signed-in person says on the page that this is their Mac, and the page hands a short code of ten letters and digits, which belongs to this hash, back to the program on the same Mac. The page never shows the code. The program trades the code and its secret for a new key and says whose account it is. Without the secret the code is worth nothing. It works once, for ten minutes, and a new code, signing out everywhere or closing the account ends it. That key stands in the list like the others and can be removed at once. It is the only kind of key that counts as the person's own Mac, which may also [look after their voices](./voices.md). A key that was shown on a page to be copied never becomes one. Making a key, asking for such a code or adding a passkey needs a sign-in from the last hour, so a stolen session cannot make a way in that lasts. A sign-in or a key is looked at when the whole request has arrived, not when it began. So a request that waits halfway does nothing once its key was removed or its person signed out. With a key a program can also read how much money is left, which plan with calls is open and until when it is paid, and whether the [free call](./free.md) is still there. Only the person's own Mac also reads the email address of the account. Reading that changes nothing and costs nothing.
 
 ```quint
 pure def canMakeKey(s: Access, keyId: str, account: str): bool =
@@ -195,6 +306,13 @@ pure def keyOpens(s: Access, keyId: str, kind: KeyKind, account: str): bool = {
   s.keyIds.contains(keyId) and key.live and key.kind == kind and key.account == account
 }
 
+pure def isOwnMac(s: Access, keyId: str, account: str): bool = keyOpens(s, keyId, MacKey, account)
+
+pure def stepACopiedKeyNeverBecomesTheOwnMac(before: Access, after: Access): bool =
+  before.keyIds.forall(id =>
+    isOwnMac(after, id, keyOf(after, id).account) implies isOwnMac(before, id, keyOf(after, id).account)
+  )
+
 pure def alwaysEveryKeyBelongsToAnAccount(s: Access): bool =
   s.keyIds.forall(id => id != "" and s.accounts.contains(keyOf(s, id).account))
 
@@ -209,9 +327,17 @@ pure def stepAKeyNeverChangesHandsOrComesBack(before: Access, after: Access): bo
 pure def sometimesAKeyIsRemoved(s: Access): bool =
   s.keyIds.exists(id => not(keyOf(s, id).live))
 
+pure def sometimesAMacIsConnected(s: Access): bool = s.keyIds.exists(id => isOwnMac(s, id, ownerEmail))
+
+pure val eval_witness_sometimesAMacIsConnected = (
+  ("askCode", "code-1", "owner@example.com"),
+  ("tryCode", "code-1", true, true),
+  ("makeKey", "key-1", MacKey, "owner@example.com")
+)
+
 pure val eval_witness_sometimesAKeyIsRemoved = (
   ("askCode", "code-1", "owner@example.com"),
-  ("tryCode", "code-1", true),
+  ("tryCode", "code-1", true, true),
   ("makeKey", "key-1", ApiKey, "owner@example.com"),
   ("removeKey", "key-1")
 )

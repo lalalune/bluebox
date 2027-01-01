@@ -9,6 +9,12 @@ CREATE TABLE stripe_state (
 
 INSERT INTO stripe_state (id) VALUES (1);
 
+CREATE TABLE unsettled (
+  kind TEXT NOT NULL CHECK (kind IN ('payment', 'plan')),
+  id TEXT NOT NULL,
+  PRIMARY KEY (kind, id)
+) WITHOUT ROWID;
+
 CREATE INDEX wallets_with_open_jobs ON wallets (account_id) WHERE json_array_length(state, '$.holds') > 0;
 CREATE INDEX orders_by_account ON orders (account_id, created_at);
 CREATE INDEX attention_waiting ON attention (at) WHERE seen_at IS NULL;

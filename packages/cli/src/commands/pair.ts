@@ -102,7 +102,7 @@ export const pairCommand = defineCommand({
             tokenId,
             tokenHash,
             secretToken: `sha256:${tokenHash}`,
-            tokenExpiresAt: state.clock + 86400 * 30,
+            tokenExpiresAt: state.clock + Pairing.connectedSeconds,
           });
           if (collectEvent === undefined || collectEvent.type !== "collectPairing") {
             return { ok: false, exitCode: 1, message: `Failed to construct collectPairing event for "${match.sessionId}".` };

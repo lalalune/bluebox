@@ -1,0 +1,146 @@
+[
+  {
+    "claim": "It says first that it is an AI, in these words",
+    "says": "says? (?:first )?that it is an AI|I'm an AI, calling for",
+    "file": "spec/call/index.md",
+    "has": "Bluebox itself puts this sentence together and says it, never the brain, on every call that can reach a real phone"
+  },
+  {
+    "claim": "After Go the page shows whom it calls, waits three seconds and calls exactly that",
+    "says": "shows you who it will call|three seconds",
+    "file": "spec/console/calls.md",
+    "has": "counts three seconds down, or ten when it is night there, and then calls exactly that."
+  },
+  {
+    "claim": "Go is the only yes, and nothing else is asked",
+    "says": "press Go|presses? Go|Pressing Go",
+    "file": "spec/policy/index.md",
+    "has": "Pressing Go is the yes, and nothing has to be saved, allowed or unlocked before."
+  },
+  {
+    "claim": "The person can hang up at any time",
+    "says": "hang up at any",
+    "file": "spec/console/calls.md",
+    "has": "a button to hang up that never leaves the screen"
+  },
+  {
+    "claim": "A call ends after 30 minutes",
+    "says": "30 minutes",
+    "file": "spec/call/index.md",
+    "has": "longestCallMinutes = 30"
+  },
+  {
+    "claim": "When the money runs out it says goodbye and hangs up",
+    "says": "minutes run out|says goodbye and hangs up",
+    "file": "apps/console/src/calls/words.ts",
+    "has": "Bluebox said goodbye and hung up."
+  },
+  {
+    "claim": "About 7 cents a call minute",
+    "says": "7 cents",
+    "file": "spec/console/calls.md",
+    "has": "thoughtTokensInACallMinute = 7000"
+  },
+  {
+    "claim": "Plans for $9, $19 and $39",
+    "says": "\\$(?:9|19|39)\\b(?!\\.)",
+    "file": "spec/core/plans.md",
+    "has": "`Starter` is $9 a month with one copied voice, `Creator` is $19 with three and `Studio` is $39 with ten."
+  },
+  {
+    "claim": "Money that is not used stays",
+    "says": "stay yours",
+    "file": "spec/core/plans.md",
+    "has": "Money to spend never expires."
+  },
+  {
+    "claim": "There are ready voices, nobody has to copy their own",
+    "says": "ready voices?|ready ones",
+    "file": "spec/cloud/voices.md",
+    "has": "Nobody has to copy a voice before the first call."
+  },
+  {
+    "claim": "The sentence to read out loud is new each time and has random words",
+    "says": "random words|sentence is new",
+    "file": "spec/cloud/voices.md",
+    "has": "three random plain words"
+  },
+  {
+    "claim": "Only the own voice, 18 or older",
+    "says": "18 or older",
+    "file": "spec/cloud/voices.md",
+    "has": "they are 18 or older and that it is their own voice"
+  },
+  {
+    "claim": "An iPhone and a Mac with an Apple chip, macOS 14.4 or later",
+    "says": "macOS 14\\.4|Apple chip",
+    "file": "apps/mac/scripts/build.sh",
+    "has": "target=$arch-apple-macos14.4"
+  },
+  {
+    "claim": "The AI sentence can't be switched off for a real call",
+    "says": "no switch for it",
+    "file": "spec/call/index.md",
+    "has": "The setting for the AI sentence counts for practice calls only"
+  },
+  {
+    "claim": "The code is open, MIT license",
+    "says": "MIT license",
+    "file": "LICENSE",
+    "has": "MIT License"
+  },
+  {
+    "claim": "It refuses emergencies and never says card numbers, PINs and passwords",
+    "says": "refuses emergencies|never says a card number",
+    "file": "spec/call/errand.md",
+    "has": "PINs and passwords are taken out of a wish before anybody reads it. The wish goes on without them, and Bluebox never says them."
+  },
+  {
+    "claim": "It keeps no recording",
+    "says": "keeps no recording",
+    "file": "spec/call/index.md",
+    "has": "Bluebox keeps no recording"
+  },
+  {
+    "claim": "Both sides stand on the screen as text while they are said",
+    "says": "as text while they|read along, both sides",
+    "file": "spec/console/calls.md",
+    "has": "Both sides are shown as text, while they are said"
+  },
+  {
+    "claim": "The errand and the first sentence are shown after Go and before the call",
+    "says": "the first sentence it will say",
+    "file": "spec/console/calls.md",
+    "has": "the first sentence it says, in which it says that it is an AI"
+  },
+  {
+    "claim": "Everything that was said stays until the person deletes it",
+    "says": "until you delete it|the text stays",
+    "file": "spec/console/calls.md",
+    "has": "Earlier calls stay on the first page until the person deletes them"
+  },
+  {
+    "claim": "There is no build for Intel Macs",
+    "says": "Apple chip",
+    "file": "spec/mac/index.md",
+    "has": "and a build for Intel Macs, which needs an Intel Mac."
+  },
+  {
+    "claim": "Whoever says never to call again is not called again",
+    "says": "don't call me again",
+    "file": "spec/policy/index.md",
+    "has": "### Somebody who says never to call again is not called again"
+  },
+  {
+    "claim": "The switch \"Ask me before each call\" exists and is off",
+    "says": "Ask me before each call",
+    "file": "spec/policy/index.md",
+    "has": "### Asking before each call is one switch, off from the start"
+  },
+  {
+    "claim": "Cartesia hears and speaks, Cerebras thinks, Cloudflare is the spare",
+    "says": "Cerebras",
+    "file": "spec/cloud/ears.md",
+    "has": "The live ears are `Ink 2` at Cartesia."
+  }
+]

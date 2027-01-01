@@ -1,0 +1,99 @@
+---
+path: /blog/calls-to-make-yourself
+week: 1
+search: can ai call my bank for me
+title: Calls you should still make yourself, not an AI
+description: Banks, results, passwords, emergencies, bad news. Which calls to keep, which to give to a friend, and which an AI may have. Ours included.
+h1: Do not send a robot to your bank.
+lead: We build an AI that makes phone calls. Here are the calls we don't want it to make. It is a strange page for a company to write, and we slept better after it.
+card: Five calls for your own mouth, some for a friend, the rest for a machine.
+next: /blog/what-to-say, /blog/will-they-hang-up, /blog/whose-number, /blog/book-a-doctor-without-calling
+updated: 2026-12-31
+---
+
+::: short
+Make these calls yourself: emergencies, your bank, anything that needs a password or an ID number, health results, and anything that would hurt somebody to hear from a machine. Give a friend the calls where somebody has to be charmed. The rest is fair game: tables, boots, opening hours, moving the dentist.
+:::
+
+## 1. Emergencies
+
+Call yourself, now, with your own mouth. An AI that says politely who it is has just used up the part where you say "fire".
+
+Google does not let its caller dial 911. The terms of Grok Bot say the same{{^grok-terms}}. Bluebox refuses emergencies as well. Not because it is lazy.
+
+## 2. Your bank
+
+The bank wants to know that it is you. It asks for a birthday, a code, the name of your first pet. A machine that knows all of this and says it out loud to a stranger is not an assistant. It is a leak with manners.
+
+And there is a second reason. The bank hears a computer that asks for access to your account, and a careful bank locks the account. Now you have two calls to make.
+
+*Do this:* call the number on the back of your card. Or write in the bank's app, where it already knows you.
+
+## 3. Anything with a password, a code, a card or an ID number
+
+A code that was sent to your phone is for you. The US consumer agency FTC says that somebody who calls and asks for such a code is {{ftc-codes}}. Don't get used to giving codes to things that talk nicely.
+
+*Do this:* if the office needs your number, tell it to them yourself. If it is only for a booking, ask if a name is enough. Most of the time it is.
+
+## 4. Results from the doctor
+
+You want to hear them, ask something back, and be quiet for a second. An AI is very bad at being quiet for a second in the right place. They also should not tell a computer, and many won't.
+
+*Do this:* let somebody else [move the appointment](/blog/book-a-doctor-without-calling), if you like. The conversation is yours.
+
+## 5. Bad news, and good news
+
+Quitting on somebody you like. Breaking up. "I'm sorry about your father." "I got the job." Nobody should get that from a program, and you should not be somebody who sent one.
+
+*Do this:* call. It will be awful for two minutes, or lovely. That is what the phone was for. And yes, you still have to call your mom.
+
+## You, a friend, or a machine?
+
+There are three kinds of callers in your life. There are even people who make calls for strangers, for money. We find this wonderful. Now they have competition.
+
+| The call | Who |
+| --- | --- |
+| One question with a short answer | A machine |
+| The same question at three places | A machine. It was born for this |
+| "The table is gone, but maybe at the bar?" | A friend. They know that you would love the bar |
+| Somebody has to be charmed or convinced | A friend. "Oh, you're having a day, aren't you?" opens more doors than any plan |
+| It got complicated, or there is a lawyer | You |
+| You are only shy, and it's an easy one | Also you. [Here is the first sentence](/blog/what-to-say). It costs nothing, and you keep it |
+
+A person hears that Dana at the front desk is about to say yes, and waits. A machine hears silence. On the other hand, a machine shows you every word. From a friend you get "all done!!", and you believe it, because what else can you do.
+
+## The ones a machine may have
+
+- Do you have this in stock?
+- Can we come one hour later?
+- What does it cost to look at it?
+- Please move my appointment.
+- Where is my order?
+- Please cancel this. If they then want proof that it is you, take over.
+
+All of these have one thing in common. If it goes wrong, you are annoyed. In the five above, you are in trouble.
+
+## What our own program does
+
+- It says that it is an AI before anything else.
+- It calls when you press Go, and only then. You see who it will call, with name and number, and one button stops it.
+- It refuses emergencies. It never says a card number, a PIN or a password, and it does not pretend to be you or anybody else.
+- If they say "don't call me again", it doesn't.
+- It stops after 30 minutes.
+
+It can't know everything about your life. If you ask it to call your bank for the opening hours, it will. The rest of the list is on you, and this is why the page exists.
+
+## Questions
+
+::: faq
+Q: Can I give the AI my card number so it can pay?
+A: No. Not ours, not any. Google's caller refuses to pay for you{{^pixel}}, and we think that is right.
+Q: My internet company wants my customer number. Is that okay?
+A: A customer number is not a password. It is usually fine. If they want the last digits of your ID or a code by text message, hang up and call yourself.
+Q: Is it okay to let somebody else call and say that they are me?
+A: No. They should say that they call *for* you. Pretending to be you at your bank is trouble for both.
+Q: What if I can't make calls, because I can't speak or hear well?
+A: Then please don't take our list as a rule. In the US there are [relay services that cost you nothing](/blog/how-deaf-people-make-phone-calls), where a person helps with the call. For banks and doctors that is a better way than an AI.
+:::
+
+::: bluebox

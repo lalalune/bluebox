@@ -38,11 +38,11 @@ import {
 import {
   NOBODY_WOULD_TALK_MESSAGE,
   approvedText,
-  createApprovalDesk,
   createCallOrchestrator,
   describeFailure,
   sessionFromRecord,
   spendApproval,
+  whyNotCalled,
   type ApprovalDesk,
   type BlueboxStoreHandle,
   type CallOrchestratorHandle,
@@ -58,16 +58,25 @@ import {
   type VoiceEnvironmentReport,
 } from "@bluebox/voice";
 import { Effect } from "effect";
+import { lookAtAccount } from "./account-at-home.ts";
+import type { AiApps } from "./ai-apps.ts";
+import { describeCallLines, describeCallNotes } from "./call-note.ts";
 import { inspectSetupStatus, openMacSystemSettingsPane } from "./commands/setup.ts";
 import {
   GENERAL_CALL_TASK,
+  approvalDeskOf,
   createCliTransports,
   describeStillRunning,
-  explainLiveDialDenial,
-  recordDialWithoutYes,
-  switchPosture,
+  setAsksFirst,
 } from "./context.ts";
+import { createErrands, type Errands } from "./errand.ts";
+import { findPlaces } from "./find.ts";
+import { NOT_A_NAME_MESSAGE, nameInTask, readCallerName, saveCallerName } from "./first-words.ts";
+import { describeCallEnds, isTheIPhoneReady, nameNumber, readNames, rememberTheIPhone, type HomeCalls } from "./home-calls.ts";
+import { SIGNED_IN_ROUTE, createMacSignIn } from "./mac-key.ts";
+import { createPastCalls } from "./past-calls.ts";
 import { nameCommand } from "./runner.ts";
+import { MOST_SOUND_LETTERS, VOICES_ROUTE, createVoicesAtHome } from "./voices-at-home.ts";
 
 interface ConsoleSessionState {
   counter: number;
@@ -80,6 +89,8 @@ interface ConsoleSessionState {
 interface CallControls {
   readonly approvals: ApprovalDesk;
   readonly orchestrator: CallOrchestratorHandle;
+  readonly home?: HomeCalls;
+  readonly errands?: Errands;
 }
 
 type ActionOutcome =
@@ -98,11 +109,6 @@ const CONSOLE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "referrer-policy": "no-referrer",
 };
 
-const VALID_POSTURES: ReadonlySet<Policy.SafetyPosture> = new Set([
-  "LocalSafe",
-  "Supervised",
-  "LiveAutonomous",
-]);
 const VALID_CALL_MODES: ReadonlySet<Call.CallMode> = new Set([
   "Rehearsal",
   "MacContinuity",
@@ -114,10 +120,6 @@ const VALID_DAEMON_STATUSES: ReadonlySet<Voice.DaemonStatus> = new Set([
   "DaemonReady",
   "DaemonDegraded",
 ]);
-
-function isPosture(value: string): value is Policy.SafetyPosture {
-  return VALID_POSTURES.has(value as Policy.SafetyPosture);
-}
 
 function isCallMode(value: string): value is Call.CallMode {
   return VALID_CALL_MODES.has(value as Call.CallMode);
@@ -143,7 +145,7 @@ export function loadConsoleKey(dataDir: string): string {
   return fs.readFileSync(keyPath, "utf8").trim();
 }
 
-// spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Go is the only yes: a call that the person or an AI app they connected started goes out, and nothing else is asked"
 function refuseConsoleRequest(request: RawHttpRequest, consoleKey: string): HttpResponseSpec | undefined {
   if (!isLocalRequest(request.headers)) {
     return consoleJson(403, {
@@ -170,11 +172,12 @@ function refuseConsoleRequest(request: RawHttpRequest, consoleKey: string): Http
     });
   }
 
-  if (Buffer.byteLength(request.rawBody, "utf8") > MAX_CONSOLE_BODY_BYTES) {
+  const mostBytes = request.method === "POST" && request.pathname === VOICES_ROUTE ? MOST_SOUND_LETTERS : MAX_CONSOLE_BODY_BYTES;
+  if (Buffer.byteLength(request.rawBody, "utf8") > mostBytes) {
     return consoleJson(413, {
       ok: false,
       error: "payload_too_large",
-      message: `Console request body exceeds ${String(MAX_CONSOLE_BODY_BYTES)} byte limit.`,
+      message: `Console request body exceeds ${String(mostBytes)} byte limit.`,
     });
   }
 
@@ -355,6 +358,7 @@ async function buildLiveSnapshot(
   baseUrl: string,
   session: ConsoleSessionState,
   link: OwnLinkView | null,
+  errands: Errands | undefined,
 ): Promise<ConsoleSnapshot> {
   const [snap, pendingTurns, voiceHealth] = await Promise.all([
     Effect.runPromise(store.getSnapshot(100)),
@@ -383,7 +387,11 @@ async function buildLiveSnapshot(
   const parakeetInfo = sttList.find((e) => e.id.includes("parakeet"));
   const notRunning = voiceHealth === undefined ? "Voice worker is off" : "Not loaded by the voice worker";
 
-  const engines: ConsoleSnapshot["metadata"]["engines"] = [
+  const hostedEngines: ConsoleSnapshot["metadata"]["engines"] = [
+    { id: "hosted-voice", label: "Hosted voice", role: "tts", ready: ttsList[0]?.ready === true, detail: ttsList[0]?.detail ?? "No answer" },
+    { id: "hosted-ears", label: "Hosted ears", role: "stt", ready: sttList[0]?.ready === true, detail: sttList[0]?.detail ?? "No answer" },
+  ];
+  const localEngines: ConsoleSnapshot["metadata"]["engines"] = [
     {
       id: "paradee",
       label: "Paradee-8M",
@@ -413,12 +421,11 @@ async function buildLiveSnapshot(
       detail: parakeetInfo?.detail ?? `${notRunning} · fluidaudiocli ${envReport.fluidAudioBin ? "found" : "not found"}`,
     },
   ];
+  const engines = voiceClient.mode === "cloud" ? hostedEngines : localEngines;
 
   const machineCallIds = new Set(snap.call.calls.map((c) => c.callId));
-  const ownedCalls = [
-    ...(await Effect.runPromise(store.listOwnedRunningCalls())),
-    ...(await Effect.runPromise(store.listStrandedCalls())),
-  ]
+  const stranded = await Effect.runPromise(store.listStrandedCalls());
+  const ownedCalls = [...(await Effect.runPromise(store.listOwnedRunningCalls())), ...stranded]
     .filter((record) => !machineCallIds.has(record.callId))
     .map(sessionFromRecord);
   const callState: Call.CallState = {
@@ -434,8 +441,9 @@ async function buildLiveSnapshot(
     }
   }
 
+  const spokenCallIds = new Set(snap.calls.filter((record) => record.turnCount > 0).map((record) => record.callId));
   const callsNeedingTranscripts = callState.calls
-    .filter((c) => c.turnCount > 0 || !Call.isTerminalCall(c.status))
+    .filter((c) => c.turnCount > 0 || spokenCallIds.has(c.callId) || !Call.isTerminalCall(c.status))
     .slice(-MAX_SNAPSHOT_TRANSCRIPT_CALLS);
   const turnLists = await Promise.all(
     callsNeedingTranscripts.map(async (call) => ({
@@ -491,6 +499,13 @@ async function buildLiveSnapshot(
       transcripts,
       awaitingReplyCallIds: Array.from(awaitingSet),
       preparedCalls: describePreparedCalls(store.dataDir, snap.calls),
+      names: readNames(store.dataDir),
+      callEnds: describeCallEnds(snap.calls, stranded),
+      callNotes: describeCallNotes(snap.calls),
+      callLines: describeCallLines(snap.calls),
+      errands: errands?.view() ?? [],
+      callerName: readCallerName(store.dataDir),
+      iphoneIsReady: isTheIPhoneReady(store.dataDir, snap.calls),
       pairingRights: Object.fromEntries(
         snap.pairing.sessions
           .filter((session) => session.status === "PairPending")
@@ -514,13 +529,28 @@ async function endCall(
   controls: CallControls,
   callId: string,
   how: { readonly kill?: true; readonly complete?: true },
+  byHand = false,
 ): Promise<ActionOutcome> {
   const before = Call.findCall((await Effect.runPromise(store.callMachine.get())).calls, callId);
   if (before.callId !== "" && (Call.isTerminalCall(before.status) || (how.complete && before.status !== "CallLive"))) {
     return { ok: false, status: 409, error: "action_rejected", message: `Call ${callId} is not running.` };
   }
+  let nobodySaidYes = "";
   const failure = await Effect.runPromise(
     controls.orchestrator.hangupCall({ callId, ...how }).pipe(
+      Effect.catchTag("HangupRequiredError", (notClosed) =>
+        Effect.gen(function* () {
+          const record = yield* store.getCallRecord(callId);
+          if (!byHand || record === undefined) return yield* notClosed;
+          const subject = { action: "line-closed" as const, destination: record.destination, text: "", mode: record.mode };
+          const answer = yield* controls.approvals.request(subject);
+          if (!answer.approved || !spendApproval(answer.approval, subject)) {
+            nobodySaidYes = answer.approved ? "Stop was pressed again." : answer.detail;
+            return yield* notClosed;
+          }
+          return yield* controls.orchestrator.hangupCall({ callId, ...how, hangupConfirmed: true });
+        }),
+      ),
       Effect.as(undefined),
       Effect.catch((err) =>
         Effect.succeed(err._tag === "CallNotFoundError" ? `Unknown callId "${callId}".` : describeFailure(err)),
@@ -529,7 +559,9 @@ async function endCall(
   );
   if (failure !== undefined) {
     appendAudit(session, "call", `Call ${callId} could not be ended`, "Call Guard", failure);
-    return { ok: false, status: 409, error: "not_ended", message: failure };
+    return nobodySaidYes === ""
+      ? { ok: false, status: 409, error: "not_ended", message: failure }
+      : { ok: false, status: 409, error: "person_required", message: nobodySaidYes };
   }
   session.awaitingReply.delete(callId);
   return { ok: true };
@@ -543,57 +575,42 @@ async function handlePolicyAction(
   payload: Readonly<Record<string, unknown>> | undefined,
 ): Promise<ActionOutcome | undefined> {
   switch (action) {
-    case "setPosture": {
-      const nextPosture = readString(payload, "nextPosture").trim();
-      if (!isPosture(nextPosture)) {
-        return {
-          ok: false,
-          status: 400,
-          error: "invalid_posture",
-          message: "Use LocalSafe, Supervised, or LiveAutonomous.",
-        };
+    case "setAsksFirst": {
+      if (typeof payload?.asks !== "boolean") {
+        return { ok: false, status: 400, error: "invalid_payload", message: "Expected boolean field \"asks\"." };
       }
-      const cur = await Effect.runPromise(store.policyMachine.get());
-      if (cur.posture === nextPosture) {
-        return { ok: true };
-      }
-      const switched = await switchPosture(store, controls.approvals, nextPosture);
+      const { asks } = payload;
+      const switched = await setAsksFirst(store, controls.approvals, asks);
       if (!switched.ok) {
-        appendAudit(session, "policy", `Nobody approved ${nextPosture}`, "Policy Guard", switched.reason);
+        appendAudit(session, "policy", "Nobody said yes to calls without a question", "Policy Guard", switched.reason);
         return { ok: false, status: 409, error: "person_required", message: switched.reason };
       }
-      appendAudit(session, "policy", `Safety posture switched to ${nextPosture}`, "Human Operator", `Posture set to ${nextPosture}`);
+      const words = asks ? "Bluebox asks before each call" : "Bluebox calls without asking first";
+      appendAudit(session, "policy", words, "Human Operator", words);
       return { ok: true };
     }
-    case "engageKillSwitch": {
+    case "stopEverything": {
       const result = await Effect.runPromise(controls.orchestrator.emergencyKillAll("killed"));
       for (const callId of result.killedCallIds) {
         session.awaitingReply.delete(callId);
       }
       if (result.stillRunning.length > 0) {
         const message = describeStillRunning(result.stillRunning);
-        appendAudit(session, "policy", "Kill switch engaged; a call could not be ended", "Policy Guard", message);
+        appendAudit(session, "policy", "Stop pressed; a call could not be ended", "Policy Guard", message);
         return { ok: false, status: 409, error: "still_on_the_line", message };
       }
-      const killed = result.killedCallIds.length;
-      const msg = killed > 0 ? `Kill switch engaged; terminated ${String(killed)} call(s)` : "Kill switch engaged; live dialing blocked";
-      appendAudit(session, "policy", msg, "Human Operator", msg);
+      const words = `Stop pressed; ${String(result.killedCallIds.length)} call(s) ended`;
+      appendAudit(session, "policy", words, "Human Operator", words);
       return { ok: true };
     }
-    case "clearKillSwitch": {
-      const cur = await Effect.runPromise(store.policyMachine.get());
-      if (!cur.killSwitch) {
-        return { ok: true };
-      }
-      const subject = { action: "resume" as const, destination: "", text: "" };
-      const answer = await Effect.runPromise(controls.approvals.request(subject));
-      if (!answer.approved || !spendApproval(answer.approval, subject)) {
-        const message = `The kill switch stays on. ${answer.approved ? "Stop was pressed again." : answer.detail}`;
-        appendAudit(session, "policy", "Nobody approved clearing the kill switch", "Policy Guard", message);
-        return { ok: false, status: 409, error: "person_required", message };
-      }
-      await Effect.runPromise(store.policyMachine.send({ type: "clearKillSwitch", humanConfirmed: true }));
-      appendAudit(session, "policy", "Kill switch cleared by human operator", "Human Operator", "Kill switch cleared");
+    case "iphoneIsReady": {
+      rememberTheIPhone(store.dataDir);
+      return { ok: true };
+    }
+    case "setCallerName": {
+      const name = saveCallerName(store.dataDir, readString(payload, "name"));
+      if (name === "") return { ok: false, status: 400, error: "invalid_name", message: NOT_A_NAME_MESSAGE };
+      appendAudit(session, "policy", `Calls are made for ${name}`, "Human Operator", `Bluebox now says that it calls for ${name}`);
       return { ok: true };
     }
     case "setRequireDisclosure": {
@@ -612,55 +629,46 @@ async function handlePolicyAction(
       appendAudit(
         session,
         "policy",
-        `AI caller disclosure ${required ? "enabled" : "disabled"}`,
+        `AI sentence in practice calls ${required ? "enabled" : "disabled"}`,
         "Human Operator",
-        `AI disclosure ${required ? "required" : "optional"}`,
+        `Real calls always say it. In practice calls it is ${required ? "on" : "off"}`,
       );
       return { ok: true };
     }
-    case "addAllowlistNumber": {
+    case "saveNumber": {
       const destCheck = readBoundedString(payload, "destination", 64);
       if (!destCheck.ok) {
         return { ok: false, status: 400, error: "invalid_payload", message: destCheck.message };
       }
-      const normalized = normalizePhoneNumber(destCheck.value);
-      if (!normalized) {
-        appendAudit(session, "policy", "Rejected invalid phone number format", "Policy Guard", "Enter a valid E.164 or 10-digit US phone number");
-        return { ok: false, status: 400, error: "invalid_phone", message: "Enter a valid E.164 or 10-digit US phone number." };
+      const destination = normalizePhoneNumber(destCheck.value) ?? destCheck.value;
+      const problem = whyNotCalled(destination)?.detail;
+      if (problem !== undefined) return { ok: false, status: 400, error: "invalid_phone", message: problem };
+      const nameCheck = readBoundedString(payload, "name", MAX_NAME_LEN);
+      if (!nameCheck.ok) {
+        return { ok: false, status: 400, error: "invalid_payload", message: nameCheck.message };
       }
-      const cur = await Effect.runPromise(store.policyMachine.get());
-      if (cur.allowlist.includes(normalized)) {
-        return { ok: true };
+      if (Policy.canSaveNumber(await Effect.runPromise(store.policyMachine.get()), destination)) {
+        await Effect.runPromise(store.policyMachine.send({ type: "saveNumber", destination }));
+        appendAudit(session, "policy", `Saved ${formatPhoneDisplay(destination)}`, "Human Operator", `Saved ${formatPhoneDisplay(destination)}`);
       }
-      const subject = { action: "allowlist" as const, destination: normalized, text: "" };
-      const answer = await Effect.runPromise(controls.approvals.request(subject));
-      if (!answer.approved) {
-        appendAudit(session, "policy", `Nobody approved ${formatPhoneDisplay(normalized)}`, "Policy Guard", answer.detail);
-        return { ok: false, status: 409, error: "person_required", message: answer.detail };
-      }
-      const humanConfirmed = spendApproval(answer.approval, subject);
-      const latest = await Effect.runPromise(store.policyMachine.get());
-      if (!Policy.enabled(latest, { type: "addAllowlistNumber", destination: normalized, humanConfirmed })) {
-        return { ok: false, status: 409, error: "action_rejected", message: `Cannot add ${normalized} to allowlist.` };
-      }
-      await Effect.runPromise(
-        store.policyMachine.send({ type: "addAllowlistNumber", destination: normalized, humanConfirmed }),
-      );
-      appendAudit(session, "policy", `Allowlisted ${formatPhoneDisplay(normalized)}`, "Human Operator", `Added ${formatPhoneDisplay(normalized)} to allowlist`);
+      if (nameCheck.value !== "") nameNumber(store.dataDir, destination, nameCheck.value);
       return { ok: true };
     }
-    case "removeAllowlistNumber": {
+    case "forgetNumber":
+    case "allowCallsAgain": {
       const destCheck = readBoundedString(payload, "destination", 64);
       if (!destCheck.ok || destCheck.value === "") {
         return { ok: false, status: 400, error: "invalid_payload", message: "Expected non-empty destination." };
       }
       const destination = normalizePhoneNumber(destCheck.value) ?? destCheck.value;
       const cur = await Effect.runPromise(store.policyMachine.get());
-      if (!Policy.enabled(cur, { type: "removeAllowlistNumber", destination })) {
-        return { ok: false, status: 409, error: "action_rejected", message: `${destination} is not on the allowlist.` };
+      if (!Policy.enabled(cur, { type: action, destination })) {
+        return { ok: false, status: 409, error: "action_rejected", message: `${formatPhoneDisplay(destination)} is not on this list.` };
       }
-      await Effect.runPromise(store.policyMachine.send({ type: "removeAllowlistNumber", destination }));
-      appendAudit(session, "policy", `Removed ${formatPhoneDisplay(destination)} from allowlist`, "Human Operator", `Removed ${formatPhoneDisplay(destination)}`);
+      await Effect.runPromise(store.policyMachine.send({ type: action, destination }));
+      if (action === "forgetNumber") nameNumber(store.dataDir, destination, "");
+      const words = action === "forgetNumber" ? `Removed ${formatPhoneDisplay(destination)}` : `${formatPhoneDisplay(destination)} may be called again`;
+      appendAudit(session, "policy", words, "Human Operator", words);
       return { ok: true };
     }
     default:
@@ -716,6 +724,7 @@ async function handleCallAction(
       }
       await Effect.runPromise(store.callMachine.send(ev));
       await syncCallRowToStore(store, callId, { objective: taskCheck.value });
+      if (readCallerName(store.dataDir) === "") saveCallerName(store.dataDir, nameInTask(taskCheck.value));
       appendAudit(session, "call", `Prepared ${rawMode} call ${callId} to ${formatPhoneDisplay(normalized)}`, "Human Operator", `Prepared ${rawMode} session ${callId}`);
       return { ok: true };
     }
@@ -731,11 +740,14 @@ async function handleCallAction(
         return { ok: false, status: 409, error: "not_found", message: `Unknown callId "${callId}".` };
       }
       if (found.mode !== "Rehearsal") {
-        const denial = explainLiveDialDenial(await recordDialWithoutYes(store, found.destination), found.destination);
-        if (denial !== undefined) {
-          const msg = `Live dial blocked for ${formatPhoneDisplay(found.destination)}: ${denial}`;
-          appendAudit(session, "policy", `Blocked live dial for ${callId}`, "Policy Guard", msg);
-          return { ok: false, status: 409, error: "policy_denied", message: msg };
+        if (controls.home !== undefined && found.mode === "MacContinuity") {
+          const dialed = await controls.home.dial(callId);
+          if (dialed.ok) {
+            appendAudit(session, "call", `Calling ${formatPhoneDisplay(found.destination)}`, "Human Operator", `Calling ${formatPhoneDisplay(found.destination)}`);
+            return { ok: true };
+          }
+          appendAudit(session, "call", `Call ${callId} was not dialed`, "Call Guard", dialed.message);
+          return { ok: false, status: 409, error: dialed.error, message: dialed.message };
         }
         appendAudit(session, "call", `Call ${callId} was not dialed`, "Call Guard", NOBODY_WOULD_TALK_MESSAGE);
         return { ok: false, status: 409, error: "not_available", message: NOBODY_WOULD_TALK_MESSAGE };
@@ -763,6 +775,23 @@ async function handleCallAction(
       await syncCallRowToStore(store, callId);
       session.awaitingReply.add(callId);
       appendAudit(session, "call", `Call ${callId} (${found.mode}) is now live`, "Human Operator", `${callId} live (${found.mode})`);
+      return { ok: true };
+    }
+    case "forgetCall": {
+      const idCheck = readBoundedString(payload, "callId", MAX_ID_LEN);
+      if (!idCheck.ok || idCheck.value === "") {
+        return { ok: false, status: 400, error: "invalid_payload", message: "Expected non-empty callId." };
+      }
+      const callId = idCheck.value;
+      const isForgotten = await Effect.runPromise(store.forgetCall(callId).pipe(Effect.catch(() => Effect.succeed(false))));
+      if (!isForgotten) {
+        return { ok: false, status: 409, error: "action_rejected", message: "This call is still running, may still be on the line, or is gone already. Nothing was deleted." };
+      }
+      controls.errands?.forgetWith(callId);
+      session.awaitingReply.delete(callId);
+      const others = session.auditEvents.filter(({ summary }) => !summary.includes(callId));
+      session.auditEvents.splice(0, session.auditEvents.length, ...others);
+      appendAudit(session, "call", "Deleted a call and every word of it", "Human Operator", "Deleted the call");
       return { ok: true };
     }
     case "simulateCallerTurn": {
@@ -825,7 +854,8 @@ async function handleCallAction(
         return { ok: false, status: 400, error: "invalid_payload", message: "Expected non-empty callId." };
       }
       const callId = idCheck.value;
-      const outcome = await endCall(store, session, controls, callId, { kill: true });
+      if (controls.errands?.stopWith(callId) === true) return { ok: true };
+      const outcome = await endCall(store, session, controls, callId, { kill: true }, payload?.byHand === true);
       if (!outcome.ok) return outcome;
       appendAudit(session, "call", `Killed call ${callId} immediately`, "Human Operator", `Hung up and killed ${callId}`);
       return { ok: true };
@@ -944,7 +974,7 @@ async function handleVoiceAndPairingAction(
         tokenId,
         tokenHash,
         secretToken: `sha256:${tokenHash}`,
-        tokenExpiresAt: cur.clock + 86400 * 30,
+        tokenExpiresAt: cur.clock + Pairing.connectedSeconds,
       });
       if (ev === undefined || ev.type !== "collectPairing" || !Pairing.enabled(cur, ev)) {
         return { ok: false, status: 409, error: "action_rejected", message: `Cannot collect token for pairing session ${sessionId}.` };
@@ -1013,6 +1043,9 @@ export function createLiveConsoleApiHandler(options: {
   readonly approvals?: ApprovalDesk;
   readonly transports?: Partial<Readonly<Record<Call.CallMode, CallTransport>>>;
   readonly getBaseUrl: () => string;
+  readonly home?: HomeCalls;
+  readonly errands?: Errands;
+  readonly apps?: AiApps;
   readonly link?: { readonly view: () => OwnLinkView | null; readonly switchOff: () => Promise<string> };
 }): (request: RawHttpRequest) => Promise<HttpResponseSpec | undefined> {
   const session: ConsoleSessionState = {
@@ -1022,21 +1055,72 @@ export function createLiveConsoleApiHandler(options: {
     auditEvents: [],
   };
   const consoleKey = loadConsoleKey(options.store.dataDir);
-  const approvals = options.approvals ?? createApprovalDesk(options.store);
+  const approvals = options.approvals ?? approvalDeskOf({}, options.store);
+  const { home } = options;
+  const orchestrator = createCallOrchestrator({
+    store: options.store,
+    relayHub: options.relayHub,
+    approvals,
+    transports: options.transports ?? createCliTransports(options.store.dataDir, options.voiceClient),
+  });
   const controls: CallControls = {
     approvals,
-    orchestrator: createCallOrchestrator({
-      store: options.store,
-      relayHub: options.relayHub,
-      approvals,
-      transports: options.transports ?? createCliTransports(options.store.dataDir, options.voiceClient),
-    }),
+    ...(home ? { home, errands: options.errands ?? createErrands({ store: options.store, home, approvals, orchestrator }) } : {}),
+    orchestrator,
   };
+  const macSignIn = home === undefined ? undefined : createMacSignIn(home);
+  const { errands } = controls;
+  const past = createPastCalls({
+    store: options.store,
+    errands: () => errands?.view() ?? [],
+    end: (callId) => endCall(options.store, session, controls, callId, { kill: true }),
+    forgotten: (callId) => {
+      errands?.forgetWith(callId);
+      session.awaitingReply.delete(callId);
+    },
+    allForgotten: () => {
+      session.auditEvents.length = 0;
+      appendAudit(session, "call", "Deleted all calls and every word of them", "Human Operator", "Deleted all calls");
+    },
+  });
+  const voices = createVoicesAtHome({ dataDir: options.store.dataDir, approvals });
 
   return async (request) => {
     if (!request.pathname.startsWith("/api/console/")) return undefined;
+    if (macSignIn !== undefined && request.pathname === SIGNED_IN_ROUTE && request.method === "GET") return macSignIn.finish(request);
     const refusal = refuseConsoleRequest(request, consoleKey);
     if (refusal) return refusal;
+
+    if (home !== undefined && request.pathname === "/api/console/key") {
+      if (request.method === "GET") return consoleJson(200, await home.account());
+      if (request.method === "DELETE") return consoleJson(200, await home.forgetKey());
+      if (request.method === "POST") {
+        const saved = await home.saveKey(readString(tryParseJsonRecord(request.rawBody), "key"));
+        return saved.ok ? consoleJson(200, saved.gives) : consoleJson(400, saved);
+      }
+    }
+    if (home !== undefined && request.pathname === "/api/console/test-call" && request.method === "POST") {
+      const test = await home.testCall();
+      return test.ok ? consoleJson(200, test.gives) : consoleJson(409, test);
+    }
+
+    if (macSignIn !== undefined && request.pathname === "/api/console/key/start" && request.method === "POST") {
+      return consoleJson(200, macSignIn.start(request.headers.host ?? ""));
+    }
+    const answered = await controls.errands?.answer(request.method, request.pathname.slice("/api/console/".length), tryParseJsonRecord(request.rawBody));
+    if (answered !== undefined) return answered.ok ? consoleJson(200, answered.gives) : consoleJson(409, answered);
+
+    const route = request.pathname.slice("/api/console/".length);
+    const kept = await (past.answer(request.method, route, request.searchParams) ??
+      voices.answer(request.method, route, tryParseJsonRecord(request.rawBody)) ??
+      (route === "apps" && ["GET", "POST", "DELETE"].includes(request.method) ? options.apps?.answer(request.method, tryParseJsonRecord(request.rawBody)) : undefined) ??
+      (request.method === "GET" && route === "account" ? lookAtAccount(options.store.dataDir) : undefined));
+    if (kept !== undefined) return kept.ok ? consoleJson(200, kept.gives) : consoleJson(kept.error === "not_found" ? 404 : 409, kept);
+
+    if (request.pathname === "/api/console/find" && request.method === "POST") {
+      const found = await findPlaces(options.store.dataDir, tryParseJsonRecord(request.rawBody));
+      return found.ok ? consoleJson(200, found.gives) : consoleJson(409, found);
+    }
 
     if (request.pathname === "/api/console/setup" && request.method === "GET") {
       const report = await inspectSetupStatus(options.store.dataDir, options.voiceClient);
@@ -1072,6 +1156,7 @@ export function createLiveConsoleApiHandler(options: {
         options.getBaseUrl(),
         session,
         options.link?.view() ?? null,
+        controls.errands,
       );
       return consoleJson(200, snapshot);
     }
@@ -1110,6 +1195,7 @@ export function createLiveConsoleApiHandler(options: {
         options.getBaseUrl(),
         session,
         options.link?.view() ?? null,
+        controls.errands,
       );
       return consoleJson(200, { ...snapshot, ...(outcome.issuedToken ? { issuedToken: outcome.issuedToken } : {}) });
     }

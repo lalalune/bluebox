@@ -9,3 +9,4 @@ Bluebox is an MIT-licensed, local-first Voice OS and Agent Phone platform built 
 - [Pairing](./pairing/)
 - [Console](./console/)
 - [Hosted service](./cloud/)
+- [Mac app](./mac/)

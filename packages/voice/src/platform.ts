@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { isLocalRequest, isLoopbackUrl } from "@bluebox/core"
 import WebSocket, { WebSocketServer } from "ws"
 
-const VOICES_NOT_RUNNING = "The voices are not running. Start Bluebox with: pnpm bluebox serve --spawn-voice"
+const VOICES_NOT_RUNNING = "The voices are not running. Start Bluebox with: pnpm bluebox serve --local --spawn-voice"
 
 export interface HttpRequestOptions {
   readonly url: string

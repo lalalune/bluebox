@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { isRecord, scrubSecrets, tryParseJsonRecord } from "@bluebox/core";
 import type { CallBrain } from "@bluebox/phone";
-import { defineCommand, parsePortFlag } from "../runner.ts";
+import { LOCAL_FLAG, defineCommand, parsePortFlag, refuseLocalFlags, type CommandResult } from "../runner.ts";
 
-export type BrainBackendKind = "custom" | "eliza" | "mlx-lm" | "ollama" | "lm-studio" | "chat-relay";
+export type BrainBackendKind = "hosted" | "custom" | "eliza" | "mlx-lm" | "ollama" | "lm-studio" | "chat-relay";
 
 export interface DiscoveredBrain {
   readonly kind: BrainBackendKind;
@@ -32,6 +33,10 @@ export const DEFAULT_LOCAL_MLX_MODEL = "mlx-community/Llama-3.2-3B-Instruct-4bit
 export const DEFAULT_LOCAL_MLX_PORT = 4292;
 
 const DEFAULT_BRAIN_REPLY_TIMEOUT_MS = 20_000;
+const TOKENS_TO_THINK = 2_000;
+const LETTERS_IN_A_TOKEN = 5;
+const MOST_ERROR_LETTERS = 300;
+const TAKES_ONLY_NEWER_NAMES = /max_completion_tokens|temperature/;
 
 interface OpenAiModelList {
   readonly data?: readonly { readonly id?: string }[];
@@ -229,6 +234,77 @@ export interface ChatTurnMessage {
   readonly content: string;
 }
 
+function withoutThoughts(text: string): string {
+  return text
+    .replace(/<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/gi, " ")
+    .replace(/^[\s\S]*<\/think(?:ing)?>/i, " ")
+    .replace(/<\/?t?h?i?n?k?i?n?g?$/i, "");
+}
+
+function wholeSentences(text: string, mostLetters: number): string {
+  const words = text.trim();
+  if (words.length <= mostLetters) return words;
+  const start = words.slice(0, mostLetters);
+  const end = Math.max(...[...start.matchAll(/[.!?…]["')\]]*(?=\s|$)/g)].map(({ index, 0: mark }) => index + mark.length), 0);
+  return end > 0 ? start.slice(0, end) : start.slice(0, Math.max(start.lastIndexOf(" "), 1));
+}
+
+function wordsIn(data: string): string {
+  const answer = tryParseJsonRecord(data);
+  if (answer?.error !== undefined && answer.error !== null) throw new Error(`Local brain: ${scrubSecrets(data.slice(0, MOST_ERROR_LETTERS)).text}`);
+  const choice: unknown = Array.isArray(answer?.choices) ? answer.choices[0] : undefined;
+  if (!isRecord(choice)) return "";
+  const said = [choice.delta, choice.message].find(isRecord);
+  return [said?.content, choice.text].find((words) => typeof words === "string") ?? "";
+}
+
+async function readOwnBrain(answer: Response, mostLetters: number): Promise<string> {
+  if (!(answer.headers.get("content-type") ?? "").includes("event-stream")) return wholeSentences(withoutThoughts(wordsIn(await answer.text())), mostLetters);
+  const letters = new TextDecoder();
+  let begun = "";
+  let said = "";
+  const take = (rows: readonly string[]) => {
+    for (const row of rows) said += wordsIn(/^data:\s*(\{.*)$/.exec(row.trim())?.[1] ?? "");
+  };
+  for await (const part of answer.body ?? []) {
+    const rows = (begun + letters.decode(part, { stream: true })).split("\n");
+    begun = rows.pop() ?? "";
+    take(rows);
+    if (withoutThoughts(said).trim().length > mostLetters) break;
+  }
+  take([begun]);
+  return wholeSentences(withoutThoughts(said), mostLetters);
+}
+
+// spec/voice/index.md, "Story: Speak, listen and think with my own Bluebox key"
+async function askOwnBrain(options: {
+  readonly url: string;
+  readonly apiKey: string | undefined;
+  readonly model: string;
+  readonly messages: readonly { readonly role: string; readonly content: string }[];
+  readonly mostTokens: number;
+  readonly signal: AbortSignal;
+}): Promise<string> {
+  const { url, apiKey, model, messages, mostTokens, signal } = options;
+  const most = mostTokens + TOKENS_TO_THINK;
+  const ask = (limits: Readonly<Record<string, number>>) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+      body: JSON.stringify({ model, messages, stream: true, ...limits }),
+      redirect: "error",
+      signal,
+    });
+  let answer = await ask({ max_tokens: most, temperature: 0.72 });
+  let problem = answer.ok ? "" : await answer.text();
+  if (answer.status === 400 && TAKES_ONLY_NEWER_NAMES.test(problem)) {
+    answer = await ask({ max_completion_tokens: most });
+    problem = answer.ok ? "" : await answer.text();
+  }
+  if (!answer.ok) throw new Error(`Local brain HTTP ${String(answer.status)}: ${scrubSecrets(problem.slice(0, MOST_ERROR_LETTERS)).text}`);
+  return readOwnBrain(answer, mostTokens * LETTERS_IN_A_TOKEN);
+}
+
 export async function generateBrainReply(
   brain: DiscoveredBrain,
   systemPrompt: string,
@@ -241,12 +317,11 @@ export async function generateBrainReply(
     throw new Error(checked.message);
   }
   const t0 = performance.now();
-  const { askModel } = await import("@bluebox/phone");
   const apiKey = readBrainKey(brain.kind);
   const signal = AbortSignal.timeout(Math.max(100, timeoutMs));
   const raw =
     brain.kind === "eliza"
-      ? await askModel({
+      ? await (await import("@bluebox/phone")).askModel({
           name: "ElizaOS brain",
           url: `${checked.url}/api/messaging/submit`,
           apiKey,
@@ -257,19 +332,17 @@ export async function generateBrainReply(
             source: "bluebox",
           },
         })
-      : await askModel({
-          name: "Local brain",
+      : await askOwnBrain({
           url: `${checked.url}/chat/completions`,
           apiKey,
+          model: brain.model,
+          messages: [{ role: "system", content: systemPrompt }, ...history],
+          mostTokens: maxTokens,
           signal,
-          body: {
-            model: brain.model,
-            messages: [{ role: "system", content: systemPrompt }, ...history],
-            max_tokens: maxTokens,
-            temperature: 0.72,
-          },
         });
-  return formatReplyOutput(raw, t0);
+  const reply = formatReplyOutput(raw, t0);
+  if (reply.spoken === "" && !reply.endCall) throw new Error(`${brain.label} gave an empty answer.`);
+  return reply;
 }
 
 function formatReplyOutput(
@@ -291,8 +364,43 @@ function formatReplyOutput(
   };
 }
 
-export async function createLiveCallBrain(options: DiscoverBrainOptions = {}): Promise<CallBrain> {
-  const [{ scrubSecrets, toErrorMessage }, { CallBrainError, NO_BRAIN_MESSAGE }, { Effect }] = await Promise.all([
+const PRACTICE_PROMPT = "You are an AI voice assistant practising a phone call.";
+
+async function createHostedCallBrain(dataDir: string): Promise<CallBrain> {
+  const [{ toErrorMessage }, { CallBrainError }, { answerInSentences }, { connectHosted, needHostedAccess }, { Effect }] =
+    await Promise.all([import("@bluebox/core"), import("@bluebox/phone"), import("../hosted-call.ts"), import("../hosted.ts"), import("effect")]);
+  return {
+    kind: "live",
+    reply: (turn) =>
+      Effect.tryPromise({
+        try: async () => {
+          const engines = connectHosted(needHostedAccess(dataDir));
+          try {
+            const history = turn.history.flatMap((entry): ChatTurnMessage[] =>
+              entry.speaker === "TurnSystem" ? [] : [{ role: entry.speaker === "TurnAgent" ? "assistant" : "user", content: entry.text }],
+            );
+            const { spoken } = await answerInSentences(
+              engines,
+              { callerName: "" },
+              `${PRACTICE_PROMPT} Objective: ${turn.objective} Reply naturally in 1-2 short sentences, zero markdown.`,
+              [...history, { role: "user", content: turn.heard }],
+              () => undefined,
+            );
+            return spoken;
+          } finally {
+            engines.close();
+          }
+        },
+        catch: (cause) => new CallBrainError({ adapter: "live", detail: scrubSecrets(toErrorMessage(cause)).text }),
+      }),
+  };
+}
+
+export async function createLiveCallBrain(
+  options: DiscoverBrainOptions & { readonly dataDir: string; readonly local: boolean },
+): Promise<CallBrain> {
+  if (!options.local) return createHostedCallBrain(options.dataDir);
+  const [{ toErrorMessage }, { CallBrainError, NO_BRAIN_MESSAGE }, { Effect }] = await Promise.all([
     import("@bluebox/core"),
     import("@bluebox/phone"),
     import("effect"),
@@ -306,7 +414,7 @@ export async function createLiveCallBrain(options: DiscoverBrainOptions = {}): P
           if (selected.kind === "chat-relay") throw new Error(NO_BRAIN_MESSAGE);
           const { spoken } = await generateBrainReply(
             selected,
-            `You are an AI voice assistant practising a phone call. Objective: ${turn.objective} Reply naturally in 1-2 short sentences, zero markdown.`,
+            `${PRACTICE_PROMPT} Objective: ${turn.objective} Reply naturally in 1-2 short sentences, zero markdown.`,
             [
               ...turn.history.flatMap((entry): ChatTurnMessage[] =>
                 entry.speaker === "TurnSystem"
@@ -316,7 +424,6 @@ export async function createLiveCallBrain(options: DiscoverBrainOptions = {}): P
               { role: "user", content: turn.heard },
             ],
           );
-          if (spoken === "") throw new Error(`${selected.label} gave an empty answer.`);
           return spoken;
         },
         catch: (cause) => new CallBrainError({ adapter: "live", detail: scrubSecrets(toErrorMessage(cause)).text }),
@@ -324,18 +431,49 @@ export async function createLiveCallBrain(options: DiscoverBrainOptions = {}): P
   };
 }
 
+async function checkHostedBrain(dataDirFlag: string | undefined, cwd: string): Promise<CommandResult> {
+  const [{ toErrorMessage }, { answerInSentences, describeHostedBrain }, { connectHosted, needHostedAccess }, { resolveDataDir }] = await Promise.all([
+    import("@bluebox/core"),
+    import("../hosted-call.ts"),
+    import("../hosted.ts"),
+    import("../context.ts"),
+  ]);
+  try {
+    const engines = connectHosted(needHostedAccess(resolveDataDir(dataDirFlag, cwd)));
+    try {
+      const { latencyMs } = await answerInSentences(engines, { callerName: "" }, "Answer with one word.", [{ role: "user", content: "Are you there?" }], () => undefined);
+      const brain = describeHostedBrain(engines.address);
+      return { ok: true, data: { selected: brain, latencyMs }, lines: [`The hosted brain answers (${brain.model} at ${brain.baseUrl}, ${String(latencyMs)} ms).`] };
+    } finally {
+      engines.close();
+    }
+  } catch (cause: unknown) {
+    return { ok: false, exitCode: 1, message: toErrorMessage(cause) };
+  }
+}
+
 export const brainCommand = defineCommand({
   name: "brain",
-  summary: "Inspect active conversational brains (ElizaOS v4, local MLX-LM, Ollama, LM Studio, Agent Chat-Relay) or start a local MLX brain",
-  usage: "bluebox brain <status|start> [--model <hf-id>] [--port 4292] [--llm-url <url>] [--data-dir <dir>] [--json]",
+  summary: "Check that the hosted brain answers with your Bluebox key (for developers: --local shows and starts brains on this computer)",
+  usage: "bluebox brain <status|start> [--local] [--model <hf-id>] [--port 4292] [--llm-url <url>] [--data-dir <dir>] [--json]",
   flags: {
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory" },
     model: { kind: "string", short: "m", description: `Local MLX model ID (default ${DEFAULT_LOCAL_MLX_MODEL})` },
     port: { kind: "string", short: "p", description: `Local MLX server port (default ${String(DEFAULT_LOCAL_MLX_PORT)})` },
-    "llm-url": { kind: "string", description: "Explicit OpenAI-compatible base URL to probe" },
+    "llm-url": { kind: "string", description: "Explicit OpenAI-compatible base URL to probe (with --local)" },
+    local: LOCAL_FLAG,
   },
   run: async ({ flags, positionals }, ctx) => {
     const sub = positionals[0] ?? "status";
+
+    if (!flags.local) {
+      const refused = refuseLocalFlags(flags, ["model", "port", "llm-url"]);
+      if (refused !== undefined) return refused;
+      if (sub === "start") {
+        return { ok: false, exitCode: 2, message: "The brain is hosted, so there is nothing to start. For developers: add --local to start one on this computer." };
+      }
+      if (sub === "status") return checkHostedBrain(flags["data-dir"], ctx.cwd);
+    }
 
     if (sub === "status") {
       if (flags["llm-url"]) {
@@ -374,7 +512,7 @@ export const brainCommand = defineCommand({
         return {
           ok: false,
           exitCode: 1,
-          message: `Bluebox Python venv missing at ${pythonBin}. Run packages/voice/native/setup-voice-env.sh first.`,
+          message: `Bluebox Python venv missing at ${pythonBin}. Run packages/voice/native/setup-voice-env.sh --local first.`,
         };
       }
       const model = flags.model ?? DEFAULT_LOCAL_MLX_MODEL;

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { VoiceClient } from "@bluebox/voice";
-import { defineCommand } from "../runner.ts";
+import { LOCAL_FLAG, defineCommand } from "../runner.ts";
 import { discoverLiveBrain } from "./brain.ts";
 
 export type SetupSettingsPane = "accessibility" | "contacts" | "microphone" | "audio" | "reveal-helper";
@@ -122,7 +122,7 @@ export function openMacSystemSettingsPane(
   if (pane === "reveal-helper") {
     const target = fs.existsSync(appBundle) ? appBundle : resolvePhoneUiBin(dataDir);
     if (!fs.existsSync(target)) {
-      return { ok: false, detail: `BlueboxHelper.app not found at ${appBundle}. Run setup-voice-env.sh first.` };
+      return { ok: false, detail: `BlueboxHelper.app not found at ${appBundle}. Run the install line again, or from the source: bash packages/voice/native/setup-voice-env.sh` };
     }
     spawn("open", ["-R", target], { stdio: "ignore", detached: true }).unref();
     return { ok: true, detail: `Revealed ${path.basename(target)} in Finder — drag it into Accessibility and toggle ON.` };
@@ -146,6 +146,7 @@ async function computeSetupStatus(dataDir: string, voiceClient: VoiceClient): Pr
     import("effect"),
   ]);
   const env = inspectVoiceEnvironment(dataDir);
+  const isHosted = voiceClient.mode === "cloud";
   const helperAppPath = path.join(dataDir, "BlueboxHelper.app");
   const helperBin = resolvePhoneUiBin(dataDir);
   const helperAppExists = fs.existsSync(helperAppPath) || fs.existsSync(helperBin);
@@ -157,7 +158,7 @@ async function computeSetupStatus(dataDir: string, voiceClient: VoiceClient): Pr
     process.platform === "darwin" && fs.existsSync(env.audioRouteBin)
       ? readCommand(env.audioRouteBin, ["--list"])
       : Promise.resolve(undefined),
-    discoverLiveBrain({ timeoutMs: 400 }),
+    isHosted ? undefined : discoverLiveBrain({ timeoutMs: 400 }),
     Effect.runPromise(voiceClient.health().pipe(Effect.catch(() => Effect.succeed(undefined)))),
   ]);
 
@@ -176,21 +177,59 @@ async function computeSetupStatus(dataDir: string, voiceClient: VoiceClient): Pr
     ? [...voiceHealth.engines.tts, ...voiceHealth.engines.stt].filter((engine) => engine.ready).map((engine) => engine.id)
     : [];
   const modelRunning =
-    brain.selected.kind !== "chat-relay" && brain.probes.some((probe) => probe.kind === brain.selected.kind && probe.reachable);
+    brain !== undefined &&
+    brain.selected.kind !== "chat-relay" &&
+    brain.probes.some((probe) => probe.kind === brain.selected.kind && probe.reachable);
+  const soundReady = venvReady && env.audioTapExists && env.audioRouteExists;
 
-  const items: SetupCheckItem[] = [
+  const hostedItems: SetupCheckItem[] = [
+    {
+      id: "hosted-key",
+      layer: "voice",
+      label: "Your Bluebox Key (Voice, Ears and Brain)",
+      status: voiceHealth?.ok === true ? "ready" : "action_needed",
+      detail: voiceHealth?.engines.tts[0]?.detail ?? "The hosted service did not answer.",
+    },
+    ...(process.platform === "darwin"
+      ? [
+          {
+            id: "sound-bridge",
+            layer: "phone-mac" as const,
+            label: "Sound Bridge to Your Phone Line",
+            status: soundReady ? ("ready" as const) : ("optional" as const),
+            detail: soundReady
+              ? "Installed. It carries the sound of a call and holds no models."
+              : "Needed for calls from this Mac. Run the install line again, or from the source: bash packages/voice/native/setup-voice-env.sh",
+          },
+        ]
+      : []),
+  ];
+  const localItems: SetupCheckItem[] = [
     {
       id: "voice-local",
       layer: "voice",
-      label: "Local Voice Engine ($0)",
+      label: "Local Voice Engine",
       status: readyEngines.length > 0 ? "ready" : venvReady ? "optional" : "action_needed",
       detail:
         readyEngines.length > 0
           ? `Loaded and answering: ${readyEngines.join(", ")}.`
           : venvReady
-            ? 'Installed, but no engine is running. Start it with "pnpm bluebox serve --spawn-voice".'
-            : "Run packages/voice/native/setup-voice-env.sh to install local voice models.",
+            ? 'Installed, but no engine is running. Start it with "pnpm bluebox serve --local --spawn-voice".'
+            : "Run packages/voice/native/setup-voice-env.sh --local to install local voice models.",
     },
+    {
+      id: "call-brain",
+      layer: "brain",
+      label: "Call Brain (Agent MCP First)",
+      status: modelRunning ? "ready" : "optional",
+      detail: modelRunning
+        ? `${brain.selected.label} (${brain.selected.model}) answers. An agent waiting in call_relay_poll goes first.`
+        : "No language model is running. Start one (pnpm bluebox brain start --local, Ollama, LM Studio), or let an agent wait in call_relay_poll.",
+    },
+  ];
+
+  const items: SetupCheckItem[] = [
+    ...(isHosted ? hostedItems : localItems),
     {
       id: "carrier-sip",
       layer: "phone-carrier",
@@ -243,15 +282,6 @@ async function computeSetupStatus(dataDir: string, voiceClient: VoiceClient): Pr
       status: "optional",
       detail: "Optional: allows calling by contact name without typing E.164 numbers.",
       ...(process.platform === "darwin" ? { settingsPane: "contacts" as const } : {}),
-    },
-    {
-      id: "call-brain",
-      layer: "brain",
-      label: "Call Brain (Agent MCP First)",
-      status: modelRunning ? "ready" : "optional",
-      detail: modelRunning
-        ? `${brain.selected.label} (${brain.selected.model}) answers. An agent waiting in call_relay_poll goes first.`
-        : "No language model is running. Start one (pnpm bluebox brain start, Ollama, LM Studio), or let an agent wait in call_relay_poll.",
     },
   ];
 
@@ -319,11 +349,12 @@ function installSkillToAgentRoots(skillSourcePath: string): readonly string[] {
 
 export const setupCommand = defineCommand({
   name: "setup",
-  summary: "Inspect 3-layer readiness (Phone, Voice, Brain), open macOS System Settings panes in 1 click, or install the Bluebox skill globally",
-  usage: "bluebox setup [--open accessibility|contacts|microphone|audio|reveal-helper] [--install-skill] [--data-dir <dir>] [--json]",
+  summary: "See what is ready for calls (your key, your phone line), open the right macOS settings, or install the Bluebox skill for your agents",
+  usage: "bluebox setup [--local] [--open accessibility|contacts|microphone|audio|reveal-helper] [--install-skill] [--data-dir <dir>] [--json]",
   flags: {
     "data-dir": { kind: "string", short: "d", description: "Bluebox data directory" },
     open: { kind: "string", description: "Open macOS System Settings pane: accessibility | contacts | microphone | audio | reveal-helper" },
+    local: LOCAL_FLAG,
     "install-skill": { kind: "boolean", description: "Install Bluebox SKILL.md into detected local agent skill roots (~/.agents, ~/.claude, ~/.gemini/antigravity, ~/.codex)" },
   },
   run: async ({ flags }, ctx) => {
@@ -385,12 +416,12 @@ export const setupCommand = defineCommand({
       };
     }
 
-    const report = await inspectSetupStatus(dataDir, createCliVoiceClient({ dataDir }), { bypassCache: true });
+    const report = await inspectSetupStatus(dataDir, createCliVoiceClient({ dataDir, local: flags.local }), { bypassCache: true });
     return {
       ok: true,
       data: report,
       lines: [
-        `Bluebox 3-Layer Setup (${report.platform}, dataDir=${dataDir})`,
+        `Bluebox Setup (${report.platform}, dataDir=${dataDir})`,
         ...report.items.map(
           (item) => `  [${item.status === "ready" ? "OK" : item.status === "optional" ? "OPT" : "TODO"}] ${item.label}: ${item.detail}`,
         ),

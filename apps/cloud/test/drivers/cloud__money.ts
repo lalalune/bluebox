@@ -6,9 +6,9 @@ import { addAccount, codeOf, run, startCloud } from "../cloud.ts";
 
 const cloud = await startCloud();
 const db = cloud.env.DB;
-await db.prepare("UPDATE desk SET listening_open = 1, day_limit = 1000000000000").run();
+await db.prepare("UPDATE desk SET speaking_open = 1, day_limit = 1000000000000").run();
 
-const SECOND_PRICE = 100;
+const LETTER_PRICE = 100;
 const secondsOn = (day: number) => day * 86_400;
 
 const accounts = new Set<string>();
@@ -31,8 +31,8 @@ function jobOf(accountId: string, holdId: number): Held {
     held.get(`${accountId}:${String(holdId)}`) ?? {
       accountId,
       projectId: "prj_walk",
-      service: "Listening",
-      meter: "HeardSeconds",
+      service: "Speaking",
+      meter: "SpokenLetters",
       mostUnits: 0,
       holdId,
       amount: 0,
@@ -65,7 +65,7 @@ export const driver: Driver = {
           await db.prepare("UPDATE desk SET day = 0").run();
         }
         const job = await Effect.runPromise(
-          Effect.match(hold(db, { ...jobOf(accountId, 0), mostUnits: event.amount / SECOND_PRICE }, now), {
+          Effect.match(hold(db, { ...jobOf(accountId, 0), mostUnits: event.amount / LETTER_PRICE }, now), {
             onFailure: () => undefined,
             onSuccess: (started) => started,
           }),
@@ -79,11 +79,11 @@ export const driver: Driver = {
         return "accepted";
       }
       case "finish":
-        return (await codeOf(finish(db, jobOf(accountId, event.holdId), event.charge / SECOND_PRICE, now))) === "done"
+        return (await codeOf(finish(db, jobOf(accountId, event.holdId), event.charge / LETTER_PRICE, now))) === "done"
           ? "accepted"
           : "refused";
       case "release":
-        return (await codeOf(release(db, jobOf(accountId, event.holdId), now))) === "done" ? "accepted" : "refused";
+        return (await codeOf(release(db, jobOf(accountId, event.holdId), now, { lost: event.lost }))) === "done" ? "accepted" : "refused";
       case "stop":
       case "resume":
       case "freeze":

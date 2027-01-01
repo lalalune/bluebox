@@ -133,6 +133,12 @@ def _ask_voice(what: str, url: str, body: bytes, headers: dict[str, str], api_ke
     answer = request(url, body, headers)
     if answer.status != 200:
         detail = answer.body[:300].decode("utf-8", errors="replace").strip()
+        try:
+            said = json.loads(answer.body.decode("utf-8")).get("message")
+        except (ValueError, AttributeError):
+            said = None
+        if isinstance(said, str) and said.strip():
+            raise RuntimeError(said.strip())
         raise RuntimeError(f"{what} request failed HTTP {answer.status}: {detail or 'no error body'}")
     return answer
 
@@ -181,6 +187,22 @@ def transcribe(
         raise RuntimeError("Invalid JSON object returned by STT endpoint.")
     server_ms = float(data.get("latencyMs", data.get("latency_ms", answer.ms)))
     return Heard(str(data.get("text", "")).strip(), str(data.get("engine", model)), server_ms, answer.ms)
+
+
+def transcribe_hosted(base_url: str, wav: bytes, *, language: str = "en", api_key: str | None = None) -> Heard:
+    edge = f"bluebox{os.urandom(12).hex()}"
+    head = (
+        f'--{edge}\r\nContent-Disposition: form-data; name="language"\r\n\r\n{language}\r\n'
+        f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="said.wav"\r\nContent-Type: audio/wav\r\n\r\n'
+    )
+    answer = _ask_voice(
+        "Listening",
+        f"{base_url.rstrip('/')}/v1/audio/transcriptions",
+        head.encode("ascii") + wav + f"\r\n--{edge}--\r\n".encode("ascii"),
+        {"Content-Type": f"multipart/form-data; boundary={edge}"},
+        api_key,
+    )
+    return Heard(str(json.loads(answer.body.decode("utf-8")).get("text", "")).strip(), "hosted", answer.ms, answer.ms)
 
 
 def decode_wav(raw: bytes) -> tuple[Any, int]:

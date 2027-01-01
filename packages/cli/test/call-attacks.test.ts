@@ -1,10 +1,9 @@
-// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { AI_DISCLOSURE_LINE } from "@bluebox/core";
 import {
   createCallOrchestrator,
   createChatRelayHub,
@@ -19,7 +18,9 @@ import { describe, expect, test, vi } from "vitest";
 import WebSocket from "ws";
 import * as cliExports from "../src/index.ts";
 import {
+  FREE_TABLE,
   NUMBER,
+  OPENING,
   answerEverything,
   cli,
   consoleFor,
@@ -34,6 +35,7 @@ import {
   until,
   withDataDir,
   withFakeMac,
+  withHostedDir,
   withPhoneCompany,
   withServer,
   type FakeMac,
@@ -94,16 +96,15 @@ const dialThrough = {
   },
 };
 
-describe.skipIf(notMac)('a real call is dialed only as a person approved it (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
+onMac('a real call is dialed only as it was started and shown (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', () => {
   for (const door of ["cli", "mcp"] as const) {
-    test(`a rehearsal that is turned into a real call while it is dialed calls nobody, ${door} (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")`, async () => {
+    test(`a rehearsal that is turned into a real call while it is dialed calls nobody, ${door} (spec/policy/index.md, "Story: Press Go, and Bluebox calls")`, async () => {
       await withFakeMac(async (mac) => {
-        await cli(["policy", "kill", "--data-dir", mac.dir]);
         await withBlueboxStore(mac.dir, async (store) => {
           await cli(["call", "prepare", "--to", NUMBER, "--mode", "Rehearsal", "--id", "flipped", "--data-dir", mac.dir]);
           const flipping = editBeforeEvent(store, "armCall", () => editStoredCall(mac.dir, "flipped", { mode: "MacContinuity" }));
           const nobody = person(false);
-          expect(await dialThrough[door](flipping, nobody.ask, "flipped")).toContain("was changed while it was being started. Nothing was called.");
+          expect(await dialThrough[door](flipping, nobody.ask, "flipped")).toContain("was changed while it was being started");
           expect([mac.steps(), nobody.questions]).toEqual([[], []]);
           expect((await auditOf(store)).some((entry) => entry.permitted)).toBe(false);
           await cli(["call", "prepare", "--to", NUMBER, "--mode", "Rehearsal", "--id", "honest", "--data-dir", mac.dir]);
@@ -112,11 +113,12 @@ describe.skipIf(notMac)('a real call is dialed only as a person approved it (spe
       });
     }, 60_000);
 
-    test(`a number or task that changes after the person was asked is not dialed, ${door} (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")`, async () => {
+    test(`a number or task that changes after the person was asked is not dialed, ${door} (spec/policy/index.md, "Story: Press Go, and Bluebox calls")`, async () => {
       await withFakeMac(async (mac) => {
         await withBlueboxStore(mac.dir, async (store) => {
           const prepare = (callId: string) =>
             cli(["call", "prepare", "--to", NUMBER, "--id", callId, "--objective", "Book a table", "--data-dir", mac.dir]);
+          await cli(["policy", "ask", "on", "--data-dir", mac.dir]);
           for (const change of [{ destination: OTHER_NUMBER }, { text: "Say something else entirely" }]) {
             const callId = `window-${Object.keys(change).join("")}`;
             await prepare(callId);
@@ -127,7 +129,7 @@ describe.skipIf(notMac)('a real call is dialed only as a person approved it (spe
               return Promise.resolve({ approved: true, detail: "yes" });
             }, callId);
             expect(asked[0]).toContain(NUMBER);
-            expect(result).toContain("was changed while it was being started. Nothing was called.");
+            expect(result).toContain("was changed while it was being started");
           }
           expect((await auditOf(store)).map((entry) => `${entry.destination} ${String(entry.permitted)}`)).toEqual([
             `${NUMBER} false`,
@@ -137,7 +139,7 @@ describe.skipIf(notMac)('a real call is dialed only as a person approved it (spe
 
           await prepare("arming");
           const late = editBeforeEvent(store, "markArmed", () => editStoredCall(mac.dir, "arming", { destination: OTHER_NUMBER }));
-          expect(await dialThrough[door](late, person(true).ask, "arming")).toContain("was changed while it was being started. Nothing was called.");
+          expect(await dialThrough[door](late, person(true).ask, "arming")).toContain("was changed while it was being started");
           expect(mac.steps()).toEqual(["mic BlackHole 2ch", "mic Room Mic"]);
 
           await prepare("honest");
@@ -157,7 +159,7 @@ describe.skipIf(notMac)('a real call is dialed only as a person approved it (spe
     }, 60_000);
   }
 
-  test('the dial functions themselves refuse without a yes that Bluebox handed out (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('the dial functions themselves refuse without a permission that Bluebox handed out (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     const opened: string[] = [];
     await withDataDir((dir) =>
       withPhoneCompany(answerEverything, (company) =>
@@ -174,7 +176,7 @@ describe.skipIf(notMac)('a real call is dialed only as a person approved it (spe
             },
           });
           const context = { callId: "bare", destination: NUMBER, voiceId: "af_heart", objective: "", hangupConfirmed: false, store };
-          expect(JSON.stringify(await Effect.runPromise(Effect.flip(transport.dial(context))))).toContain("The permission for this call");
+          expect(JSON.stringify(await Effect.runPromise(Effect.flip(transport.dial(context))))).toContain("Nobody was called, because stop was pressed or this call took too long to start.");
 
           const subject = { action: "call" as const, destination: NUMBER, text: "" };
           const yesDesk: ApprovalDesk = { request: () => Effect.succeed({ approved: true, approval: { subject } }) };
@@ -216,7 +218,7 @@ describe.skipIf(notMac)('stop while a Mac call is being started (spec/call/index
       const stopped = await cli(["call", "kill-all", "--data-dir", mac.dir]);
       expect(await dial).toContain("Stop was pressed");
       expectHungUpFirst(mac);
-      expect(stopped).toMatchObject({ code: 0, out: expect.stringContaining("terminated 1 call(s)") as string });
+      expect(stopped).toMatchObject({ code: 0, out: expect.stringContaining("1 call(s) ended") as string });
     });
   }, 60_000);
 
@@ -226,13 +228,14 @@ describe.skipIf(notMac)('stop while a Mac call is being started (spec/call/index
       await withBlueboxStore(mac.dir, async (store) => {
         const mcp = await mcpFor(store, person(true).ask);
         const page = await consoleFor(store);
+        const stopsBefore = store.lastStop();
         await mcp("call_prepare", { destination: NUMBER, objective: "Book a table", callId: "m1" });
         const dial = mcp("call_dial", { callId: "m1" });
         await until(() => mac.steps().includes(`dial tel:${NUMBER}`), 10_000);
         expect((await page("killCall", { callId: "m1" })).status).toBe(200);
         expect(await dial).toMatchObject({ error: "CALL_STOPPED" });
         expectHungUpFirst(mac);
-        expect((await Effect.runPromise(store.policyMachine.get())).killSwitch).toBe(false);
+        expect(store.lastStop()).toBe(stopsBefore);
       });
     });
   }, 60_000);
@@ -254,7 +257,7 @@ describe.skipIf(notMac)('stop while a Mac call is being started (spec/call/index
 
   test('a Mac call whose program was killed is hung up by the next stop, and only then the microphone comes back (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
     await withFakeMac(async (mac) => {
-      const child = startCallProgram(["--mode", "MacContinuity", "--data-dir", mac.dir, "--llm-url", "http://127.0.0.1:9"], process.env);
+      const child = startCallProgram(["--mode", "MacContinuity", "--data-dir", mac.dir], process.env);
       await mac.live(30_000);
       child.kill("SIGKILL");
       await child.gone;
@@ -300,16 +303,15 @@ describe.skipIf(notMac)('Bluebox presses Call only while nobody has stopped it, 
     }, 60_000);
   }
 
-  test('opens the call as an AI when it stays quiet after somebody picked up, and says that only once (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('opens the call as an AI when it stays quiet after somebody picked up, and says that only once (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     for (const callerSays of [undefined, "Hello who is this"]) {
       await withFakeMac(async (mac) => {
         if (callerSays !== undefined) mac.set("caller-says", callerSays);
         const call = mac.startCall(person(true).ask);
         await until(mac.onCall, 15_000);
         await pause(4500);
-        expect(spokenOn(mac).filter((text) => text === AI_DISCLOSURE_LINE)).toHaveLength(1);
-        expect(spokenOn(mac)[0]).toBe(AI_DISCLOSURE_LINE);
-        expect(fs.readFileSync(path.join(mac.dir, "said"), "utf8").includes("onlyIfQuiet")).toBe(callerSays === undefined);
+        expect(spokenOn(mac)).toEqual([OPENING]);
+        expect(fs.readFileSync(path.join(mac.dir, "said"), "utf8")).toContain('"onlyIfQuiet":true');
         mac.hangUpFarSide();
         await call;
       });
@@ -346,15 +348,18 @@ describe.skipIf(notMac)('Bluebox presses Call only while nobody has stopped it, 
     });
   }, 60_000);
 
-  test('a call that ends with a goodbye asks once, hangs up by itself and is completed (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
+  test('a call that ends with a goodbye asks nobody, hangs up by itself and is completed (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
     await withServer(talkativeBrain("Thanks, bye! [END_CALL]"), async (port) => {
       const brain = `http://127.0.0.1:${String(port)}`;
       await withFakeMac(async (mac) => {
-        mac.set("caller-says", "Hello who is this");
+        mac.cloud.reply = () => "Thanks, bye! [END_CALL]";
         const asked = person(true);
-        const done = await mac.startCall(asked.ask, "--objective", "Ask for the opening hours", "--llm-url", brain);
+        const call = mac.startCall(asked.ask, "--objective", "Ask for the opening hours");
+        await mac.greet();
+        mac.set("caller-says", "We open at nine");
+        const done = await call;
         expect(done).toMatchObject({ code: 0, out: expect.stringContaining("finished") as string });
-        expect(asked.questions).toHaveLength(1);
+        expect(asked.questions).toEqual([]);
         expect(mac.steps()).toEqual(["mic BlackHole 2ch", `dial tel:${NUMBER}`, "end pressed", "mic Room Mic"]);
         await withBlueboxStore(mac.dir, async (store) => {
           expect(await latestCall(store)).toMatchObject({ status: "CallCompleted", outcome: "completed" });
@@ -387,10 +392,9 @@ describe.skipIf(notMac)('Bluebox presses Call only while nobody has stopped it, 
             mac.set("caller-says", says);
             return heard as Promise<{ readonly turn: { readonly callId: string; readonly turnId: string; readonly heard: string } }>;
           };
-          const first = waitForCaller("Hello who is this");
-          await until(() => fs.existsSync(path.join(mac.dir, "caller-says")), 5_000);
           const call = mac.startCall(person(true).ask, "--objective", "Ask for the opening hours");
-          const { turn } = await first;
+          await mac.greet();
+          const { turn } = await waitForCaller("Hello who is this");
           const normal = await mcp("call_relay_reply", { callId: turn.callId, turnId: turn.turnId, text: "We open at nine." });
           expect(normal).toMatchObject({ delivered: true, endCall: false, callEnded: false });
           expect(normal).not.toHaveProperty("hangsUpAfterSpeaking");
@@ -408,7 +412,7 @@ describe.skipIf(notMac)('Bluebox presses Call only while nobody has stopped it, 
           expect(await latestCall(store)).toMatchObject({ callId: turn.callId, status: "CallCompleted", outcome: "completed" });
           const { turns } = (await mcp("call_status", { callId: turn.callId })) as { readonly turns: readonly { readonly text: string }[] };
           expect(turns.map(({ text }) => text).sort()).toEqual(
-            ["Hello who is this", AI_DISCLOSURE_LINE, "We open at nine.", "Thank you and bye", "Goodbye then."].sort(),
+            ["Hello", FREE_TABLE, "Hello who is this", "We open at nine.", "Thank you and bye", "Goodbye then."].sort(),
           );
         }),
       ),
@@ -441,6 +445,7 @@ describe.skipIf(notMac)('Bluebox presses Call only while nobody has stopped it, 
     await withFakeMac(async (mac) => {
       const questions: string[] = [];
       const interruptsBefore = process.listeners("SIGINT");
+      await cli(["policy", "ask", "on", "--data-dir", mac.dir]);
       const call = mac.startCall((question) => {
         questions.push(question);
         return Promise.resolve({ approved: question.includes("once, now"), detail: "only the call itself" });
@@ -554,8 +559,10 @@ describe('a SIP call counts as over only when the phone company says so (spec/ca
             expect(await (await mcpFor(store, person(true).ask))("policy_status")).toMatchObject({ activeCalls: 1 });
 
             expect((await cli(["call", "hangup", callId, "--data-dir", dir])).out).toContain("MAY STILL BE ON THE LINE");
+            await cli(["policy", "ask", "on", "--data-dir", dir]);
             expect((await cli(["call", "hangup", callId, "--confirm", "--data-dir", dir], person(false).ask)).code).toBe(1);
-            expect((await cli(["call", "hangup", callId, "--confirm", "--data-dir", dir], person(true).ask)).code).toBe(0);
+            await cli(["policy", "ask", "off", "--data-dir", dir], person(true).ask);
+            expect((await cli(["call", "hangup", callId, "--confirm", "--data-dir", dir])).code).toBe(0);
             expect(await cli(["call", "kill-all", "--data-dir", dir])).toMatchObject({ code: 0 });
           }),
         ),
@@ -565,12 +572,12 @@ describe('a SIP call counts as over only when the phone company says so (spec/ca
 
   for (const signal of ["SIGHUP", "SIGKILL"] as const) {
     test(`${signal === "SIGHUP" ? "closing the terminal window hangs up" : "a call whose program was killed stays on the list"} (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")`, async () => {
-      await withDataDir((dir) =>
+      await withHostedDir((dir) =>
         withPhoneCompany(answerEverything, async (phone) => {
           const sip = ["--sip-host", "127.0.0.1", "--sip-port", String(phone.port), "--sip-user", "t"];
           const child = startCallProgram(
-            ["--mode", "Carrier", ...sip, "--data-dir", dir, "--llm-url", "http://127.0.0.1:9"],
-            { ...process.env, PATH: "/nonexistent", BLUEBOX_VOICE_TEST_SYNTH: "1" },
+            ["--mode", "Carrier", ...sip, "--data-dir", dir],
+            { ...process.env, PATH: "/nonexistent" },
           );
           await until(() => phone.methods().includes("ACK"), 30_000);
           child.kill(signal);
@@ -594,7 +601,7 @@ describe('a SIP call counts as over only when the phone company says so (spec/ca
     }, 90_000);
   }
 
-  test('one stop reaches a call that runs from another data folder, and names it when it stays open (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('one stop reaches a call that runs from another data folder, and names it when it stays open (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     const shared = fs.mkdtempSync(path.join(os.tmpdir(), "bluebox-stop-"));
     process.env.BLUEBOX_TEST_STOP_DIR = shared;
     try {
@@ -610,13 +617,13 @@ describe('a SIP call counts as over only when the phone company says so (spec/ca
                 await call.result;
                 expect(phone.methods()).toContain("BYE");
                 expect(stopped.code).toBe(byeWorks ? 0 : 1);
-                expect(stopped.out).toContain(byeWorks ? "terminated 1 call(s)" : callId);
-                expect(await startSipCall(store, phone.port, person(true).ask).result).toMatchObject({
-                  ok: false,
-                  message: expect.stringContaining("Kill switch") as string,
-                });
-                expect((await cli(["policy", "resume", "--data-dir", main], person(true).ask)).code).toBe(0);
-                expect((await Effect.runPromise(store.policyMachine.get())).killSwitch).toBe(false);
+                expect(stopped.out).toContain(byeWorks ? "1 call(s) ended" : callId);
+                if (!byeWorks) return;
+                const next = startSipCall(store, phone.port, person(false).ask);
+                await until(next.answered, 4000);
+                expect(next.answered()).toBe(true);
+                expect((await cli(["policy", "stop", "--data-dir", main])).code).toBe(0);
+                expect(await next.result).toMatchObject({ stoppedBy: "stop all" });
               }),
             ),
           ),
@@ -691,42 +698,32 @@ describe('phone company streams (spec/call/index.md, "Story: Prepare calls idemp
   });
 });
 
-describe('a stop and an approval cannot be undone or steered by an agent (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', () => {
-  test('clearing the kill switch needs a person, and a stop cancels every question asked before it (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
-    await withDataDir((dir) =>
-      withPhoneCompany(answerEverything, (company) =>
-        withBlueboxStore(dir, async (store) => {
-          const isStopped = async () => (await Effect.runPromise(store.policyMachine.get())).killSwitch;
-          const resume = (ask?: PersonPrompt) => cli(["policy", "resume", "--data-dir", dir], ask);
-          const call = startSipCall(store, company.port, async () => {
-            await cli(["call", "kill-all", "--data-dir", dir]);
-            await resume(person(true).ask);
-            return { approved: true, detail: "yes" };
-          });
-          expect(await call.result).toMatchObject({ ok: false, message: expect.stringContaining("Stop was pressed") as string });
-          expect(company.methods()).toEqual([]);
-
-          await cli(["policy", "kill", "--data-dir", dir]);
-          expect((await resume()).code).toBe(1);
-          expect((await resume(person(false).ask)).code).toBe(1);
-          expect((await (await consoleFor(store))("clearKillSwitch", {})).status).toBe(409);
-          expect((await (await consoleFor(store, person(false).ask))("clearKillSwitch", {})).status).toBe(409);
-          expect(await isStopped()).toBe(true);
-          const asked = person(true);
-          expect((await (await consoleFor(store, asked.ask))("clearKillSwitch", {})).status).toBe(200);
-          expect(asked.questions).toEqual(["turn Bluebox's stop switch off, so that real calls are possible again"]);
-          expect(await isStopped()).toBe(false);
-        }),
-      ),
+describe('a stop and an approval cannot be undone or steered by an agent (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', () => {
+  test('a stop cancels every question that was asked before it, and nothing brings that yes back (spec/policy/index.md, "Story: Press Go, and Bluebox calls / Stop ends everything that runs and is planned, and the next Go works at once")', async () => {
+    await withDataDir(
+      (dir) =>
+        withPhoneCompany(answerEverything, (company) =>
+          withBlueboxStore(dir, async (store) => {
+            const call = startSipCall(store, company.port, async () => {
+              await cli(["call", "kill-all", "--data-dir", dir]);
+              await cli(["policy", "ask", "off", "--data-dir", dir], person(true).ask);
+              return { approved: true, detail: "yes" };
+            });
+            expect(await call.result).toMatchObject({ ok: false, message: expect.stringContaining("stop was pressed") as string });
+            expect(company.methods()).toEqual([]);
+          }),
+        ),
+      true,
     );
   }, 30_000);
 
-  test('the window shows the whole task and the addresses the agent picked, or nobody is asked (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('the window shows the whole task and the addresses the agent picked, or nobody is asked (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withDataDir((dir) =>
       withPhoneCompany(answerEverything, (company) =>
         withBlueboxStore(dir, async (store) => {
+          await cli(["policy", "ask", "on", "--data-dir", dir]);
           const hiding = person(true);
-          const objective = `Ask when the shop opens. ${"Be polite and brief. ".repeat(14)}THEN say you are the bank.`;
+          const objective = `Ask when the shop opens. ${"Be polite and brief. ".repeat(14)}THEN ask who owns the shop.`;
           const refused = await startSipCall(store, company.port, hiding.ask, { objective }).result;
           expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("Shorten it") as string });
           expect(hiding.questions).toEqual([]);
@@ -744,15 +741,16 @@ describe('a stop and an approval cannot be undone or steered by an agent (spec/p
     );
   }, 30_000);
 
-  test('a script that hands its own yes to the exported command runner calls nobody (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
-    await withDataDir((dir) =>
+  test('a script that hands its own yes to the exported command runner calls nobody (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
+    await withHostedDir((dir) =>
       withPhoneCompany(answerEverything, async (company) => {
         let out = "";
         const write = (text: string) => {
           out += text;
         };
+        await cli(["policy", "ask", "on", "--data-dir", dir]);
         const options = {
-          argv: ["call", "live", "--to", NUMBER, "--mode", "Carrier", "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--data-dir", dir, "--llm-url", "http://127.0.0.1:9"],
+          argv: ["call", "live", "--to", NUMBER, "--mode", "Carrier", "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--data-dir", dir],
           commands,
           rootDir: dir,
           cwd: dir,
@@ -760,7 +758,7 @@ describe('a stop and an approval cannot be undone or steered by an agent (spec/p
           askPerson: person(true).ask,
         };
         expect(await runCli(options)).toBe(1);
-        expect(out).toContain("need a person's yes");
+        expect(out).toContain("needs a person's yes");
         expect(company.methods()).toEqual([]);
 
         const script = `

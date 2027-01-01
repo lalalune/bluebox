@@ -1,0 +1,177 @@
+// spec/cloud/voices.md, "Story: Speak with my own copied voice"
+import { CLOUD_LIMITS, READY_VOICE_PREVIEW, VOICE_PREVIEW } from "@bluebox/core"
+import { previewsADay, sentencesADay } from "../../gen/cloud__voices.ts"
+import { giveBack, hasRoom } from "../access/tries.vibe"
+import { readName } from "../access/account.vibe"
+import { one } from "../db.vibe"
+import type { Env } from "../env.vibe"
+import type { KeeperHandlers } from "../handlers.vibe"
+import { MAX_JSON_BYTES, Refused, afterwards, json, readBytes, readFields, type Asked, type PlainRoute } from "../http.vibe"
+import { mayType, standingOfPerson } from "../money/standing.vibe"
+import { rawResponse, requestWith } from "../reply.ts"
+import { readPersonHere } from "../session.vibe"
+import { readForm } from "../speech/model.ts"
+import { VOICE_IS_GONE, say, sayFree, type Copy } from "../speech/speak.vibe"
+import { goneVoices, noteGoneVoices } from "./gone.vibe"
+import { readText } from "../speech/text.vibe"
+import { readKeeper, type Keeper } from "./keeper.vibe"
+import { readyVoices, whoMaySpeak } from "./ready.ts"
+import {
+  FILE_TOO_LARGE,
+  askSentence,
+  copyVoice,
+  deleteRemovedVoices,
+  openForCopies,
+  openForVoices,
+  ownVoice,
+  removeVoice,
+  renameVoice,
+  viewVoices,
+  voicesOpenOn,
+} from "./voices.vibe"
+
+const FORM_EXTRA_BYTES = 100_000
+const LONGEST_ID = 128
+const ASKED_ENOUGH = `You asked for ${sentencesADay} sentences today, and that is the most. Try again after midnight UTC.`
+const SAMPLE_IS_MADE = "This sample is being made right now. Try again in a minute."
+const HEARD_ENOUGH = `You heard this ${previewsADay} times today, and that is the most. Try again after midnight UTC.`
+
+effect function personWith(
+  asked: Asked,
+  most: number,
+  read: (asked: Asked) => Keeper!Refused,
+): { readonly person: Keeper; readonly body: Uint8Array<ArrayBuffer> }!Refused {
+  try read(asked)
+  const body = try readBytes(asked.request, most)
+  return { body, person: try read(asked) }
+}
+
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Ready voices speak from the first day, without any copy"
+effect function readyVoice(asked: Asked, voiceId: string): (Copy | undefined)!Refused {
+  const ready = readyVoices(asked.env).find(({ id }) => id === voiceId)
+  if (ready !== undefined && (try goneVoices(asked.env.DB)).has(voiceId)) {
+    throw new Refused({ code: "NOT_FOUND", why: VOICE_IS_GONE })
+  }
+  return ready
+}
+
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Ready voices speak from the first day, without any copy"
+effect function sampleOf(env: Env, voice: Copy, now: number): Uint8Array<ArrayBuffer>!Refused {
+  const { DB: db } = env
+  const kept = try one<{ readonly sound: ArrayBuffer | readonly number[] }>(
+    db,
+    "SELECT sound FROM voice_samples WHERE provider_voice_id = ? AND words = ?",
+    voice.providerId,
+    READY_VOICE_PREVIEW,
+  )
+  if (kept !== null) {
+    return new Uint8Array(kept.sound)
+  }
+  if (!(try hasRoom(db, "voice-sample", voice.providerId, now))) {
+    throw new Refused({ code: "BUSY", why: SAMPLE_IS_MADE })
+  }
+  const sound = sayFree(env, voice, READY_VOICE_PREVIEW) catch effect (refused) => {
+    if (refused.code === "NOT_FOUND") {
+      try noteGoneVoices(db, [voice], now)
+    }
+    throw refused
+  }
+  try orDie(
+    tryPromise(() =>
+      db
+        .prepare("INSERT INTO voice_samples (provider_voice_id, words, sound, made_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+        .bind(voice.providerId, READY_VOICE_PREVIEW, sound.buffer, now)
+        .run(),
+    ),
+  )
+  return sound
+}
+
+effect function copy(asked: Asked): Response!Refused {
+  const { person, body } = personWith(asked, CLOUD_LIMITS.speechFileBytes + FORM_EXTRA_BYTES, readKeeper) catch effect (refused) => {
+    throw refused.code === "TOO_LARGE" ? new Refused({ code: "TOO_LARGE", why: FILE_TOO_LARGE }) : refused
+  }
+  try openForCopies(asked.env, person.accountId)
+  const form =
+    tryPromise(() => readForm(body, asked.request.headers.get("content-type") ?? "")) catch effect () => {
+      throw new Refused({ code: "BAD_REQUEST", why: 'Send the recording as a form (multipart/form-data) with a field "file".' })
+    }
+  try copyVoice(asked, person.accountId, form)
+  afterwards(asked, deleteRemovedVoices(asked.env, asked.now))
+  return json(200, try viewVoices(asked.env, person.accountId, asked.now))
+}
+
+effect function preview(asked: Asked): Response!Refused {
+  const { person } = try personWith(asked, MAX_JSON_BYTES, readKeeper)
+  const { env, now } = asked
+  try openForVoices(env)
+  const voiceId = asked.params.id ?? ""
+  const ready = try readyVoice(asked, voiceId)
+  if (ready !== undefined) {
+    return rawResponse(200, try sampleOf(env, ready, now), { "content-type": "audio/wav" })
+  }
+  const voice = try ownVoice(env.DB, person.accountId, voiceId)
+  if (voice === null) {
+    throw new Refused({ code: "NOT_FOUND" })
+  }
+  if (!(try hasRoom(env.DB, "voice-preview", person.accountId, now))) {
+    throw new Refused({ code: "TOO_OFTEN", why: HEARD_ENOUGH })
+  }
+  const sound =
+    sayFree(env, voice, VOICE_PREVIEW) catch effect (refused) => {
+      try giveBack(env.DB, "voice-preview", person.accountId, now)
+      throw refused
+    }
+  return rawResponse(200, sound, { "content-type": "audio/wav" })
+}
+
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Before paying a person has one voice and one fixed sentence, and a plan with money opens the rest"
+effect function speak(asked: Asked): Response!Refused {
+  const { person, body } = try personWith(asked, MAX_JSON_BYTES, readPersonHere)
+  const fields = try readFields(requestWith(asked.request, body))
+  const payer = try standingOfPerson(asked.env.DB, person.accountId, (desk) => voicesOpenOn(asked.env, desk), asked.now)
+  try mayType(asked.env.DB, payer)
+  const text = try readText(fields.text, "text")
+  const { voiceId } = fields
+  if (typeof voiceId !== "string" || voiceId === "" || voiceId.length > LONGEST_ID) {
+    throw new Refused({ code: "BAD_REQUEST" })
+  }
+  const copies = whoMaySpeak(asked.env, { own: payer.voices, gone: payer.gone }, voiceId)
+  if (copies === undefined) {
+    throw new Refused({ code: "NOT_FOUND" })
+  }
+  return try say(asked, payer, copies, text, "pcm")
+}
+
+effect function rename(asked: Asked): Response!Refused {
+  const { person, body } = try personWith(asked, MAX_JSON_BYTES, readKeeper)
+  const { name } = try readFields(requestWith(asked.request, body))
+  try renameVoice(asked.env.DB, person.accountId, asked.params.id ?? "", try readName(name, CLOUD_LIMITS.voiceNameLetters))
+  return json(200, try viewVoices(asked.env, person.accountId, asked.now))
+}
+
+export const voiceKeeperCalls: KeeperHandlers<
+  "GET /api/cloud/voices" | "POST /api/cloud/voices/sentence" | "DELETE /api/cloud/voices/:id"
+> = {
+  "GET /api/cloud/voices": effect ({ env, now }, { accountId }) => ({ gives: try viewVoices(env, accountId, now) }),
+  "POST /api/cloud/voices/sentence": effect (asked, { accountId }) => {
+    try openForCopies(asked.env, accountId)
+    if (!(try hasRoom(asked.env.DB, "voice-sentence", accountId, asked.now))) {
+      throw new Refused({ code: "TOO_OFTEN", why: ASKED_ENOUGH })
+    }
+    return { gives: try askSentence(asked.env.DB, accountId, asked.now) }
+  },
+  "DELETE /api/cloud/voices/:id": effect (asked, { accountId }) => {
+    const { env, now, params } = asked
+    try removeVoice(env.DB, accountId, params.id ?? "", now)
+    afterwards(asked, deleteRemovedVoices(env, now))
+    return { gives: try viewVoices(env, accountId, now) }
+  },
+}
+
+export const voiceRoutes: readonly PlainRoute[] = [
+  { method: "POST", path: "/api/cloud/voices", run: copy },
+  { method: "POST", path: "/api/cloud/voices/:id/preview", run: preview },
+  { method: "POST", path: "/api/cloud/voices/:id/name", run: rename },
+  { method: "POST", path: "/api/cloud/speak", run: speak },
+]

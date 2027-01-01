@@ -1,0 +1,90 @@
+---
+path: /blog/make-calls-for-a-parent
+week: 7
+search: how to make phone calls on behalf of an elderly parent
+title: Making phone calls for an elderly parent: what you need
+description: You may call, but they may not tell you much. What doctors, Medicare and Social Security want to see first, and how to keep the calls in order.
+h1: You want to help your mother. They want a form.
+lead: "I'm calling for my mother." "Is she there?" "She's asleep. She is 84." "Then I can't tell you that." You are both right, and that is the annoying part.
+card: Which paper opens which door, and how to keep the calls in order.
+needs: lawyerReadOn
+waits: A lawyer has to read it once. We opened every source on December 31, 2026.
+next: /for/calling-for-a-parent, /blog/calls-to-make-yourself, /blog/book-a-doctor-without-calling, /blog/find-a-pharmacy-with-your-medicine
+updated: 2026-12-31
+---
+
+::: short
+Anybody may call and ask a general question. For anything about your parent's health, money or account, they want your parent's yes first, or a paper that gives you the right. Each office has its own form. Get them signed while everybody is well. That is the whole trick, and nobody does it in time.
+:::
+
+This page is about the United States. It is general information and not advice from a lawyer. The rules of your state can be different.
+
+## What they tell you without any paper
+
+Opening hours. Which insurance they take. Which form you need, and where to send it. How to pay a bill.
+
+What they usually don't tell you: results, balances, what was paid, or anything they would have to look up under your parent's name.
+
+**The quickest way is often your parent.** Put them on the line. They say who they are and that you may speak for them. Then ask: "Can you write that down in the file? For how long is it good?"
+
+## The doctor
+
+The health privacy rule is less strict than most front desks. Under {{hipaa-family}} a doctor may talk with a family member who helps with the care, about the things that matter for that help, when the patient agrees or does not object. When the patient can't say anything, the doctor may decide what is best for them.
+
+The word is *may*. Not *must*. So an office can say no, and many want something signed.
+
+- **A signed permission.** It says what may be shared, with whom, what for and until when. Your parent can take it back in writing{{^hipaa-form}}. Every office likes its own form, so ask for theirs.
+- **The right to decide for them.** If the law of your state gives you the power over your parent's health decisions, the office must mostly treat you like the patient in these questions{{^hipaa-rep}}. A health care power of attorney is the usual way to get there.
+
+## Medicare
+
+1-800-MEDICARE tells you nothing until your parent said yes in writing. The form has the pretty name {{cms-form}}. Your parent can fill it in on Medicare.gov, which is quicker, or send it by mail. They can take it back at any time.
+
+It is only for that phone number. A private Medicare plan has its own form. Of course it does.
+
+## Power of attorney
+
+With this paper your parent lets somebody act for them. The Consumer Financial Protection Bureau says that one made for later is generally {{cfpb-poa}}. That means it still counts when your parent can't decide any more.
+
+Your parent has to sign it while they can. If nobody did it in time, a court may have to name somebody, and that is slow and expensive. So have this talk on a good day, with cake. A lawyer or a free legal aid office can help with the paper.
+
+Banks want to see it, and then they want to think about it. Send it before you need it.
+
+## Social Security is different
+
+A power of attorney does not open this door. To manage somebody's Social Security money you must be named as {{cfpb-payee}} by the agency itself, even if you hold every other paper. And it works only there: it gives you no say over a bank account or a doctor.
+
+## Keep the calls in order
+
+One sheet. Not nine sticky notes on a fridge in another city.
+
+- Your parent's full name, date of birth, address, and the numbers on their cards. Keep it locked away.
+- Every office with its phone number, and what they have from you: which paper, since when, until when.
+- After each call: the day, the name, what they said, what comes next.
+- The calls that come back every month, in a calendar.
+- Share it with your brother. He will say he did not know. Now he does.
+
+::: script
+You: Hello, I'm calling for my mother, Rose Miller. I'm her daughter, and you have a signed permission from her.
+They: One moment. Yes, I see it.
+You: I'd like to confirm her appointment on the 14th. And could you note that you may talk to me next time, too?
+:::
+
+## Can an AI do it?
+
+It can ask when they open and if something is ready. It does not change any of the rules above. It has no paper, and it is not your mother's daughter. Never let one say that it is her. [What Bluebox can take off your list, and what not](/for/calling-for-a-parent).
+
+## Questions
+
+::: faq
+Q: May I call my mother's doctor without a power of attorney?
+A: Yes. They may talk with you about what matters for your help if she agrees or does not object. They don't have to.
+Q: Can I say that I am my mother?
+A: Please don't. It is easy, everybody has thought about it, and it can become a real problem for both of you.
+Q: Does one paper work everywhere?
+A: No. The doctor, Medicare, the plan, the bank and Social Security each want their own.
+Q: What if my parent does not want me to call?
+A: Then it is their yes, and it is a no. Ask which calls they hate most, and offer only those.
+:::
+
+::: bluebox

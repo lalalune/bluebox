@@ -1,0 +1,33 @@
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking"
+import type { D1Database } from "@cloudflare/workers-types"
+import { one, sql, together } from "../db.vibe"
+
+export interface Watch {
+  readonly lookedAt: number
+  readonly mailedAt: number
+  readonly reportDay: number
+  readonly backupDay: number
+  readonly backupAt: number
+}
+
+type DayColumn = "report_day" | "books_day" | "backup_day"
+
+const NEVER: Watch = { lookedAt: 0, mailedAt: 0, reportDay: 0, backupDay: 0, backupAt: 0 }
+
+export effect function readWatch(db: D1Database): Watch!! {
+  const row = try one<Watch>(
+    db,
+    `SELECT looked_at AS lookedAt, mailed_at AS mailedAt, report_day AS reportDay, backup_day AS backupDay, backup_at AS backupAt
+     FROM watch WHERE id = 1`,
+  )
+  return row ?? NEVER
+}
+
+export effect function claimDay(db: D1Database, column: DayColumn, day: number): boolean!! {
+  const [changed] = try together(db, [sql(db, `UPDATE watch SET ${column} = ?1 WHERE id = 1 AND ${column} < ?1`, day)])
+  return changed === 1
+}
+
+export effect function setWatch(db: D1Database, column: DayColumn | "looked_at" | "mailed_at" | "backup_at", value: number): void!! {
+  try together(db, [sql(db, `UPDATE watch SET ${column} = ? WHERE id = 1`, value)])
+}

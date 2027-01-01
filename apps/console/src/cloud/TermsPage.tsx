@@ -1,51 +1,76 @@
-// spec/cloud/money.md, "Story: Pay first, then use"
-import { Links } from "@bluebox/core";
+// spec/cloud/money.md, "Story: Pay first, then use"; spec/cloud/voices.md, "Story: Speak with my own copied voice"
+import { Links, Plans } from "@bluebox/core";
 import { Draft } from "./Draft.tsx";
-import { DAY_LIMITS, counted, priceOf } from "./words.ts";
+import { DAY_LIMITS, ITEM_NAMES, aboutMinutes, counted, priceOf } from "./words.ts";
+
+const SOLD = (["Starter", "Creator", "Studio"] as const).map(
+  (item) => `${ITEM_NAMES[item]} costs ${priceOf(item)} and gives ${aboutMinutes(Plans.creditMicros(item))} of speech.`,
+);
 
 export default function TermsPage() {
   return (
     <Draft title="Terms for the hosted service">
       <h2>What this covers</h2>
       <p>
-        Only the service we host. Bluebox itself is open source under the MIT license. Running it yourself needs no
-        agreement with us.
+        The service we host on this website, and what the Bluebox program on your computer does with your key: speaking, listening and answering. The program itself is
+        open source under the MIT license.
       </p>
+      <p>
+        We do not do all of the work ourselves. The voice comes from Cartesia, the answers from Cerebras or Cloudflare, and the listening from Cloudflare. [Which of
+        their rules also bind you: to be written by a lawyer.]
+      </p>
+
+      <h2>Your voice</h2>
+      <ul>
+        <li>You must be 18 or older. You may copy only your own voice.</li>
+        <li>Before each copy you read a new sentence out loud in which you agree to it. We check that you said it.</li>
+        <li>Your voice stays yours. You let us use it for one thing: to say what you, or a program with your key, ask it to say.</li>
+        <li>Nobody else can use it through your account, as long as you keep your sign-in and your keys to yourself.</li>
+        <li>You can delete it at any time. After that we cannot bring it back.</li>
+        <li>[Consent for voice as biometric data: to be written by a lawyer.]</li>
+      </ul>
 
       <h2>Paying</h2>
       <ul>
-        <li>You pay first and use after. When your money is used up, work stops. We do not send a bill for more.</li>
-        <li>A plan renews each month until you cancel. Cancel on the billing page. It then works until the paid month ends.</li>
         <li>
-          Link costs {priceOf("Link")}. It carries {counted(Links.requestsPerMonth, "request")} and{" "}
+          Your first call is free: one call of at most 3 minutes, once for each person and once for each Mac, as long as the free calls of that day last. You need
+          no card, and it never turns into a plan by itself. When it reached nobody, you can try it again, three times at most.
+        </li>
+        {SOLD.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+        <li>A minute is about 1,000 letters. We count letters, not minutes. In a call, listening and answering are paid from the same money.</li>
+        <li>After the free call you pay first and use after. When your money is used up, work stops. We do not send a bill for more.</li>
+        <li>A plan renews each month until you cancel. Cancel in your account. It then works until the paid month ends.</li>
+        <li>
+          Link costs {priceOf("Link")}, when it is for sale. It carries {counted(Links.requestsPerMonth, "request")} and{" "}
           {counted(Links.minutesPerMonth, "minute")} in use a month. Then it pauses.
         </li>
-        <li>{DAY_LIMITS} Two jobs can run at the same time.</li>
+        <li>{DAY_LIMITS} Only a few jobs can run at the same time.</li>
         <li>All customers together have a limit for each day too. When it is reached, new work waits until midnight UTC.</li>
-        <li>Money you added to spend does not expire.</li>
-        <li>Work that fails is not charged.</li>
+        <li>Money you added to spend does not expire. Speaking needs an open plan, so without one your money waits until you have a plan again.</li>
+        <li>
+          Work that fails is not charged. If a sound breaks off, only the parts you heard are charged. If you close the page while it plays, the parts that were
+          already being made are charged, too. In a call, an answer that had begun is charged.
+        </li>
         <li>[Refunds: to be decided and written with a lawyer.]</li>
       </ul>
 
       <h2>What you may not do</h2>
       <ul>
-        <li>Copy a voice without that person&apos;s consent.</li>
-        <li>Call people who did not agree to be called, or hide that a voice is a machine.</li>
-        <li>Record a call without the consent the law asks for.</li>
+        <li>Copy somebody else&apos;s voice, also not with their consent.</li>
+        <li>Pretend that a person really said what the computer said, to trick or hurt somebody.</li>
+        <li>Remove the mark that says a sound was made by AI, or hide that a voice is a machine from the people who hear it in a call.</li>
+        <li>Call people who did not agree to be called, or record a call without the consent the law asks for.</li>
         <li>Break the law, attack the service, or resell hosted speech by itself.</li>
       </ul>
 
       <h2>What you should know</h2>
       <ul>
-        <li>
-          The hosted service calls ordinary numbers in the United States and Canada, never an emergency number. Every call
-          says first that an AI assistant is calling and that the call is recorded. You are responsible for the calls you
-          ask for, and for calling only where recording a call this way is allowed.
-        </li>
-        <li>A copy of a voice is made only from your own voice, with your recorded yes, and speaks only in your own calls.</li>
-        <li>A call needs one minute covered, lasts at most 30 minutes, and one runs at a time. Free minutes are given once.</li>
+        <li>A copied voice can make mistakes. Listen before you send a sound to somebody.</li>
+        <li>We dial nobody. Calls go out from your own Mac, over your own phone line, and you are responsible for them.</li>
         <li>A link works only while your computer is awake and Bluebox is running there.</li>
-        <li>You are responsible for the agents you approve and the keys you make.</li>
+        <li>You are responsible for the texts you type, the agents you approve and the keys you make.</li>
         <li>We make no promise about how often the service is up.</li>
         <li>We can stop the service, or put one account on hold, to prevent harm or a loss.</li>
       </ul>

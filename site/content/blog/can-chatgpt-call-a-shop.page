@@ -1,0 +1,82 @@
+---
+path: /blog/can-chatgpt-call-a-shop
+week: 1
+search: can chatgpt make phone calls for me
+title: Can ChatGPT, Claude or Gemini call a shop for you?
+description: Gemini, Grok and Muse can call US shops today. ChatGPT is testing it. Claude needs a plugin. What each one costs and whose number it shows.
+h1: Can ChatGPT, Claude, Gemini, Grok or Muse call a shop for you?
+lead: They can write your wedding speech and explain black holes. We wanted to know which of them can ask if the bakery has rye bread.
+card: Three can, one is testing it, one needs help.
+weMakeIt: We make Bluebox, which also makes calls, so we have a horse in this race.
+freshDays: 14
+next: /blog/how-to-make-a-phone-call-with-ai, /blog/whose-number, /blog/will-they-hang-up, /blog/can-ai-book-a-restaurant
+updated: 2026-12-31
+---
+
+::: short
+Gemini, Grok Bot and Muse can call shops in the US. Gemini does it for free in the US, the other two want a paid plan. ChatGPT tests it with a small group, and everybody else there needs a plugin from another company. Claude needs one, too. All of this is about shops in the US. This changes every few weeks, so look at the date above.
+:::
+
+## The table
+
+| | Can it call a shop? | What you pay | The shop sees |
+| --- | --- | --- | --- |
+| Gemini | Yes, US businesses{{^gemini-web}} | Nothing in the US, since {{gemini-free}} | A Google number. Your own only on a {{pixel}}, with Call for Me |
+| Grok Bot | Yes{{^grok-calls}} | {{grok-price}} or more | A temporary number, or yours after you verify it{{^grok-number}} |
+| Muse | Yes, US businesses{{^muse}} | From {{=muse}} | A Meta number. The shop can't call it back{{^muse-help}} |
+| ChatGPT | Only a small test group{{^chatgpt-optout}} | Not stated | {{chatgpt-number}}, in the test |
+| Claude | Not by itself. With a plugin such as {{claude-plugin}} | Credits at the maker of the plugin | Not stated |
+
+## Gemini: the free one
+
+You pick Task, name the business and say what you want. Gemini shows you what it will say, you say yes, it calls. You get a summary and the text of the call.
+
+You have to be in the US, Canada, Australia or New Zealand, and the shop in the US. Gemini only calls businesses that Google has checked, and none in Louisiana, Indiana, Minnesota and Montana. If the shop asks something that is not in the plan, Gemini ends the call and tells you what happened{{^gemini-web}}. We like that. It is what a shy person would do.
+
+## Grok Bot: the one that makes you sign first
+
+Before the first call you agree that you only call people who are fine with it. Then a card shows who it is going to call, and nothing happens until you press Call. You can read along, take over or hang up{{^grok-calls}}.
+
+Read the terms once. They say that you are {{grok-terms}} and alone responsible. So if Grok insults a florist, you insulted a florist.
+
+## Muse: the one that was sometimes a person
+
+Muse is Meta's assistant. It calls for people who pay, since November. The best story about it is from September. Back then 404 Media found out that Meta was testing calls made by {{muse-people}}. Some testers heard only after the call that it had been somebody with a headset.
+
+An AI that pretends to be a person, we expected. A person who gets the work of an AI is new. Meta said at the time that this was a test and that it would tell people properly before the real start.
+
+Another thing is worth knowing. A company named Invoca studied millions of calls to businesses. It believes that it can tell which ones came from Muse, and says that these say "AI" only when asked{{^invoca}}. Meta has not confirmed that those calls were its own.
+
+## ChatGPT: soon, maybe, for some
+
+Inside ChatGPT there are helpers called dots. OpenAI says on {{chatgpt-optout}} that it is testing calls to businesses. The website TestingCatalog found a setting that lets you choose if they see {{=chatgpt-number}}{{^chatgpt-number}}. If you are not in the test, you need a plugin inside ChatGPT, for example Telebee ({{telebee-price}}), CallForMe ({{callforme-price}}) or CALL-E ({{calle-minute}} for one minute). [Whose number the apps show](/blog/whose-number).
+
+## Claude: bring your own phone
+
+In November one overview said that Claude and ChatGPT {{claude-none}}. We found nothing newer that says something else about Claude. But in Claude's own directory there are plugins that call for it. PlaceCall is one: you confirm the number and the task, and it opens each call by saying that it is an AI and that the line is recorded{{^claude-plugin}}.
+
+## What none of them does for you
+
+- Pay. And that is good.
+- Call a friend. Most of this is made for businesses.
+- Work outside the US, more or less.
+- Promise that the shop stays on the line. In one test in San Francisco [only about one in three did](/blog/will-they-hang-up).
+
+## So which one?
+
+For "are you open on Monday", take Gemini. It costs nothing in the US, and it also works in the browser, so it does not matter which phone you have. For a fight with your internet company, look at Grok Bot or Muse, if you pay for one of them already.
+
+If it matters that the call comes from your own number, [this table](/blog/whose-number) is the better one. That is also the reason why we build Bluebox, which is not open yet.
+
+## Questions
+
+::: faq
+Q: Do they say that they are an AI?
+A: Google, Grok, PlaceCall and OpenAI say that theirs do. For Muse, see above.
+Q: Can they call 911?
+A: No. Google and Grok rule it out. Call yourself.
+Q: Did you try them all?
+A: No. We read their own pages and what others wrote, and we linked it. We want to test six of them with the same errand and write down who wins. It may not be us.
+:::
+
+::: bluebox

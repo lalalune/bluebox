@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Without an option this sets up only the bridge to your own phone line: a little sound software and the Mac helpers.
+# The voice, the ears and the brain are hosted. --local also installs the engines for this computer, for developers.
 REBUILD_HELPER=0
+LOCAL_ENGINES=0
 for arg in "$@"; do
   case "$arg" in
     --rebuild-helper)
       REBUILD_HELPER=1
       ;;
+    --local)
+      LOCAL_ENGINES=1
+      ;;
     *)
-      printf 'Unknown argument: %s\nUsage: %s [--rebuild-helper]\n' "$arg" "$0" >&2
+      printf 'Unknown argument: %s\nUsage: %s [--local] [--rebuild-helper]\n' "$arg" "$0" >&2
       exit 2
       ;;
   esac
@@ -30,7 +36,7 @@ umask 077
 mkdir -p "$DATA_DIR" "$BIN_DIR" "$DATA_DIR/voices" "$DATA_DIR/state"
 
 if ! command -v uv >/dev/null 2>&1; then
-  printf 'Error: uv is required to provision the Bluebox voice venv (https://docs.astral.sh/uv/).\n' >&2
+  printf 'Error: uv is required to set up the sound bridge (https://docs.astral.sh/uv/).\n' >&2
   exit 1
 fi
 
@@ -41,45 +47,97 @@ else
   printf '[bluebox] Reusing existing venv at %s\n' "$VENV_DIR"
 fi
 
-printf '[bluebox] Installing core local voice stack (FastAPI, ONNX Runtime, Kokoro-82M, Faster-Whisper)...\n'
-uv pip install --python "$PYTHON_BIN" \
-  "fastapi>=0.115.0" \
-  "uvicorn[standard]>=0.32.0" \
-  "websockets>=13.0" \
-  "python-multipart>=0.0.12" \
-  "numpy>=1.26.0" \
-  "sounddevice>=0.5.0" \
-  "soundfile>=0.13.0" \
-  "onnxruntime>=1.19.0" \
-  "kokoro-onnx==0.6.1" \
-  "faster-whisper>=1.1.0"
-
-printf '[bluebox] Installing Paradee-8M-v1.3 (ONNX int8 TTS + word timestamps + misaki en_core_web_sm)...\n'
-uv pip install --python "$PYTHON_BIN" \
-  "git+https://github.com/sahilmahendrakar/paradee.git@2de547e45da92840a636c499eb0782e988be1e47" \
-  "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
-
-KOKORO_DIR="${BLUEBOX_KOKORO_DIR:-$DATA_DIR/models/kokoro}"
-if [[ -z "${BLUEBOX_KOKORO_DIR:-}" && -f "$HOME/.cache/kokoro-onnx/voices-v1.0.bin" ]]; then
-  KOKORO_DIR="$HOME/.cache/kokoro-onnx"
-fi
-"$SCRIPT_DIR/fetch-kokoro.sh" "$KOKORO_DIR"
-
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
 
-if [[ "$OS_NAME" == "Darwin" && "$ARCH_NAME" == "arm64" ]]; then
-  printf '[bluebox] Apple Silicon detected — installing MLX + Phonon-2 STT stack...\n'
-  uv pip install --python "$PYTHON_BIN" --no-deps "fermion-research==0.2.15"
-  uv pip install --python "$PYTHON_BIN" \
-    "mlx==0.33.0" \
-    "mlx-audio==0.6.9" \
-    "mlx-lm==0.32.2" \
-    "transformers==5.27.1" \
-    "scipy>=1.14.0" \
-    "zstandard>=0.23.0" \
-    "huggingface-hub>=0.25.0"
+printf '[bluebox] Installing the sound bridge (no models)...\n'
+uv pip install --python "$PYTHON_BIN" "numpy>=1.26.0" "sounddevice>=0.5.0"
 
+install_local_engines() {
+  printf '[bluebox] Installing core local voice stack (FastAPI, ONNX Runtime, Kokoro-82M, Faster-Whisper)...\n'
+  uv pip install --python "$PYTHON_BIN" \
+    "fastapi>=0.115.0" \
+    "uvicorn[standard]>=0.32.0" \
+    "websockets>=13.0" \
+    "python-multipart>=0.0.12" \
+    "numpy>=1.26.0" \
+    "sounddevice>=0.5.0" \
+    "soundfile>=0.13.0" \
+    "onnxruntime>=1.19.0" \
+    "kokoro-onnx==0.6.1" \
+    "faster-whisper>=1.1.0"
+
+  printf '[bluebox] Installing Paradee-8M-v1.3 (ONNX int8 TTS + word timestamps + misaki en_core_web_sm)...\n'
+  uv pip install --python "$PYTHON_BIN" \
+    "git+https://github.com/sahilmahendrakar/paradee.git@2de547e45da92840a636c499eb0782e988be1e47" \
+    "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+
+  KOKORO_DIR="${BLUEBOX_KOKORO_DIR:-$DATA_DIR/models/kokoro}"
+  if [[ -z "${BLUEBOX_KOKORO_DIR:-}" && -f "$HOME/.cache/kokoro-onnx/voices-v1.0.bin" ]]; then
+    KOKORO_DIR="$HOME/.cache/kokoro-onnx"
+  fi
+  "$SCRIPT_DIR/fetch-kokoro.sh" "$KOKORO_DIR"
+
+  if [[ "$OS_NAME" == "Darwin" && "$ARCH_NAME" == "arm64" ]]; then
+    printf '[bluebox] Apple Silicon detected — installing MLX + Phonon-2 STT stack...\n'
+    uv pip install --python "$PYTHON_BIN" --no-deps "fermion-research==0.2.15"
+    uv pip install --python "$PYTHON_BIN" \
+      "mlx==0.33.0" \
+      "mlx-audio==0.6.9" \
+      "mlx-lm==0.32.2" \
+      "transformers==5.27.1" \
+      "scipy>=1.14.0" \
+      "zstandard>=0.23.0" \
+      "huggingface-hub>=0.25.0"
+
+    CLONE_MODEL="${BLUEBOX_CLONE_MODEL:-mlx-community/pocket-tts}"
+    if [[ "${BLUEBOX_INSTALL_CLONE_MODEL:-1}" != "0" && "$CLONE_MODEL" != "none" && "$CLONE_MODEL" != "off" ]]; then
+      printf '[bluebox] Pre-caching local MLX zero-shot voice cloning model (%s)...\n' "$CLONE_MODEL"
+      "$PYTHON_BIN" - "$CLONE_MODEL" <<'PY'
+import sys
+from mlx_audio.tts.utils import get_model_path
+model_id = sys.argv[1]
+path = get_model_path(model_id)
+print(f"  [ok] cached {model_id} -> {path}")
+PY
+    fi
+  fi
+
+  printf '[bluebox] Verifying installed Python modules...\n'
+  "$PYTHON_BIN" - <<'PY'
+import importlib
+for mod in ("fastapi", "uvicorn", "websockets", "numpy", "soundfile", "onnxruntime", "kokoro_onnx", "paradee", "faster_whisper"):
+    try:
+        importlib.import_module(mod)
+        print(f"  [ok] {mod}")
+    except Exception as exc:
+        print(f"  [missing] {mod}: {exc}")
+for mod in ("mlx", "fermion", "mlx_audio"):
+    try:
+        importlib.import_module(mod)
+        print(f"  [ok] {mod} (Apple Silicon MLX)")
+    except Exception:
+        pass
+try:
+    from huggingface_hub import try_to_load_from_cache
+    cfg = try_to_load_from_cache("mlx-community/pocket-tts", "config.json")
+    if isinstance(cfg, str):
+        print("  [ok] mlx-community/pocket-tts cached (lazy-load local voice cloning)")
+except Exception:
+    pass
+PY
+
+  if ! command -v fluidaudiocli >/dev/null 2>&1 && [[ ! -x "$BIN_DIR/fluidaudiocli" ]]; then
+    printf '[bluebox] Parakeet-v3 is not installed (it needs the separate fluidaudiocli program from https://github.com/FluidInference/FluidAudio).\n'
+    printf '          Bluebox listens with Phonon-2 on Apple Silicon and with Faster-Whisper elsewhere.\n'
+  fi
+}
+
+if [[ "$LOCAL_ENGINES" == "1" ]]; then
+  install_local_engines
+fi
+
+if [[ "$OS_NAME" == "Darwin" ]]; then
   if command -v swiftc >/dev/null 2>&1; then
     printf '[bluebox] Compiling native CoreAudio & BlueboxHelper.app AX helpers into %s...\n' "$BIN_DIR"
     # The listener is a small app of its own: macOS asks once, in its name, whether it may hear the call.
@@ -166,50 +224,11 @@ PLIST
   else
     printf '[bluebox] Warning: swiftc not found; skipping native CoreAudio helper compilation.\n' >&2
   fi
-
-  CLONE_MODEL="${BLUEBOX_CLONE_MODEL:-mlx-community/pocket-tts}"
-  if [[ "${BLUEBOX_INSTALL_CLONE_MODEL:-1}" != "0" && "$CLONE_MODEL" != "none" && "$CLONE_MODEL" != "off" ]]; then
-    printf '[bluebox] Pre-caching local MLX zero-shot voice cloning model (%s)...\n' "$CLONE_MODEL"
-    "$PYTHON_BIN" - "$CLONE_MODEL" <<'PY'
-import sys
-from mlx_audio.tts.utils import get_model_path
-model_id = sys.argv[1]
-path = get_model_path(model_id)
-print(f"  [ok] cached {model_id} -> {path}")
-PY
-  fi
 fi
 
-printf '[bluebox] Verifying installed Python modules...\n'
-"$PYTHON_BIN" - <<'PY'
-import importlib
-for mod in ("fastapi", "uvicorn", "websockets", "numpy", "soundfile", "onnxruntime", "kokoro_onnx", "paradee", "faster_whisper"):
-    try:
-        importlib.import_module(mod)
-        print(f"  [ok] {mod}")
-    except Exception as exc:
-        print(f"  [missing] {mod}: {exc}")
-for mod in ("mlx", "fermion", "mlx_audio"):
-    try:
-        importlib.import_module(mod)
-        print(f"  [ok] {mod} (Apple Silicon MLX)")
-    except Exception:
-        pass
-try:
-    from huggingface_hub import try_to_load_from_cache
-    cfg = try_to_load_from_cache("mlx-community/pocket-tts", "config.json")
-    if isinstance(cfg, str):
-        print("  [ok] mlx-community/pocket-tts cached (lazy-load local voice cloning)")
-except Exception:
-    pass
-PY
-
-if ! command -v fluidaudiocli >/dev/null 2>&1 && [[ ! -x "$BIN_DIR/fluidaudiocli" ]]; then
-  printf '[bluebox] Parakeet-v3 is not installed (it needs the separate fluidaudiocli program from https://github.com/FluidInference/FluidAudio).\n'
-  printf '          Bluebox listens with Phonon-2 on Apple Silicon and with Faster-Whisper elsewhere.\n'
-fi
-
-printf '[bluebox] The voices are set up.\n'
-if [[ -z "${BLUEBOX_COMMAND:-}" ]]; then
-  printf 'Start Bluebox with its voice worker:\n  pnpm bluebox serve --spawn-voice\n'
+printf '[bluebox] The sound bridge is set up.\n'
+if [[ "$LOCAL_ENGINES" == "1" ]]; then
+  printf 'Start Bluebox with the engines on this computer:\n  pnpm bluebox serve --local --spawn-voice\n'
+elif [[ -z "${BLUEBOX_COMMAND:-}" ]]; then
+  printf 'Enter your Bluebox key once, then start Bluebox:\n  pnpm bluebox key add\n  pnpm bluebox serve\n'
 fi

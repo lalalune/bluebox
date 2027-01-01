@@ -1,0 +1,55 @@
+---
+path: /for/deaf-and-hard-of-hearing
+search: ai that makes phone calls for deaf people
+title: Can Bluebox make phone calls for deaf people?
+description: You type the errand and read every word of the call. You need no voice for it. But it is not a relay service, and it is not open yet. The honest answer.
+h1: You type it. You read it. You never have to hear it.
+lead: A call you never have to hear is a good idea. We built it for people who hate phones, and then noticed who really needs it.
+card: What works without hearing, and what it is not.
+next: /blog/how-deaf-people-make-phone-calls, /blog/calls-to-make-yourself, /for/your-own-voice
+updated: 2026-12-31
+---
+
+::: short
+In the call itself you don't have to hear or speak. You type what you need, and both sides of the call stand on your screen as text while they are said. You don't have to record anything either, it can speak in a ready voice. But it is not a relay service, and it is not open yet. Relay services are open, and in the US they cost you nothing.
+:::
+
+## What works without hearing
+
+- **You write the errand.** One or two sentences: "Ask if my glasses are ready, and until when they are open today."
+- **You see the call as text.** Their words and the ones of the AI, one below the other, while they talk. The answer stands on top when it is over, and the whole talk stays there until you delete it.
+- **You can end it.** There is one red button, and it is always in the same place.
+- **You need no voice for it.** Pick one of the ready ones. Who wants to can make a copy of their own, nobody has to.
+
+They hear that it is an AI, and for whom it calls. They don't hear that you are deaf. That is your business. If you want them to write to you afterwards, put it into the errand: "Please ask them to send it by email."
+
+## What it is not
+
+**It is not a relay service.** Nobody sits in the middle, and you can't jump in and say something in the middle of the call. In a real talk you want to be in it yourself. Then take relay or a captioned phone.
+
+**It does not caption your own calls.** It only writes down the calls that it makes.
+
+**It is not for emergencies.** It refuses them. Use 911 by text or by relay, whatever works where you live, and find that out on a quiet day.
+
+## Which one for which call
+
+| The call | Better with |
+| --- | --- |
+| "Is it ready? When do you close?" | An AI like this one, once it is open |
+| The doctor, the bank, a fight about a bill | Relay or a captioned phone |
+| Your sister | Video. Obviously |
+
+[All the ways to call without hearing](/blog/how-deaf-people-make-phone-calls), with what they cost and who has to pick up, are on a page of their own.
+
+## Questions
+
+::: faq
+Q: Does it cost the same as relay?
+A: No. Relay costs nothing in the US for people who need it. Bluebox costs money. {{first-call}} After the free call a call minute is {{minute}}.
+Q: Will the shop hang up?
+A: Some will. An AI is a machine, and [many people don't like that](/blog/will-they-hang-up). In the US a business that serves the public must take relay calls. Nobody has to take ours.
+Q: What do I need for it?
+A: An iPhone and a Mac with an Apple chip, because the call goes over your own phone and shows your own number.
+:::
+
+::: bluebox

@@ -1,4 +1,4 @@
-// spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import { type ApprovalDesk, type PersonPrompt, type StopLog, makeApprovalDesk } from "./approval.vibe"
 
 module node {

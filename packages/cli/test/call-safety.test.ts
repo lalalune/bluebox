@@ -1,4 +1,4 @@
-// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"; spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures"
+// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -27,10 +27,11 @@ import {
   until,
   withDataDir,
   withFakeMac,
+  withHostedDir,
   withPhoneCompany,
   withServer,
 } from "./call-rig.ts";
-import { REPO_ROOT, pause, withModel } from "./harness.ts";
+import { REPO_ROOT, pause } from "./harness.ts";
 
 describe('stop ends a running call on every phone path (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', () => {
   test('stop-all from another program cuts the voice and hangs up a SIP call within a second (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
@@ -48,7 +49,7 @@ describe('stop ends a running call on every phone path (spec/call/index.md, "Sto
             const stopped = cli(["call", "kill-all", "--data-dir", dir]);
             const hungUpAfter = await until(() => company.methods().includes("BYE"), 3000);
             expect(hungUpAfter).toBeLessThan(1000);
-            expect(await stopped).toMatchObject({ code: 0, out: expect.stringContaining("terminated 1 call(s)") as string });
+            expect(await stopped).toMatchObject({ code: 0, out: expect.stringContaining("1 call(s) ended") as string });
             expect(await call.result).toMatchObject({ ok: true, stoppedBy: "stop all" });
             await pause(200);
             expect(Math.max(...company.voicePacketsAt) - stoppedAt).toBeLessThan(1000);
@@ -76,6 +77,7 @@ describe('stop ends a running call on every phone path (spec/call/index.md, "Sto
           const call = startSipCall(store, phone.port, person(true).ask);
           await until(call.answered, 3000);
           const callId = (await latestCall(store))?.callId ?? "";
+          const stopsBefore = store.lastStop();
           const hangup = await cli(["call", "hangup", callId, "--data-dir", dir]);
           expect(hangup).toMatchObject({ code: 0, out: expect.stringContaining("CallKilled") as string });
           expect(await call.result).toMatchObject({ ok: true, stoppedBy: "stop button" });
@@ -85,7 +87,7 @@ describe('stop ends a running call on every phone path (spec/call/index.md, "Sto
           expect(byes[0]?.headers.route).toBe("<sip:edge-b.example;lr>, <sip:edge-a.example;lr>");
           expect(byes[1]?.headers.cseq).toBe(byes[0]?.headers.cseq);
           expect(byes.at(-1)?.headers["proxy-authorization"]).toContain('realm="carrier"');
-          expect((await Effect.runPromise(store.policyMachine.get())).killSwitch).toBe(false);
+          expect(store.lastStop()).toBe(stopsBefore);
         }),
       ),
     );
@@ -106,7 +108,7 @@ describe('stop ends a running call on every phone path (spec/call/index.md, "Sto
           const call = startSipCall(store, phone.port, person(true).ask);
           await until(() => phone.methods().includes("INVITE"), 3000);
           await pause(100);
-          const stopped = cli(["policy", "kill", "--data-dir", dir]);
+          const stopped = cli(["policy", "stop", "--data-dir", dir]);
           expect(await until(() => phone.methods().includes("CANCEL"), 3000)).toBeLessThan(1000);
           expect((await stopped).code).toBe(0);
           expect(await call.result).toMatchObject({ ok: true, stoppedBy: "stop all" });
@@ -195,30 +197,29 @@ describe('stop ends a running call on every phone path (spec/call/index.md, "Sto
           expect(events.join("\n")).toContain("STILL ON THE LINE");
           expect(second.closedAt()).toBe(0);
 
-          const killedAll = console("engageKillSwitch", {});
+          const webhook = () =>
+            String(handler.handleHttp({ pathname: "/api/telephony/twiml", headers: { "x-bluebox-telephony-token": "stream-test-secret" }, searchParams: {} })?.body);
+          const startedBefore = /token=([^"&]+)/.exec(webhook())?.[1] ?? "";
+          const killedAll = console("stopEverything", {});
           expect(await until(() => second.closedAt() > 0 && telnyx.closedAt() > 0, 3000)).toBeLessThan(1000);
-          expect(String((await killedAll)?.body)).toContain("terminated 2 call(s)");
+          expect(String((await killedAll)?.body)).toContain("2 call(s) ended");
           expect(hangUps.slice(2).map((hangUp) => hangUp.url).sort()).toEqual([
             "https://api.telnyx.com/v2/calls/v3%3Athree/actions/hangup",
             "https://api.twilio.com/2010-04-01/Accounts/ACtest/Calls/CAtwo.json",
           ]);
           expect(await Effect.runPromise(store.getCallRecord("CAtwo"))).toMatchObject({ status: "CallKilled" });
 
-          const webhook = handler.handleHttp({
-            pathname: "/api/telephony/twiml",
-            headers: { "x-bluebox-telephony-token": "stream-test-secret" },
-            searchParams: {},
-          });
-          expect(String(webhook?.body)).toContain("<Hangup />");
-          expect(String(webhook?.body)).not.toContain("<Stream");
-          const refused = new WebSocket(`ws://127.0.0.1:${String(port)}/api/telephony/stream`, {
-            headers: { authorization: "Bearer stream-test-secret" },
-          });
-          const status = await new Promise<number | undefined>((resolve) => {
-            refused.once("unexpected-response", (_req, res) => resolve(res.statusCode));
-            refused.once("open", () => resolve(101));
-          });
-          expect(status).toBe(503);
+          const comesIn = (token: string) =>
+            new Promise<number | undefined>((resolve) => {
+              const stream = new WebSocket(`ws://127.0.0.1:${String(port)}/api/telephony/stream?token=${token}`);
+              stream.once("unexpected-response", (_req, res) => resolve(res.statusCode));
+              stream.once("open", () => {
+                stream.close();
+                resolve(101);
+              });
+            });
+          expect(await comesIn(startedBefore)).toBe(503);
+          expect(await comesIn(/token=([^"&]+)/.exec(webhook())?.[1] ?? "")).toBe(101);
           await handler.close();
         });
       }),
@@ -330,11 +331,12 @@ describe.skipIf(process.platform !== "darwin")('Mac and iPhone calls (spec/call/
     vi.unstubAllEnvs();
   }, 30_000);
 
-  test('a call that could not be ended is never started, and without a person nothing is dialed (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('a call that could not be ended is never started, and with the switch on nothing is dialed without a person (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     vi.stubEnv("BLUEBOX_VOICE_PORT", "9");
     await withFakeMac(async (mac) => {
+      await cli(["policy", "ask", "on", "--data-dir", mac.dir]);
       const nobody = await mac.startCall();
-      expect(nobody).toMatchObject({ code: 1, out: expect.stringContaining("need a person's yes") as string });
+      expect(nobody).toMatchObject({ code: 1, out: expect.stringContaining("needs a person's yes") as string });
       mac.set("blind", "yes");
       const asked = person(true);
       const blind = await mac.startCall(asked.ask);
@@ -356,93 +358,125 @@ describe.skipIf(process.platform !== "darwin")('Mac and iPhone calls (spec/call/
   }, 40_000);
 });
 
-describe('only a person can approve a real call or a new number (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
-  test('flags, prepared calls and the local server cannot stand in for a person, while rehearsals stay free (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
-    await withDataDir(async (dir) => {
-      const added = await cli(["allowlist", "add", "+14155550177", "--data-dir", dir]);
-      expect(added).toMatchObject({ code: 1, out: expect.stringContaining("need a person's yes") as string });
-
-      const sipFlags = ["--mode", "Carrier", "--sip-host", "127.0.0.1", "--sip-user", "t", "--data-dir", dir];
-      const live = await cli(["call", "live", "--to", NUMBER, "--confirm", ...sipFlags, "--llm-url", "http://127.0.0.1:9"]);
-      expect(live).toMatchObject({ code: 1, out: expect.stringContaining("need a person's yes") as string });
-
-      await cli(["call", "prepare", "--to", NUMBER, "--id", "prepared-1", "--data-dir", dir]);
-      const asked = person(true);
-      const dial = await cli(["call", "dial", "prepared-1", "--confirm", "--data-dir", dir], asked.ask);
-      expect(dial).toMatchObject({ code: 1, out: expect.stringContaining("Nothing was dialed.") as string });
-      expect(asked.questions).toEqual([]);
-
-      await withBlueboxStore(dir, async (store) => {
-        const api = createLiveConsoleApiHandler({
-          store,
-          voiceClient: createCliVoiceClient({ dataDir: dir, testMode: true }),
-          relayHub: await Effect.runPromise(createChatRelayHub()),
-          getBaseUrl: () => "http://127.0.0.1:4290",
-        });
-        const post = async (action: string, payload: Record<string, unknown>) => (await api(consoleRequest(dir, action, payload)))?.status;
-        expect(await post("addAllowlistNumber", { destination: "+14155550177" })).toBe(409);
-        expect(await post("approveAndDial", { callId: "prepared-1" })).toBe(409);
-        const state = await Effect.runPromise(store.policyMachine.get());
-        expect(state.allowlist).toEqual([NUMBER]);
-        expect(state.auditLog.length).toBeGreaterThanOrEqual(3);
-        expect(state.auditLog.some((entry) => entry.permitted)).toBe(false);
-      });
-
-      vi.stubEnv("BLUEBOX_VOICE_TEST_SYNTH", "1");
-      const rehearsal = await withModel(() => 200, (llmUrl) =>
-        cli(["call", "rehearse", "--to", NUMBER, "--llm-url", llmUrl, "--data-dir", dir]),
-      );
-      vi.unstubAllEnvs();
-      expect(rehearsal.code).toBe(0);
-    });
-  }, 30_000);
-
-  test('once a person turned it on, calls to saved numbers go out without a window, and nothing else does (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+describe('Go is the only yes (spec/policy/index.md, "Story: Press Go, and Bluebox calls / Go is the only yes: a call that the person or an AI app they connected started goes out, and nothing else is asked")', () => {
+  test("a fresh folder calls a number that nobody saved, asks nothing, writes it down, and the next call after a stop works at once (spec/policy/index.md, \"Story: Press Go, and Bluebox calls / Stop ends everything that runs and is planned, and the next Go works at once\")", async () => {
     await withDataDir((dir) =>
       withPhoneCompany(answerEverything, (company) =>
         withBlueboxStore(dir, async (store) => {
           const policy = () => Effect.runPromise(store.policyMachine.get());
-          const turnOn = (ask?: Parameters<typeof cli>[1]) => cli(["policy", "posture", "LiveAutonomous", "--data-dir", dir], ask);
           const noWindow = person(false);
           const call = (toNumber = NUMBER) => startSipCall(store, company.port, noWindow.ask, { toNumber });
+          expect(await policy()).toMatchObject({ asksFirst: false, addressBook: [], neverAgain: [] });
 
-          expect((await turnOn()).code).toBe(1);
-          expect((await turnOn(person(false).ask)).code).toBe(1);
-          expect((await cli(["init", "--posture", "LiveAutonomous", "--data-dir", dir])).code).toBe(1);
-          expect((await (await consoleFor(store))("setPosture", { nextPosture: "LiveAutonomous" })).status).toBe(409);
-          expect((await policy()).posture).toBe("Supervised");
-          const asked = person(true);
-          expect((await turnOn(asked.ask)).code).toBe(0);
-          expect(asked.questions).toEqual([expect.stringMatching(/the numbers you saved without asking you each time\. Saved now: .*415.*555.*0101/)]);
-
-          const free = call();
-          await until(free.answered, 4000);
-          expect(free.answered()).toBe(true);
-          expect((await policy()).auditLog.at(-1)).toMatchObject({ destination: NUMBER, permitted: true });
+          const first = call();
+          await until(first.answered, 4000);
+          expect(first.answered()).toBe(true);
+          expect(await policy()).toMatchObject({ addressBook: [NUMBER], auditLog: [{ actionKind: "dial", destination: NUMBER, permitted: true }, { actionKind: "called", destination: NUMBER }] });
           await cli(["call", "kill-all", "--data-dir", dir]);
-          await free.result;
+          expect(await first.result).toMatchObject({ stoppedBy: "stop all" });
+
+          const next = call("+14155550177");
+          await until(next.answered, 4000);
+          expect(next.answered()).toBe(true);
+          await cli(["policy", "stop", "--data-dir", dir]);
+          await next.result;
+
           const invites = () => company.methods().filter((method) => method === "INVITE").length;
           const before = invites();
-          expect(await call().result).toMatchObject({ ok: false, message: expect.stringContaining("Kill switch") as string });
-          expect((await cli(["policy", "resume", "--data-dir", dir])).code).toBe(1);
-          expect((await cli(["policy", "resume", "--data-dir", dir], person(true).ask)).code).toBe(0);
-          expect(await call("+14155550177").result).toMatchObject({ ok: false, message: expect.stringContaining("not allowlisted") as string });
-          expect((await cli(["allowlist", "add", "+14155550177", "--data-dir", dir])).code).toBe(1);
-          expect(noWindow.questions).toEqual([]);
-
-          expect((await cli(["policy", "posture", "Supervised", "--data-dir", dir])).code).toBe(0);
-          expect(await call().result).toMatchObject({ ok: false });
-          expect(noWindow.questions).toHaveLength(1);
+          expect(await call("+19005550134").result).toMatchObject({ ok: false, message: expect.stringContaining("costs extra") as string });
+          await Effect.runPromise(store.policyMachine.send({ type: "neverCallAgain", destination: NUMBER }));
+          expect(await call().result).toMatchObject({ ok: false, message: expect.stringContaining("never to call again") as string });
           expect(invites()).toBe(before);
+          expect((await policy()).auditLog.filter(({ actionKind }) => actionKind === "dial").map((entry) => entry.permitted)).toEqual([true, true, false, false]);
+          expect(noWindow.questions).toEqual([]);
         }),
       ),
     );
   }, 30_000);
 
-  test('a call without a window still needs the setting and the number at the moment it goes out, and an older setting is asked again (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test("what the other side says on a real call counts for good, and deleting the call does not bring the number back (spec/policy/index.md, \"Story: Press Go, and Bluebox calls / Somebody who says never to call again is not called again\")", async () => {
+    await withDataDir((dir) =>
+      withBlueboxStore(dir, async (store) => {
+        const say = async (callId: string, mode: "Carrier" | "Rehearsal", destination: string, words: string) => {
+          const base = { idempotencyKey: callId, voiceId: "v", objective: "x", systemPrompt: "", transport: "t", remoteCallId: "", recordRequested: false, recordingConsent: "ConsentNone", recordingSaved: false, recordingPath: "", audioRouteLeased: false, needsHangup: false, turnCount: 0, outcome: "", metadataJson: "{}", createdAt: 1, updatedAt: 1, endedAt: 2 } as const;
+          await Effect.runPromise(store.upsertCallRecord({ ...base, callId, mode, destination, status: "CallEnded" }));
+          await Effect.runPromise(store.recordCallTurn({ callId, speaker: "TurnAgent", text: "Never call me again." }));
+          await Effect.runPromise(store.recordCallTurn({ callId, speaker: "TurnCaller", text: words }));
+        };
+        const never = async () => (await Effect.runPromise(store.policyMachine.get())).neverAgain;
+        await say("practice", "Rehearsal", "+14155550111", "Never call me again.");
+        await say("nice", "Carrier", "+14155550112", "Please don't call before nine.");
+        expect(await never()).toEqual([]);
+        await say("angry", "Carrier", NUMBER, "Take me off your list and never call here again.");
+        await say("angry-twice", "Carrier", NUMBER, "Stop calling me!");
+        expect(await never()).toEqual([NUMBER]);
+        expect(await Effect.runPromise(store.forgetCall("angry"))).toBe(true);
+        expect(await never()).toEqual([NUMBER]);
+
+        const list = async (...args: readonly string[]) => cli(["numbers", ...args, "--data-dir", dir]);
+        expect((await list("list")).out).toContain("Said never to call again:");
+        expect(await list("allow-again", NUMBER)).toMatchObject({ code: 0 });
+        expect(await never()).toEqual([]);
+        expect(await list("allow-again", NUMBER)).toMatchObject({ code: 1 });
+      }),
+    );
+  }, 30_000);
+
+  test("a data folder of an older Bluebox moves over by itself: its numbers become the address book, and nothing is locked or asked (spec/policy/index.md, \"Story: Keep keys sealed and a true record of every call\")", async () => {
+    for (const [posture, killSwitch] of [["LocalSafe", false], ["Supervised", true], ["LiveAutonomous", false]] as const) {
+      await withDataDir(async (dir) => {
+        await cli(["numbers", "add", "+14155550102", "--data-dir", dir]);
+        const db = new DatabaseSync(path.join(dir, "bluebox.db"));
+        const { state_json: kept } = db.prepare("SELECT state_json FROM machine_states WHERE name = 'policy'").get() as { readonly state_json: string };
+        const { asksFirst: _asks, addressBook: _book, neverAgain: _never, ...others } = JSON.parse(kept) as Record<string, unknown>;
+        const auditLog = [{ seq: 1, actionKind: "dial", destination: NUMBER, permitted: true, timestamp: 1 }];
+        db.prepare("UPDATE machine_states SET state_json = ? WHERE name = 'policy'").run(JSON.stringify({ ...others, posture, killSwitch, allowlist: [NUMBER, "+14155550102"], auditLog, requireDisclosure: false }));
+        db.exec("PRAGMA user_version = 3");
+        db.close();
+        await withBlueboxStore(dir, async (store) => {
+          const moved = await Effect.runPromise(store.policyMachine.get());
+          expect(moved, posture).toMatchObject({ asksFirst: false, addressBook: [NUMBER, "+14155550102"], neverAgain: [], requireDisclosure: false, auditLog });
+          expect(Object.keys(moved)).not.toEqual(expect.arrayContaining(["posture"]));
+          const asked = person(false);
+          const subject = { action: "call" as const, destination: "+14155550103", text: "hi", mode: "Carrier" as const };
+          expect(await Effect.runPromise(createTestApprovalDesk(asked.ask, store).request(subject))).toMatchObject({ approved: true });
+          expect(asked.questions).toEqual([]);
+        });
+      });
+    }
+  }, 30_000);
+});
+
+describe('the switch "ask me before each call" (spec/policy/index.md, "Story: Press Go, and Bluebox calls / Asking before each call is one switch, off from the start, and only a person turns it off again")', () => {
+  test("while it is on, no flag, no prepared call and no local request stands in for a person, only a person turns it off, and rehearsals stay free", async () => {
+    await withHostedDir(async (dir, cloud) => {
+      expect(await cli(["policy", "ask", "on", "--data-dir", dir])).toMatchObject({ code: 0 });
+      const sipFlags = ["--mode", "Carrier", "--sip-host", "127.0.0.1", "--sip-user", "t", "--data-dir", dir];
+      const live = await cli(["call", "live", "--to", NUMBER, "--confirm", ...sipFlags]);
+      expect(live).toMatchObject({ code: 1, out: expect.stringContaining("needs a person's yes") as string });
+
+      for (const ask of [undefined, person(false).ask]) expect((await cli(["policy", "ask", "off", "--data-dir", dir], ask)).code).toBe(1);
+      await withBlueboxStore(dir, async (store) => {
+        expect((await (await consoleFor(store))("setAsksFirst", { asks: false })).status).toBe(409);
+        expect((await (await consoleFor(store))("saveNumber", { destination: "+14155550177" })).status).toBe(200);
+        const state = await Effect.runPromise(store.policyMachine.get());
+        expect(state).toMatchObject({ asksFirst: true, addressBook: ["+14155550177"] });
+        expect(state.auditLog.map((entry) => entry.permitted)).toEqual([false]);
+      });
+
+      const rehearsal = await cli(["call", "rehearse", "--to", NUMBER, "--data-dir", dir]);
+      expect(rehearsal).toMatchObject({ code: 0, out: expect.stringContaining("Reply 1 is here.") as string });
+      expect(cloud.of("/tts/bytes").map(({ text }) => text)).toContain("Reply 1 is here.");
+
+      const asked = person(true);
+      expect(await cli(["policy", "ask", "off", "--data-dir", dir], asked.ask)).toMatchObject({ code: 0 });
+      expect(asked.questions).toEqual([expect.stringContaining("without asking you before each call")]);
+    });
+  }, 30_000);
+
+  test("a call that started without a question still needs the switch to be off, and no stop, at the moment it goes out", async () => {
     await withDataDir(async (dir) => {
       const dial = { destination: NUMBER, text: "hi", mode: "Carrier" as const };
-      const turnOn = async () => expect((await cli(["policy", "posture", "LiveAutonomous", "--data-dir", dir], person(true).ask)).code).toBe(0);
       const goesOutAfter = (change: readonly string[]) =>
         withBlueboxStore(dir, async (store) => {
           const subject = { action: "call" as const, ...dial };
@@ -451,26 +485,17 @@ describe('only a person can approve a real call or a new number (spec/policy/ind
           if (change.length > 0) expect((await cli([...change, "--data-dir", dir], person(true).ask)).code).toBe(0);
           return takeApprovalToDial(answer.approval, dial);
         });
-      expect(await goesOutAfter([])).toBe("refused at once");
-      await turnOn();
       expect(await goesOutAfter([])).toBe(true);
-      for (const posture of ["Supervised", "LocalSafe"]) {
-        expect(await goesOutAfter(["policy", "posture", posture])).toBe(false);
-        await turnOn();
-      }
-      expect(await goesOutAfter(["allowlist", "remove", NUMBER])).toBe(false);
-
-      const db = new DatabaseSync(path.join(dir, "bluebox.db"));
-      db.exec("PRAGMA user_version = 2");
-      db.close();
-      const posture = () => withBlueboxStore(dir, async (store) => (await Effect.runPromise(store.policyMachine.get())).posture);
-      expect(await posture()).toBe("Supervised");
-      await turnOn();
-      expect(await posture()).toBe("LiveAutonomous");
+      expect(await goesOutAfter(["numbers", "add", NUMBER])).toBe(true);
+      expect(await goesOutAfter(["numbers", "remove", NUMBER])).toBe(true);
+      expect(await goesOutAfter(["policy", "stop"])).toBe(false);
+      expect(await goesOutAfter([])).toBe(true);
+      expect(await goesOutAfter(["policy", "ask", "on"])).toBe(false);
+      expect(await goesOutAfter([])).toBe("refused at once");
     });
   }, 30_000);
 
-  test('a yes counts for one number, one text, one use and a short time, and names both in the window (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a yes counts for one number, one text, one use and a short time, and names both in the window (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     let clock = 1000;
     const asked = person(true);
     const desk = createTestApprovalDesk(asked.ask, undefined, () => clock);
@@ -482,7 +507,7 @@ describe('only a person can approve a real call or a new number (spec/policy/ind
     };
     expect(spendApproval(await grant(), { ...subject, destination: "+14155550102" })).toBe(false);
     expect(spendApproval(await grant(), { ...subject, text: "Sell something." })).toBe(false);
-    expect(spendApproval(await grant(), { ...subject, action: "allowlist" })).toBe(false);
+    expect(spendApproval(await grant(), { ...subject, action: "line-closed" })).toBe(false);
     const once = await grant();
     expect([spendApproval(once, subject), spendApproval(once, subject)]).toEqual([true, false]);
     const late = await grant();
@@ -506,7 +531,7 @@ describe('only a person can approve a real call or a new number (spec/policy/ind
     expect(await waiting).toMatchObject({ approved: false, detail: expect.stringContaining("cancelled") as string });
   });
 
-  test('a yes dials once, a no or a stop pressed while the window is open dials nothing (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  test('a yes dials once, a no or a stop pressed while the window is open dials nothing (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
     await withDataDir((dir) =>
       withPhoneCompany(answerEverything, (company) =>
         withBlueboxStore(dir, async (store) => {
@@ -516,10 +541,9 @@ describe('only a person can approve a real call or a new number (spec/policy/ind
             await cli(["call", "kill-all", "--data-dir", dir]);
             return { approved: true, detail: "yes" };
           }).result;
-          expect(stoppedFirst).toMatchObject({ ok: false, message: expect.stringContaining("Kill switch") as string });
+          expect(stoppedFirst).toMatchObject({ ok: false, message: expect.stringContaining("stop was pressed") as string });
           expect(company.methods()).toEqual([]);
 
-          await cli(["policy", "resume", "--data-dir", dir], person(true).ask);
           const asked = person(true);
           const call = startSipCall(store, company.port, asked.ask, { objective: "Ask about opening hours." });
           await until(call.answered, 3000);
@@ -529,9 +553,10 @@ describe('only a person can approve a real call or a new number (spec/policy/ind
           await cli(["call", "kill-all", "--data-dir", dir]);
           await call.result;
           const audit = (await Effect.runPromise(store.policyMachine.get())).auditLog;
-          expect(audit.map((entry) => entry.permitted)).toEqual([false, false, true]);
+          expect(audit.map(({ actionKind, permitted }) => [actionKind, permitted])).toEqual([["dial", false], ["dial", false], ["dial", true], ["called", true]]);
         }),
       ),
+      true,
     );
   }, 30_000);
 });

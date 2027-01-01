@@ -1,0 +1,109 @@
+// spec/cloud/watch.md, "Story: Know when something is wrong without looking / Money that runs strange is told before it is gone"
+import type { D1Database } from "@cloudflare/workers-types"
+import { freeMoneyLeft } from "../../gen/cloud__free.ts"
+import { dayMoney, isMuchMoreThanUsual } from "../../gen/cloud__watch.ts"
+import { one, sql, together } from "../db.vibe"
+import type { Env } from "../env.vibe"
+import { freeOn } from "../free/free.vibe"
+import { settledForOwner, tellOwner } from "../money/attention.vibe"
+import { readDesk } from "../money/gate.vibe"
+import { dayOf } from "../money/wallet.vibe"
+import { claimDay } from "./state.vibe"
+import { dollars } from "./words.ts"
+
+const USED_UP = "money:used-up"
+const NEARLY = "money:nearly"
+const STRANGE = "money:strange"
+const FREE_USED_UP = "money:free"
+const BOOKS = "money:books"
+const DAYS_BEFORE = 7
+const DAYS_KEPT = 40
+const ON_ITS_WAY_MS = 900_000
+
+effect function noteWhen(db: D1Database, isSo: boolean, id: string, what: string, now: number): void!! {
+  if (isSo) {
+    try tellOwner(db, id, what, now)
+  } else {
+    try settledForOwner(db, [id], now)
+  }
+}
+
+export effect function watchMoney(env: Env, now: number): void!! {
+  const { DB: db } = env
+  const today = dayOf(now)
+  const desk = try readDesk(db)
+  const total = desk.day === today ? desk.dayTotal : 0
+  try together(db, [
+    sql(db, "INSERT INTO day_totals (day, total) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET total = MAX(total, ?2)", today, total),
+    sql(db, "DELETE FROM day_totals WHERE day < ?", today - DAYS_KEPT),
+  ])
+  const before = try one<{ readonly most: number | null }>(
+    db,
+    "SELECT MAX(total) AS most FROM day_totals WHERE day < ? AND day >= ?",
+    today,
+    today - DAYS_BEFORE,
+  )
+  const busiest = before?.most ?? 0
+  const state = dayMoney(total, desk.dayLimit)
+  const soFar = `${dollars(total)} of ${dollars(desk.dayLimit)}`
+  try noteWhen(
+    db,
+    state === "UsedUp",
+    USED_UP,
+    `Today's limit for all customers is used up. That is ${soFar}, with failed jobs. New work is refused until midnight UTC, or until you raise the limit.`,
+    now,
+  )
+  try noteWhen(
+    db,
+    state === "NearlyUsedUp",
+    NEARLY,
+    `Today's limit for all customers is nearly used up. It is ${soFar}, with failed jobs. When it is reached, new work is refused until midnight UTC.`,
+    now,
+  )
+  try noteWhen(
+    db,
+    isMuchMoreThanUsual(total, busiest),
+    STRANGE,
+    `Much more is used today than usual. It is ${dollars(total)} so far, and the busiest day of the week before had ${dollars(busiest)}. If that looks wrong to you, press "Stop everything".`,
+    now,
+  )
+  try watchFreeCalls(db, desk.freeLimit, now)
+}
+
+// spec/cloud/free.md, "Story: Try one real call before I pay / A free call can cost us 25 cents at most, and all free calls of a day what the owner allows"
+effect function watchFreeCalls(db: D1Database, freeLimit: number, now: number): void!! {
+  const { spent, calls } = try freeOn(db, now)
+  try noteWhen(
+    db,
+    calls > 0 && freeMoneyLeft(spent, 0, freeLimit) === "UsedUpForToday",
+    FREE_USED_UP,
+    `The free calls of today are used up. That is ${calls} ${calls === 1 ? "call" : "calls"} for ${dollars(spent)} of ${dollars(freeLimit)}. New people read that they can try tomorrow. You can raise the limit, or leave it as it is.`,
+    now,
+  )
+}
+
+const WRONG_WALLETS = `SELECT COUNT(*) AS count FROM wallets LEFT JOIN
+    (SELECT account_id, SUM(amount) AS charged FROM wallet_lines WHERE kind = 'finish' GROUP BY account_id) AS lines
+    ON lines.account_id = wallets.account_id
+  WHERE json_extract(wallets.state, '$.used') <> COALESCE(lines.charged, 0)`
+
+const LOST_PAYMENTS = `SELECT COUNT(*) AS count FROM payments LEFT JOIN wallets ON wallets.account_id = payments.account_id
+  WHERE payments.as_of < ? AND NOT EXISTS (
+    SELECT 1 FROM json_each(COALESCE(wallets.state, '{"payments":[]}'), '$.payments') AS paid
+    WHERE json_extract(paid.value, '$.id') = payments.id)`
+
+export effect function addUpBooks(env: Env, now: number): void!! {
+  const { DB: db } = env
+  if (!(try claimDay(db, "books_day", dayOf(now)))) {
+    return
+  }
+  const wallets = (try one<{ readonly count: number }>(db, WRONG_WALLETS))?.count ?? 0
+  const payments = (try one<{ readonly count: number }>(db, LOST_PAYMENTS, now * 1000 - ON_ITS_WAY_MS))?.count ?? 0
+  try noteWhen(
+    db,
+    wallets + payments > 0,
+    BOOKS,
+    `The books do not add up. Wallets that do not match their charges: ${wallets}. Payments that are in no wallet: ${payments}. This is a mistake in Bluebox, or somebody changed the database by hand. Press "Stop everything" and look into it before anybody pays again.`,
+    now,
+  )
+}

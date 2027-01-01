@@ -2,8 +2,8 @@ import type { ComponentProps } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/cn.ts";
 
-const alertVariants = cva("rounded-md border-l-4 bg-muted px-4 py-3 text-sm text-foreground", {
-  variants: { variant: { info: "border-border", ok: "border-ok", warn: "border-warn", destructive: "border-destructive" } },
+const alertVariants = cva("rounded-md border border-l-4 bg-card px-4 py-3 text-base text-foreground", {
+  variants: { variant: { info: "border-l-info", ok: "border-l-ok", warn: "border-l-warn", destructive: "border-l-destructive" } },
   defaultVariants: { variant: "info" },
 });
 

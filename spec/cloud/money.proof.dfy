@@ -360,21 +360,21 @@ lemma finish_ensures(w: Wallet, holdId: int, charge: int)
   }
 }
 
-lemma release_ensures(w: Wallet, holdId: int)
-  ensures (inv(w) ==> canRelease(w, holdId) ==> alwaysEachPaymentIsWholeAndCountedOnce(release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> alwaysNobodySpendsMoreThanWasPaid(release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> alwaysJobsAreFewAndNumberedOnce(release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> alwaysTheDayIsCountedFromZero(release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> stepOnlyAPaymentAddsMoney(w, "release", release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> stepAJobStartsOnlyWithMoneyLeft(w, "release", release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> stepAFinishedJobNeverComesBack(w, "release", release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> stepOnlyFinishedWorkIsCharged(w, "release", release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> stepADayNeverPassesItsLimit(w, "release", release(w, holdId)))
-  ensures (inv(w) ==> canRelease(w, holdId) ==> stepAStopTakesNoMoney(w, "release", release(w, holdId)))
+lemma release_ensures(w: Wallet, holdId: int, lost: int)
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> alwaysEachPaymentIsWholeAndCountedOnce(release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> alwaysNobodySpendsMoreThanWasPaid(release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> alwaysJobsAreFewAndNumberedOnce(release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> alwaysTheDayIsCountedFromZero(release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> stepOnlyAPaymentAddsMoney(w, "release", release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> stepAJobStartsOnlyWithMoneyLeft(w, "release", release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> stepAFinishedJobNeverComesBack(w, "release", release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> stepOnlyFinishedWorkIsCharged(w, "release", release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> stepADayNeverPassesItsLimit(w, "release", release(w, holdId, lost)))
+  ensures (inv(w) ==> canRelease(w, holdId, lost) ==> stepAStopTakesNoMoney(w, "release", release(w, holdId, lost)))
 {
-  if inv(w) && canRelease(w, holdId) {
-    var after := release(w, holdId);
-    var gone :| gone in w.holds && gone.id == holdId;
+  if inv(w) && canRelease(w, holdId, lost) {
+    var after := release(w, holdId, lost);
+    var gone :| gone in w.holds && gone.id == holdId && lost <= gone.amount;
     assert after.holds == ProofLib.Filter((other: Hold) => (other.id != holdId), w.holds);
     RemovedJob(w, holdId, gone, after.holds);
     JobsBridge(w);

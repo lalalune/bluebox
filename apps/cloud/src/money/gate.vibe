@@ -2,6 +2,7 @@
 import type { D1Database } from "@cloudflare/workers-types"
 import { Plans, type WalletView } from "@bluebox/core"
 import { linksFor, linksMayWork, type Desk } from "../../gen/cloud__desk.ts"
+import type { Wallet } from "../../gen/cloud__money.ts"
 import { one } from "../db.vibe"
 import type { Env } from "../env.vibe"
 import { Refused } from "../http.vibe"
@@ -13,7 +14,8 @@ export interface DeskRow {
   readonly linksOpen: boolean
   readonly speakingOpen: boolean
   readonly listeningOpen: boolean
-  readonly callsOpen: boolean
+  readonly freeOpen: boolean
+  readonly freeLimit: number
   readonly day: number
   readonly dayTotal: number
   readonly dayLimit: number
@@ -21,21 +23,25 @@ export interface DeskRow {
 
 export type PlanRow = WalletView["plan"] & { readonly links: number }
 
-export effect function readDesk(db: D1Database): DeskRow!! {
-  const row = try orDie(
-    tryPromise(() => db.prepare("SELECT * FROM desk WHERE id = 1").first<Readonly<Record<string, number>>>()),
-  )
+export function deskFrom(row: Readonly<Record<string, number>> | null | undefined): DeskRow {
   return {
     stopped: row?.stopped !== 0,
     signupsOpen: row?.signups_open === 1,
     linksOpen: row?.links_open === 1,
     speakingOpen: row?.speaking_open === 1,
     listeningOpen: row?.listening_open === 1,
-    callsOpen: row?.calls_open === 1,
+    freeOpen: row?.free_open === 1,
+    freeLimit: row?.free_limit ?? 0,
     day: row?.day ?? 0,
     dayTotal: row?.day_total ?? 0,
     dayLimit: row?.day_limit ?? 0,
   }
+}
+
+export effect function readDesk(db: D1Database): DeskRow!! {
+  return deskFrom(
+    try orDie(tryPromise(() => db.prepare("SELECT * FROM desk WHERE id = 1").first<Readonly<Record<string, number>>>())),
+  )
 }
 
 export function deskState(row: DeskRow): Desk {
@@ -46,23 +52,22 @@ export function deskState(row: DeskRow): Desk {
       ...(row.linksOpen ? (["Links"] as const) : []),
       ...(row.speakingOpen ? (["Speaking"] as const) : []),
       ...(row.listeningOpen ? (["Listening"] as const) : []),
-      ...(row.callsOpen ? (["Calls"] as const) : []),
+      ...(row.freeOpen ? (["FreeCalls"] as const) : []),
     ],
     day: row.day,
     dayTotal: row.dayTotal,
     dayLimit: row.dayLimit,
+    freeLimit: row.freeLimit,
   }
 }
 
-export effect function readPlan(db: D1Database, accountId: string, now: number): PlanRow!! {
-  const row = try orDie(
-    tryPromise(() =>
-      db
-        .prepare("SELECT item, paid_until AS paidUntil, ending FROM plans WHERE account_id = ?")
-        .bind(accountId)
-        .first<{ readonly item: Plans.Item; readonly paidUntil: number; readonly ending: number }>(),
-    ),
-  )
+interface StoredPlan {
+  readonly item: Plans.Item
+  readonly paidUntil: number
+  readonly ending: number
+}
+
+export function planFrom(row: StoredPlan | null, now: number): PlanRow {
   if (row === null) {
     return { item: null, paidUntil: 0, ending: false, open: false, links: 0 }
   }
@@ -76,9 +81,35 @@ export effect function readPlan(db: D1Database, accountId: string, now: number):
   }
 }
 
+export effect function readPlan(db: D1Database, accountId: string, now: number): PlanRow!! {
+  const row = try orDie(
+    tryPromise(() =>
+      db
+        .prepare("SELECT item, paid_until AS paidUntil, ending FROM plans WHERE account_id = ?")
+        .bind(accountId)
+        .first<StoredPlan>(),
+    ),
+  )
+  return planFrom(row, now)
+}
+
 effect function isOwner(env: Env, accountId: string): boolean!! {
   const email = env.CLOUD_OWNER_EMAIL.trim().toLowerCase()
   return email !== "" && (try one(env.DB, "SELECT 1 FROM accounts WHERE id = ? AND email = ?", accountId, email)) !== null
+}
+
+export effect function mustWork(wallet: Wallet): Wallet!Refused {
+  if (wallet.stopped) {
+    throw new Refused({ code: "STOPPED" })
+  }
+  if (wallet.frozen || wallet.payments.some((payment) => payment.disputed)) {
+    throw new Refused({ code: "FROZEN" })
+  }
+  return wallet
+}
+
+export effect function workingWallet(db: D1Database, accountId: string): Wallet!Refused {
+  return try mustWork(try readWallet(db, accountId))
 }
 
 export effect function linksAllowed(env: Env, accountId: string, now: number): number!Refused {
@@ -87,13 +118,7 @@ export effect function linksAllowed(env: Env, accountId: string, now: number): n
   if (!linksMayWork(deskState(desk))) {
     throw new Refused({ code: desk.stopped ? "STOPPED" : "NOT_OPEN" })
   }
-  const wallet = try readWallet(db, accountId)
-  if (wallet.stopped) {
-    throw new Refused({ code: "STOPPED" })
-  }
-  if (wallet.frozen || wallet.payments.some((payment) => payment.disputed)) {
-    throw new Refused({ code: "FROZEN" })
-  }
+  try workingWallet(db, accountId)
   const links = linksFor(try isOwner(env, accountId), (try readPlan(db, accountId, now)).links)
   if (links === 0) {
     throw new Refused({ code: "NO_PLAN" })

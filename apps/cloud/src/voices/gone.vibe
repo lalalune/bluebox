@@ -1,0 +1,52 @@
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / A ready voice that is gone is replaced by the next one"
+import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
+import { many, sql } from "../db.vibe"
+import type { Env } from "../env.vibe"
+import { settledForOwner, tellOwner } from "../money/attention.vibe"
+import { voiceIsThere } from "../speech/voice-service.ts"
+import { READY_VOICES, readyVoices } from "./ready.ts"
+
+const NOTE = "ready-voice:"
+
+interface NoteRow {
+  readonly id: string
+}
+
+export type GoneVoices = ReadonlySet<string>
+
+export function goneVoicesIn(db: D1Database): D1PreparedStatement {
+  return sql(db, "SELECT id FROM attention WHERE seen_at IS NULL AND id >= ?1 AND id < ?2", NOTE, `${NOTE.slice(0, -1)};`)
+}
+
+export function goneFrom(rows: readonly unknown[] | undefined): GoneVoices {
+  return new Set((rows ?? []).map((row) => (row as NoteRow).id.slice(NOTE.length)))
+}
+
+export effect function goneVoices(db: D1Database): GoneVoices!! {
+  return goneFrom(try many<NoteRow>(db, "SELECT id FROM attention WHERE seen_at IS NULL AND id >= ?1 AND id < ?2", NOTE, `${NOTE.slice(0, -1)};`))
+}
+
+export effect function noteGoneVoices(db: D1Database, gone: readonly { readonly providerId: string }[], now: number): void!! {
+  for (const { providerId } of gone) {
+    const [kind = "", at = ""] = providerId.split(":")
+    const ready = READY_VOICES.find((voice) => kind === "cartesia" && voice.at.cartesia === at)
+    if (ready !== undefined) {
+      try tellOwner(
+        db,
+        `${NOTE}${ready.id}`,
+        `The ready voice ${ready.name} is gone at Cartesia. The next ready voice speaks instead, and nobody can pick ${ready.name}. Bluebox looks every five minutes if it is back.`,
+        now,
+      )
+    }
+  }
+}
+
+export effect function lookIfTheyAreBack(env: Env, now: number): void!! {
+  const gone = try goneVoices(env.DB)
+  for (const { id, providerId } of readyVoices(env).filter((voice) => gone.has(voice.id))) {
+    const isBack = tryPromise(() => voiceIsThere(env, providerId)) catch () => false
+    if (isBack) {
+      try settledForOwner(env.DB, [`${NOTE}${id}`], now)
+    }
+  }
+}

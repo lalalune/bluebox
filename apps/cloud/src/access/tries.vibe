@@ -1,7 +1,11 @@
 // spec/cloud/access.md, "Story: Open an account and keep my keys to myself"
 import type { D1Database } from "@cloudflare/workers-types"
-import { Plans, sha256Hex } from "@bluebox/core"
-import { one } from "../db.vibe"
+import { sha256Hex } from "@bluebox/core"
+import { lettersADay, lettersToNewPeopleADay } from "../../gen/cloud__access.ts"
+import { findsADay, houseFindsADay, wishesADay } from "../../gen/cloud__find.ts"
+import { addsADay, asksADay } from "../../gen/cloud__never.ts"
+import { checksADay, copiesADay, houseCopiesADay, previewsADay, sentencesADay } from "../../gen/cloud__voices.ts"
+import { one, sql, together } from "../db.vibe"
 import { Refused, type Asked } from "../http.vibe"
 
 const TEN_MINUTES = 600
@@ -24,18 +28,35 @@ const MOST_TRIES = {
   "stripe-people": { seconds: 10, most: 60 },
   "new-way-in": { seconds: HOUR, most: 60 },
   "wallet-change": { seconds: TEN_MINUTES, most: 30 },
-  "job-failed": { seconds: DAY, most: 100 },
-  "letters-new-day": { seconds: DAY, most: 200 },
-  "letters-day": { seconds: DAY, most: 1_000 },
-  "demo-visitor": { seconds: DAY, most: Plans.demosPerVisitorEachDay },
-  "demo-day": { seconds: DAY, most: Plans.demosPerDay },
+  "voice-sentence": { seconds: DAY, most: sentencesADay },
+  "voice-check": { seconds: DAY, most: checksADay },
+  "voice-missed": { seconds: DAY, most: 1_000 },
+  "voice-copy": { seconds: DAY, most: copiesADay },
+  "voice-copy-house": { seconds: DAY, most: houseCopiesADay },
+  "voice-preview": { seconds: DAY, most: previewsADay },
+  "voice-sample": { seconds: HOUR, most: 5 },
+  "wish-day": { seconds: DAY, most: wishesADay },
+  "find-day": { seconds: DAY, most: findsADay },
+  "find-house": { seconds: DAY, most: houseFindsADay },
+  "letters-new-day": { seconds: DAY, most: lettersToNewPeopleADay },
+  "letters-day": { seconds: DAY, most: lettersADay },
+  "line-visitor": { seconds: HOUR, most: 10 },
+  "line-house": { seconds: DAY, most: 20_000 },
+  "line-link": { seconds: DAY, most: 3 },
+  "line-leave": { seconds: HOUR, most: 30 },
+  "never-ask": { seconds: DAY, most: asksADay },
+  "never-add": { seconds: DAY, most: addsADay },
 } as const
 
 type Kind = keyof typeof MOST_TRIES
 
-function counterOf(kind: Kind, who: string, now: number): readonly [string, number] {
+function windowOf(kind: Kind, now: number): number {
   const { seconds } = MOST_TRIES[kind]
-  return [`${kind}:${sha256Hex(who)}`, Math.floor(now / seconds) * seconds]
+  return Math.floor(now / seconds) * seconds
+}
+
+function counterOf(kind: Kind, who: string, now: number): readonly [string, number] {
+  return [`${kind}:${sha256Hex(who)}`, windowOf(kind, now)]
 }
 
 export effect function hasRoom(db: D1Database, kind: Kind, who: string, now: number): boolean!! {
@@ -49,14 +70,17 @@ export effect function hasRoom(db: D1Database, kind: Kind, who: string, now: num
   return counted !== null
 }
 
-export effect function isUsedUp(db: D1Database, kind: Kind, who: string, now: number): boolean!! {
-  const full = try one(
-    db,
-    "SELECT 1 FROM tries WHERE what = ? AND window = ? AND count >= ?",
-    ...counterOf(kind, who, now),
-    MOST_TRIES[kind].most,
-  )
-  return full !== null
+export effect function giveBack(db: D1Database, kind: Kind, who: string, now: number): void!! {
+  const counter = counterOf(kind, who, now)
+  try together(db, [
+    sql(db, "DELETE FROM tries WHERE what = ? AND window = ? AND count = 1", ...counter),
+    sql(db, "UPDATE tries SET count = count - 1 WHERE what = ? AND window = ? AND count > 1", ...counter),
+  ])
+}
+
+export effect function howMany(db: D1Database, kind: Kind, who: string, now: number): number!! {
+  const counted = try one<{ readonly count: number }>(db, "SELECT count FROM tries WHERE what = ? AND window = ?", ...counterOf(kind, who, now))
+  return counted?.count ?? 0
 }
 
 export effect function countTry(asked: Asked, kind: Kind, who = visitor(asked)): void!Refused {

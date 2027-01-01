@@ -1,0 +1,24 @@
+// spec/cloud/voices.md, "Story: Speak with my own copied voice / Only the person and their own Mac look after the voices, and no agent ever makes one"
+import { mayLookAfterVoices } from "../../gen/cloud__voices.ts"
+import { bearerOf, readKey } from "../access/account.vibe"
+import { Refused, type Asked, type Person } from "../http.vibe"
+import { readPersonHere } from "../session.vibe"
+
+export type Keeper = Pick<Person, "accountId">
+
+const ONLY_SPEAKS = "This key can speak with your voices, but not make or change them. Do that on the website, or connect your Mac again."
+
+export effect function readKeeper(asked: Asked): Keeper!Refused {
+  const key = bearerOf(asked.request)
+  if (key === "") {
+    return try readPersonHere(asked)
+  }
+  const known = try readKey(asked.env.DB, key, asked.now)
+  if (known === null) {
+    throw new Refused({ code: "SIGN_IN" })
+  }
+  if (!mayLookAfterVoices(known.ownMac === 1 ? "TheirOwnMac" : "CopiedKey")) {
+    throw new Refused({ code: "NOT_ALLOWED", why: ONLY_SPEAKS })
+  }
+  return known
+}

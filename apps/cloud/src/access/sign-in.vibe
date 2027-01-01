@@ -1,13 +1,17 @@
 // spec/cloud/access.md, "Story: Open an account and keep my keys to myself / A code works once, for ten minutes and at most five tries, and new accounts open only while sign-ups are open"
-import { CLOUD_LIMITS, sha256Hex, timingSafeEqualStrings } from "@bluebox/core"
+import type { D1Database } from "@cloudflare/workers-types"
+import { CLOUD_LIMITS, CLOUD_WORDS_VERSION, sha256Hex, timingSafeEqualStrings, type MailGoesTo } from "@bluebox/core"
 import {
   codeOf,
   codeSeconds,
   codeTries,
   enabled,
   initial,
+  mustAgree,
   ownerEmail,
   step,
+  whoGetsMail,
+  yesCounts,
   type Access,
   type SignInCode,
 } from "../../gen/cloud__access.ts"
@@ -20,11 +24,12 @@ import { newPeopleMayEnter } from "../../gen/cloud__desk.ts"
 import { tellOwner } from "../money/attention.vibe"
 import { paymentsAreTests } from "../money/stripe.vibe"
 import { DAY_SECONDS } from "../money/wallet.vibe"
-import { mailWorks, sendCode } from "./mail.vibe"
-import { bringBackAHold, markOf } from "./marks.vibe"
+import { mailIsBroken, mailWorks, sendCode } from "./mail.vibe"
+import { bringBackAHold, mailboxOf, markOf } from "./marks.vibe"
 import { newId, newSecret, newSignInCode, readSignInCode } from "./secrets.ts"
-import { countTry, hasRoom } from "./tries.vibe"
+import { countTry, hasRoom, howMany } from "./tries.vibe"
 
+const EVERYBODY = "everybody"
 const EMAIL = /^[^\s@<>",;:\\()[\]]{1,64}@[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\.[a-z]{2,63}$/
 
 export effect function readEmail(raw: string): string!Refused {
@@ -35,30 +40,46 @@ export effect function readEmail(raw: string): string!Refused {
   return email
 }
 
-function mailboxOf(email: string): string {
-  const at = email.lastIndexOf("@")
-  return `${email.slice(0, at).replace(/\+.*/, "").replaceAll(".", "")}${email.slice(at)}`
-}
-
-function nameInRules(env: Env, email: string): string {
+export function nameInRules(env: Env, email: string): string {
   return email === env.CLOUD_OWNER_EMAIL.trim().toLowerCase() ? ownerEmail : `person:${email}`
 }
 
-effect function accessNow(env: Env, now: number, email: string): Access!! {
-  const known = try one(env.DB, "SELECT 1 FROM accounts WHERE email = ? AND closed_at IS NULL", email)
+export effect function accessNow(env: Env, now: number, email: string): Access!! {
+  const found = try one<{ readonly known: number; readonly inLine: number; readonly invited: number }>(
+    env.DB,
+    `SELECT EXISTS (SELECT 1 FROM accounts WHERE email = ?1 AND closed_at IS NULL) AS known,
+            EXISTS (SELECT 1 FROM line WHERE email = ?1 AND let_in_at IS NULL) AS inLine,
+            EXISTS (SELECT 1 FROM line WHERE email = ?1 AND let_in_at IS NOT NULL) AS invited`,
+    email,
+  )
+  const desk = deskState(try readDesk(env.DB))
+  const name = [nameInRules(env, email)]
   return {
     ...initial,
     clock: now,
-    signupsOpen: newPeopleMayEnter(deskState(try readDesk(env.DB))) && !paymentsAreTests(env),
-    accounts: known === null ? [] : [nameInRules(env, email)],
+    signupsOpen: newPeopleMayEnter(desk) && !paymentsAreTests(env),
+    accounts: found?.known === 1 ? name : [],
+    inLine: found?.inLine === 1 ? name : [],
+    invited: found?.invited === 1 && !desk.stopped && !paymentsAreTests(env) ? name : [],
   }
+}
+
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself / When no more sign-in mails go out, the page says so and shows the line"
+export effect function mailGoesTo(env: Env, now: number): MailGoesTo!! {
+  const { DB: db } = env
+  const { newLetters, allLetters, isBroken } = try all({
+    newLetters: howMany(db, "letters-new-day", EVERYBODY, now),
+    allLetters: howMany(db, "letters-day", EVERYBODY, now),
+    isBroken: mailIsBroken(db, now),
+  })
+  return whoGetsMail(newLetters, allLetters, isBroken || !mailWorks(env))
 }
 
 function hashOf(codeId: string, code: string): string {
   return sha256Hex(`${codeId}:${code}`)
 }
 
-export effect function askCode(asked: Asked, rawEmail: string): { readonly codeId: string }!Refused {
+export effect function askCode(asked: Asked, rawEmail: string): { readonly codeId: string; readonly mailGoesTo: MailGoesTo }!Refused {
   const { env, now } = asked
   const email = try readEmail(rawEmail)
   if (!mailWorks(env)) {
@@ -69,8 +90,9 @@ export effect function askCode(asked: Asked, rawEmail: string): { readonly codeI
   try countTry(asked, "code-email-hour", mailbox)
   try countTry(asked, "code-email-day", mailbox)
   const codeId = newId("code")
+  const goesTo = try mailGoesTo(env, now)
   afterwards(asked, mailCode(env, now, codeId, email))
-  return { codeId }
+  return { codeId, mailGoesTo: goesTo }
 }
 
 effect function mailCode(env: Env, now: number, codeId: string, email: string): void!! {
@@ -78,16 +100,16 @@ effect function mailCode(env: Env, now: number, codeId: string, email: string): 
   if (!enabled(access, { type: "askCode", codeId, email: nameInRules(env, email) })) {
     return
   }
-  const isNew = access.accounts.length === 0 && nameInRules(env, email) !== ownerEmail
+  const isNew = access.accounts.length + access.invited.length === 0 && nameInRules(env, email) !== ownerEmail
   const full =
-    (isNew && !(try hasRoom(env.DB, "letters-new-day", "everybody", now))) ||
-    (nameInRules(env, email) !== ownerEmail && !(try hasRoom(env.DB, "letters-day", "everybody", now)))
+    (isNew && !(try hasRoom(env.DB, "letters-new-day", EVERYBODY, now))) ||
+    (nameInRules(env, email) !== ownerEmail && !(try hasRoom(env.DB, "letters-day", EVERYBODY, now)))
   if (full) {
     try tellOwner(
       env.DB,
       `letters-${Math.floor(now / DAY_SECONDS)}`,
       isNew
-        ? "New people asked for so many sign-in codes that no more are sent to them today. Somebody may be attacking. You can close sign-ups."
+        ? "New people asked for so many sign-in codes that no more are sent to them today. The page shows them the line instead. Many may have come at once, or somebody may be attacking. You can close sign-ups."
         : "So many sign-in codes were sent that no more are sent today. A passkey still works.",
       now,
     )
@@ -114,7 +136,28 @@ interface TakenCode {
   readonly triesBefore: number
 }
 
-export effect function tryCode(asked: Asked, codeId: string, code: string): string!Refused {
+interface Agreement {
+  readonly id: string
+  readonly version: number
+}
+
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself / An account opens only after one yes to being 18 and to the terms"
+function saidYes(shownVersion: number | undefined): boolean {
+  return shownVersion !== undefined && yesCounts(shownVersion, CLOUD_WORDS_VERSION)
+}
+
+export effect function agreeAgain(db: D1Database, accountId: string, shownVersion: number | undefined, now: number): void!Refused {
+  const known = try one<Agreement>(db, "SELECT id, agreed_version AS version FROM accounts WHERE id = ?", accountId)
+  if (known === null || !mustAgree(known.version, CLOUD_WORDS_VERSION)) {
+    return
+  }
+  if (!saidYes(shownVersion)) {
+    throw new Refused({ code: "MUST_AGREE" })
+  }
+  try together(db, [sql(db, "UPDATE accounts SET agreed_version = ?, agreed_at = ? WHERE id = ?", CLOUD_WORDS_VERSION, now, accountId)])
+}
+
+export effect function tryCode(asked: Asked, codeId: string, code: string, shownVersion?: number): string!Refused {
   const { env, now } = asked
   try countTry(asked, "try-visitor")
   const taken = try one<TakenCode>(
@@ -138,7 +181,14 @@ export effect function tryCode(asked: Asked, codeId: string, code: string): stri
   }
   const access = { ...before, codeIds: [codeId], codes: { [codeId]: status } }
   const right = timingSafeEqualStrings(hashOf(codeId, readSignInCode(code)), taken.codeHash)
-  const event = { type: "tryCode", codeId, right } as const
+  const agreed = saidYes(shownVersion)
+  const known = try one<Agreement>(env.DB, "SELECT id, agreed_version AS version FROM accounts WHERE email = ?", taken.email)
+  const mayComeInWithAYes = enabled(access, { type: "tryCode", codeId, right, agreed: true })
+  if (right && !agreed && mayComeInWithAYes && mustAgree(known?.version ?? 0, CLOUD_WORDS_VERSION)) {
+    try together(env.DB, [sql(env.DB, "UPDATE sign_in_codes SET tries = tries - 1 WHERE id = ? AND used_at IS NULL AND tries > 0", codeId)])
+    throw new Refused({ code: "MUST_AGREE" })
+  }
+  const event = { type: "tryCode", codeId, right, agreed } as const
   if (!enabled(access, event) || codeOf(step(access, event), codeId).status !== "CodeUsed") {
     throw new Refused({ code: "NOT_ALLOWED" })
   }
@@ -147,12 +197,16 @@ export effect function tryCode(asked: Asked, codeId: string, code: string): stri
     sql(env.DB, "UPDATE sign_in_codes SET used_at = ?, tries = tries - 1 WHERE id = ? AND used_at IS NULL", now, codeId),
     sql(
       env.DB,
-      "INSERT INTO accounts (id, email, created_at, email_mark) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING",
+      `INSERT INTO accounts (id, email, created_at, email_mark, agreed_version, agreed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?3)
+       ON CONFLICT (email) DO UPDATE SET agreed_version = excluded.agreed_version, agreed_at = excluded.agreed_at
+       WHERE accounts.agreed_version <> excluded.agreed_version`,
       newId("acc"),
       taken.email,
       now,
       mark,
+      CLOUD_WORDS_VERSION,
     ),
+    sql(env.DB, "DELETE FROM line WHERE email = ?", taken.email),
     sql(
       env.DB,
       `INSERT INTO projects (id, account_id, name, created_at)

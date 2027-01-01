@@ -1,0 +1,64 @@
+---
+path: /for/english-is-my-second-language
+search: someone to make phone calls in english for me
+title: Let an AI make the call in English for you
+description: You write what you need, slowly. It calls and talks in English, and you read every word afterwards. What it can do, and why it is no interpreter.
+h1: Write it slowly. It talks fast for you.
+lead: On the phone you get one second to understand a sentence. On paper you get the whole evening, a dictionary and a cup of tea.
+card: You get the call as text. Read it twice, look up a word, sleep on it.
+next: /blog/phone-calls-in-english, /blog/what-to-say, /for/your-own-voice
+updated: 2026-12-31
+---
+
+::: short
+Bluebox is not open yet. This is how it works: you write one or two sentences in English and press Go. It shows you what it will ask, calls and does the talking, and you get the answer in one line and the whole talk as text. It speaks English on the phone. It is not an interpreter and does not translate.
+:::
+
+## Why text helps more than courage
+
+**Before the call** you have all the time you want. You can change your sentence until it is right. Nobody is breathing into your ear while you look for a word.
+
+**During the call** you can read along, both sides, or do something else.
+
+**After it** the text stays. You can read it again tomorrow. You can copy a word into a translator. You can show it to your cousin who has an opinion on everything. And if they said "Tuesday the 14th", it says Tuesday the 14th. Not "I think he said Tuesday".
+
+## How to write the errand
+
+Short sentences are perfect. Mistakes are fine, it is not a test. Three parts:
+
+::: script
+You type: Ask when somebody comes to repair the heating in apartment 4B. It is broken since Monday night. Wednesday is good, not before 9.
+:::
+
+Who you are, it says by itself: "{{first-words}}" It uses your name, so write it the way they know it.
+
+**If you are not sure that it understood you,** look at the screen after you press Go. What is written there is what it will ask, with the first sentence it will say. It waits three seconds before it calls. If it is wrong, press Stop and change it. Then nobody was called. Three seconds are too short for you? Then switch on "Ask me before each call", and it waits for you as long as you like.
+
+## Where it does not help
+
+- **At the doctor's, about your health.** There you want to understand every word, and to ask back. In US health care you can often get an interpreter who costs you nothing. [How to ask for one, in one sentence](/blog/phone-calls-in-english).
+- **At the bank.** They want to talk to you, in any accent.
+- **For calls in other languages.** We have tested English and nothing else. If it can order in Vietnamese, we don't know it, so we don't say it.
+
+## About the voice
+
+Bluebox has a few ready voices that speak clear American or British English. You can also make a copy of your own voice. Then they may hear your accent in very quick English, and we have not tested how good that sounds for every accent. You hear one sentence in it before you pay, and if you don't like it, delete it. [How the copy is made](/for/your-own-voice).
+
+## And your English?
+
+Keep the easy calls for yourself. "When do you close?" is a good teacher: short, friendly, and if it goes wrong, nothing happens. Give away the ones where a mistake costs money.
+
+## Questions
+
+::: faq
+Q: Can I write in my own language?
+A: We have not tested it, so please write in English for now. Simple words are enough.
+Q: Do they know that I don't speak English well?
+A: No, unless you write it into the errand. They hear that an AI calls for you. Many people use one because they are lazy.
+Q: What if they call me back?
+A: They see your number, so your phone rings and they talk to you. If you would rather have it in writing, let it ask for an email.
+Q: What do I need?
+A: An iPhone and a Mac with an Apple chip. It is not open yet. {{first-call}} [All prices](/prices).
+:::
+
+::: bluebox

@@ -1,0 +1,29 @@
+// spec/cloud/money.md, "Story: Pay first, then use / A full voice service is asked again for a few seconds, and then it costs nobody anything"
+import { Clock } from "effect"
+import { nextWaitMillis } from "../../gen/cloud__money.ts"
+import { Refused } from "../http.vibe"
+import { VoiceServiceIsFull } from "./voice-service.ts"
+
+const VOICES_ARE_BUSY = "All voices are busy right now. Nothing was charged. Try again in a few seconds."
+
+export effect function whenThereIsRoom<A>(ask: (signal: AbortSignal) => Promise<A>): A!Refused {
+  const began = try Clock.currentTimeMillis
+  let wait = 0
+  for (;;) {
+    const given =
+      (tryPromise(ask) |> Effect.map(%, (answer) => ({ answer }))) catch effect (failure) => {
+        if (!(failure.cause instanceof VoiceServiceIsFull)) {
+          throw new Refused({ code: "PROVIDER_FAILED" })
+        }
+        return undefined
+      }
+    if (given !== undefined) {
+      return given.answer
+    }
+    wait = nextWaitMillis(wait, (try Clock.currentTimeMillis) - began)
+    if (wait === 0) {
+      throw new Refused({ code: "BUSY", why: VOICES_ARE_BUSY })
+    }
+    try sleep(`${wait} millis`)
+  }
+}

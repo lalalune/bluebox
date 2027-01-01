@@ -169,7 +169,7 @@ lemma prepareCall_ensures(s: CallState, callId: string, idempotencyKey: string, 
   ensures (inv(s) ==> canPrepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested) ==> alwaysIdempotencyKeysAreUnique(prepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested)))
   ensures (inv(s) ==> canPrepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested) ==> alwaysAudioLeaseExclusiveAndConsistent(prepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested)))
   ensures (inv(s) ==> canPrepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested) ==> alwaysRecordingRequiresExplicitConsent(prepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested)))
-  ensures (inv(s) ==> canPrepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, prepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested)))
+  ensures (inv(s) ==> canPrepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "prepareCall", prepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested)))
 {
   if inv(s) && canPrepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested) {
     var after := prepareCall(s, callId, idempotencyKey, destination, voiceId, mode, recordRequested);
@@ -187,7 +187,7 @@ lemma armCall_ensures(s: CallState, callId: string)
   ensures (inv(s) ==> canArmCall(s, callId) ==> alwaysIdempotencyKeysAreUnique(armCall(s, callId)))
   ensures (inv(s) ==> canArmCall(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(armCall(s, callId)))
   ensures (inv(s) ==> canArmCall(s, callId) ==> alwaysRecordingRequiresExplicitConsent(armCall(s, callId)))
-  ensures (inv(s) ==> canArmCall(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, armCall(s, callId)))
+  ensures (inv(s) ==> canArmCall(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "armCall", armCall(s, callId)))
 {
   if inv(s) && canArmCall(s, callId) {
     AllCallsFindSelf(s);
@@ -204,7 +204,7 @@ lemma markArmed_ensures(s: CallState, callId: string)
   ensures (inv(s) ==> canMarkArmed(s, callId) ==> alwaysIdempotencyKeysAreUnique(markArmed(s, callId)))
   ensures (inv(s) ==> canMarkArmed(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(markArmed(s, callId)))
   ensures (inv(s) ==> canMarkArmed(s, callId) ==> alwaysRecordingRequiresExplicitConsent(markArmed(s, callId)))
-  ensures (inv(s) ==> canMarkArmed(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, markArmed(s, callId)))
+  ensures (inv(s) ==> canMarkArmed(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "markArmed", markArmed(s, callId)))
 {
   if inv(s) && canMarkArmed(s, callId) {
     AllCallsFindSelf(s);
@@ -221,7 +221,7 @@ lemma startLive_ensures(s: CallState, callId: string)
   ensures (inv(s) ==> canStartLive(s, callId) ==> alwaysIdempotencyKeysAreUnique(startLive(s, callId)))
   ensures (inv(s) ==> canStartLive(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(startLive(s, callId)))
   ensures (inv(s) ==> canStartLive(s, callId) ==> alwaysRecordingRequiresExplicitConsent(startLive(s, callId)))
-  ensures (inv(s) ==> canStartLive(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, startLive(s, callId)))
+  ensures (inv(s) ==> canStartLive(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "startLive", startLive(s, callId)))
 {
   if inv(s) && canStartLive(s, callId) {
     AllCallsFindSelf(s);
@@ -238,7 +238,7 @@ lemma appendTurn_ensures(s: CallState, callId: string, speaker: TurnSpeaker)
   ensures (inv(s) ==> canAppendTurn(s, callId, speaker) ==> alwaysIdempotencyKeysAreUnique(appendTurn(s, callId, speaker)))
   ensures (inv(s) ==> canAppendTurn(s, callId, speaker) ==> alwaysAudioLeaseExclusiveAndConsistent(appendTurn(s, callId, speaker)))
   ensures (inv(s) ==> canAppendTurn(s, callId, speaker) ==> alwaysRecordingRequiresExplicitConsent(appendTurn(s, callId, speaker)))
-  ensures (inv(s) ==> canAppendTurn(s, callId, speaker) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, appendTurn(s, callId, speaker)))
+  ensures (inv(s) ==> canAppendTurn(s, callId, speaker) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "appendTurn", appendTurn(s, callId, speaker)))
 {
   if inv(s) && canAppendTurn(s, callId, speaker) {
     AllCallsFindSelf(s);
@@ -255,7 +255,7 @@ lemma grantRecordingConsent_ensures(s: CallState, callId: string)
   ensures (inv(s) ==> canGrantRecordingConsent(s, callId) ==> alwaysIdempotencyKeysAreUnique(grantRecordingConsent(s, callId)))
   ensures (inv(s) ==> canGrantRecordingConsent(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(grantRecordingConsent(s, callId)))
   ensures (inv(s) ==> canGrantRecordingConsent(s, callId) ==> alwaysRecordingRequiresExplicitConsent(grantRecordingConsent(s, callId)))
-  ensures (inv(s) ==> canGrantRecordingConsent(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, grantRecordingConsent(s, callId)))
+  ensures (inv(s) ==> canGrantRecordingConsent(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "grantRecordingConsent", grantRecordingConsent(s, callId)))
 {
   if inv(s) && canGrantRecordingConsent(s, callId) {
     AllCallsFindSelf(s);
@@ -272,7 +272,7 @@ lemma denyRecordingConsent_ensures(s: CallState, callId: string)
   ensures (inv(s) ==> canDenyRecordingConsent(s, callId) ==> alwaysIdempotencyKeysAreUnique(denyRecordingConsent(s, callId)))
   ensures (inv(s) ==> canDenyRecordingConsent(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(denyRecordingConsent(s, callId)))
   ensures (inv(s) ==> canDenyRecordingConsent(s, callId) ==> alwaysRecordingRequiresExplicitConsent(denyRecordingConsent(s, callId)))
-  ensures (inv(s) ==> canDenyRecordingConsent(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, denyRecordingConsent(s, callId)))
+  ensures (inv(s) ==> canDenyRecordingConsent(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "denyRecordingConsent", denyRecordingConsent(s, callId)))
 {
   if inv(s) && canDenyRecordingConsent(s, callId) {
     AllCallsFindSelf(s);
@@ -289,7 +289,7 @@ lemma persistRecording_ensures(s: CallState, callId: string)
   ensures (inv(s) ==> canPersistRecording(s, callId) ==> alwaysIdempotencyKeysAreUnique(persistRecording(s, callId)))
   ensures (inv(s) ==> canPersistRecording(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(persistRecording(s, callId)))
   ensures (inv(s) ==> canPersistRecording(s, callId) ==> alwaysRecordingRequiresExplicitConsent(persistRecording(s, callId)))
-  ensures (inv(s) ==> canPersistRecording(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, persistRecording(s, callId)))
+  ensures (inv(s) ==> canPersistRecording(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "persistRecording", persistRecording(s, callId)))
 {
   if inv(s) && canPersistRecording(s, callId) {
     AllCallsFindSelf(s);
@@ -306,7 +306,7 @@ lemma completeCall_ensures(s: CallState, callId: string, hangupConfirmed: bool)
   ensures (inv(s) ==> canCompleteCall(s, callId, hangupConfirmed) ==> alwaysIdempotencyKeysAreUnique(completeCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canCompleteCall(s, callId, hangupConfirmed) ==> alwaysAudioLeaseExclusiveAndConsistent(completeCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canCompleteCall(s, callId, hangupConfirmed) ==> alwaysRecordingRequiresExplicitConsent(completeCall(s, callId, hangupConfirmed)))
-  ensures (inv(s) ==> canCompleteCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, completeCall(s, callId, hangupConfirmed)))
+  ensures (inv(s) ==> canCompleteCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "completeCall", completeCall(s, callId, hangupConfirmed)))
 {
   if inv(s) && canCompleteCall(s, callId, hangupConfirmed) {
     AllCallsFindSelf(s);
@@ -323,7 +323,7 @@ lemma endCall_ensures(s: CallState, callId: string, hangupConfirmed: bool)
   ensures (inv(s) ==> canEndCall(s, callId, hangupConfirmed) ==> alwaysIdempotencyKeysAreUnique(endCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canEndCall(s, callId, hangupConfirmed) ==> alwaysAudioLeaseExclusiveAndConsistent(endCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canEndCall(s, callId, hangupConfirmed) ==> alwaysRecordingRequiresExplicitConsent(endCall(s, callId, hangupConfirmed)))
-  ensures (inv(s) ==> canEndCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, endCall(s, callId, hangupConfirmed)))
+  ensures (inv(s) ==> canEndCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "endCall", endCall(s, callId, hangupConfirmed)))
 {
   if inv(s) && canEndCall(s, callId, hangupConfirmed) {
     AllCallsFindSelf(s);
@@ -340,7 +340,7 @@ lemma failCall_ensures(s: CallState, callId: string, hangupConfirmed: bool)
   ensures (inv(s) ==> canFailCall(s, callId, hangupConfirmed) ==> alwaysIdempotencyKeysAreUnique(failCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canFailCall(s, callId, hangupConfirmed) ==> alwaysAudioLeaseExclusiveAndConsistent(failCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canFailCall(s, callId, hangupConfirmed) ==> alwaysRecordingRequiresExplicitConsent(failCall(s, callId, hangupConfirmed)))
-  ensures (inv(s) ==> canFailCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, failCall(s, callId, hangupConfirmed)))
+  ensures (inv(s) ==> canFailCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "failCall", failCall(s, callId, hangupConfirmed)))
 {
   if inv(s) && canFailCall(s, callId, hangupConfirmed) {
     AllCallsFindSelf(s);
@@ -357,7 +357,7 @@ lemma killCall_ensures(s: CallState, callId: string, hangupConfirmed: bool)
   ensures (inv(s) ==> canKillCall(s, callId, hangupConfirmed) ==> alwaysIdempotencyKeysAreUnique(killCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canKillCall(s, callId, hangupConfirmed) ==> alwaysAudioLeaseExclusiveAndConsistent(killCall(s, callId, hangupConfirmed)))
   ensures (inv(s) ==> canKillCall(s, callId, hangupConfirmed) ==> alwaysRecordingRequiresExplicitConsent(killCall(s, callId, hangupConfirmed)))
-  ensures (inv(s) ==> canKillCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, killCall(s, callId, hangupConfirmed)))
+  ensures (inv(s) ==> canKillCall(s, callId, hangupConfirmed) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "killCall", killCall(s, callId, hangupConfirmed)))
 {
   if inv(s) && canKillCall(s, callId, hangupConfirmed) {
     AllCallsFindSelf(s);
@@ -366,5 +366,104 @@ lemma killCall_ensures(s: CallState, callId: string, hangupConfirmed: bool)
     MapPreservesIdemKeys(s, after);
     var c :| c in s.calls && c.callId == callId;
     assert findCall(s.calls, callId) == c;
+  }
+}
+
+lemma FilterTwice<T>(p: T -> bool, q: T -> bool, xs: seq<T>)
+  requires forall x :: x in xs && p(x) ==> q(x)
+  ensures ProofLib.Filter(p, ProofLib.Filter(q, xs)) == ProofLib.Filter(p, xs)
+  decreases |xs|
+{
+  if |xs| == 0 {
+    ProofLib.FilterNil(q, xs);
+    ProofLib.FilterNil(p, xs);
+    assert ProofLib.Filter(q, xs) == xs;
+  } else {
+    var last := xs[|xs| - 1];
+    var rest := xs[..|xs| - 1];
+    assert xs == rest + [last];
+    assert last in xs;
+    FilterTwice(p, q, rest);
+    ProofLib.FilterAppend(q, rest, last);
+    ProofLib.FilterAppend(p, rest, last);
+    var kept := ProofLib.Filter(q, rest);
+    if q(last) {
+      assert ProofLib.Filter(q, xs) == kept + [last];
+      ProofLib.FilterAppend(p, kept, last);
+    } else {
+      assert !p(last);
+      assert ProofLib.Filter(q, xs) == kept + [] == kept;
+      assert ProofLib.Filter(p, xs) == ProofLib.Filter(p, rest) + [] == ProofLib.Filter(p, rest);
+    }
+  }
+}
+
+lemma FilterNoLonger<T>(p: T -> bool, q: T -> bool, xs: seq<T>)
+  ensures |ProofLib.Filter(p, ProofLib.Filter(q, xs))| <= |ProofLib.Filter(p, xs)|
+  decreases |xs|
+{
+  if |xs| == 0 {
+    ProofLib.FilterNil(q, xs);
+    ProofLib.FilterNil(p, xs);
+    assert ProofLib.Filter(q, xs) == xs;
+  } else {
+    var last := xs[|xs| - 1];
+    var rest := xs[..|xs| - 1];
+    assert xs == rest + [last];
+    FilterNoLonger(p, q, rest);
+    ProofLib.FilterAppend(q, rest, last);
+    ProofLib.FilterAppend(p, rest, last);
+    var kept := ProofLib.Filter(q, rest);
+    if q(last) {
+      assert ProofLib.Filter(q, xs) == kept + [last];
+      ProofLib.FilterAppend(p, kept, last);
+    } else {
+      assert ProofLib.Filter(q, xs) == kept + [] == kept;
+    }
+  }
+}
+
+lemma forgetCall_ensures(s: CallState, callId: string)
+  ensures (inv(s) ==> canForgetCall(s, callId) ==> alwaysCallIdsAreUnique(forgetCall(s, callId)))
+  ensures (inv(s) ==> canForgetCall(s, callId) ==> alwaysIdempotencyKeysAreUnique(forgetCall(s, callId)))
+  ensures (inv(s) ==> canForgetCall(s, callId) ==> alwaysAudioLeaseExclusiveAndConsistent(forgetCall(s, callId)))
+  ensures (inv(s) ==> canForgetCall(s, callId) ==> alwaysRecordingRequiresExplicitConsent(forgetCall(s, callId)))
+  ensures (inv(s) ==> canForgetCall(s, callId) ==> stepTerminalCallsFrozenAndTurnsMonotonic(s, "forgetCall", forgetCall(s, callId)))
+{
+  if inv(s) && canForgetCall(s, callId) {
+    AllCallsFindSelf(s);
+    CallIdsBridge(s);
+    IdemKeysBridge(s);
+    var after := forgetCall(s, callId);
+    CallIdsBridge(after);
+    IdemKeysBridge(after);
+    var stays := (row: CallSession) => (row.callId != callId);
+    var other := (set_x: string) => !((set_x in [callId]));
+    assert after.calls == ProofLib.Filter(stays, s.calls);
+    assert after.callIds == ProofLib.Filter(other, s.callIds);
+    forall c
+      ensures c in after.calls <==> c in s.calls && c.callId != callId
+    {
+      ProofLib.FilterMember(stays, s.calls, c);
+    }
+    forall id
+      ensures id in after.callIds <==> id in s.callIds && id != callId
+    {
+      ProofLib.FilterMember(other, s.callIds, id);
+    }
+    forall c | c in after.calls
+      ensures |ProofLib.Filter((row: CallSession) => (row.callId == c.callId), after.calls)| == 1
+      ensures |ProofLib.Filter((row: CallSession) => (row.idempotencyKey == c.idempotencyKey), after.calls)| == 1
+      ensures findCall(after.calls, c.callId) == c
+    {
+      var sameId := (row: CallSession) => (row.callId == c.callId);
+      FilterTwice(sameId, stays, s.calls);
+      var sameKey := (row: CallSession) => (row.idempotencyKey == c.idempotencyKey);
+      ProofLib.FilterMember(sameKey, after.calls, c);
+      FilterNoLonger(sameKey, stays, s.calls);
+      FindCallAt(after.calls, c);
+    }
+    var gone :| gone in s.calls && gone.callId == callId;
+    assert findCall(s.calls, callId) == gone;
   }
 }

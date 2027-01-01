@@ -1,0 +1,11 @@
+// spec/cloud/access.md, "Story: Open an account and keep my keys to myself / A key belongs to one account for ever and never works again once it is removed"
+const MAC_WORDS = [
+  "RIVER", "APPLE", "TIGER", "PIANO", "MOON", "LEMON", "TRAIN", "SNOW", "BREAD", "OCEAN", "CANDLE", "GARDEN", "ROCKET", "BUTTER", "WINDOW", "FOREST",
+  "GUITAR", "PENCIL", "SUMMER", "BRIDGE", "COFFEE", "RABBIT", "SILVER", "TOWER", "VIOLET", "PEPPER", "ISLAND", "JACKET", "HONEY", "WHALE", "CASTLE", "DRAGON",
+] as const
+
+export const MAC_PROOF = /^[0-9a-f]{64}$/
+
+export function macWord(proof: string): string {
+  return MAC_WORDS[Number.parseInt(proof.slice(0, 2), 16) % MAC_WORDS.length] ?? MAC_WORDS[0]
+}

@@ -1,0 +1,26 @@
+// spec/cloud/find.md, "Story: Find a business's number"
+export interface FindAsk {
+  readonly words: string
+  readonly place?: string
+  readonly area?: string
+}
+
+export interface FoundPlace {
+  readonly name: string
+  readonly street: string
+  readonly town: string
+  readonly phone: string
+  readonly openNow: boolean | null
+  readonly sameName: boolean
+  readonly isFromAnotherState?: boolean
+  readonly from: string
+}
+
+export interface FindView {
+  readonly answer: "NeedsTown" | "UnknownTown" | "WhichTown" | "NothingFound" | "PlacesFound"
+  readonly near: string
+  readonly which: readonly string[]
+  readonly places: readonly FoundPlace[]
+  readonly home?: string
+  readonly listedOn?: string
+}

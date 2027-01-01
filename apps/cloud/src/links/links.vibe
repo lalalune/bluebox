@@ -2,6 +2,7 @@
 import { CLOUD_LIMITS, Links, Plans, sha256Hex, type LinkView, type RefusalCode } from "@bluebox/core"
 import { newConnectCode, newId } from "../access/secrets.ts"
 import { many, one, sql, together } from "../db.vibe"
+import { eachOnItsOwn } from "../each.vibe"
 import type { Env } from "../env.vibe"
 import { Refused } from "../http.vibe"
 import { linksMayWork } from "../../gen/cloud__desk.ts"
@@ -9,7 +10,8 @@ import { deskState, linksAllowed, readDesk } from "../money/gate.vibe"
 import { monthOf, type MonthUse } from "./book.vibe"
 import type { Box } from "./box.vibe"
 
-const MOST_HUNG_UP_AT_ONCE = 400
+const MOST_HUNG_UP_IN_ONE_GO = 400
+const HUNG_UP_AT_ONCE = 5
 const JUST_CONNECTED_SECONDS = 60
 
 type BoxCalls = Pick<
@@ -134,16 +136,18 @@ export effect function hangUpLinks(env: Env, now: number, accountId?: string): v
      WHERE links.connected_at IS NOT NULL AND links.removed_at IS NULL
        AND (projects.account_id = ?1 OR (?1 IS NULL AND (
          ?2 = 1 OR COALESCE(plans.paid_until, 0) <= ?3 OR json_extract(wallets.state, '$.frozen') = 1
-         OR EXISTS (SELECT 1 FROM json_each(wallets.state, '$.payments') WHERE json_extract(value, '$.disputed') = 1)
+         OR EXISTS (SELECT 1 FROM json_each(wallets.state, '$.payments')
+                    WHERE CASE WHEN type = 'object' THEN json_extract(value, '$.disputed') END = 1)
        )))
      ORDER BY links.connected_at LIMIT ?4`,
     accountId ?? null,
     allClosed ? 1 : 0,
     now - Plans.graceSeconds,
-    MOST_HUNG_UP_AT_ONCE,
+    MOST_HUNG_UP_IN_ONE_GO,
   )
-  try Effect.forEach(
+  try eachOnItsOwn(
     connected,
+    "A link was not hung up",
     effect ({ id }) => {
       const why = allClosed ? (desk.stopped ? "STOPPED" : "NOT_OPEN") : try whyNoLink(env, id, now)
       if (why === undefined) {
@@ -159,7 +163,7 @@ export effect function hangUpLinks(env: Env, now: number, accountId?: string): v
         ),
       ])
     },
-    { concurrency: 5, discard: true },
+    HUNG_UP_AT_ONCE,
   )
 }
 

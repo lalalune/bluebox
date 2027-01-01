@@ -1,0 +1,25 @@
+// spec/cloud/brain.md, "Story: Let my calls think with the same key"
+import { thinkingIsOpen } from "../../gen/cloud__brain.ts"
+import { Refused, readFields, type Asked, type PlainRoute } from "../http.vibe"
+import { whoPaysFor } from "../money/standing.vibe"
+import { whoPays } from "../speech/calls.vibe"
+import { hasBrain } from "./brain-service.ts"
+import { TOO_LONG, readQuestion } from "./question.vibe"
+import { think } from "./think.vibe"
+
+const LONGEST_REQUEST_BYTES = 200_000
+
+// spec/cloud/brain.md, "Story: Let my calls think with the same key / Thinking is open exactly while speaking is, and costs what the brain counted"
+effect function answer(asked: Asked): Response!Refused {
+  const fields = readFields(asked.request, LONGEST_REQUEST_BYTES) catch effect (refused) => {
+    throw refused.code === "TOO_LARGE" ? new Refused({ code: "TOO_LARGE", why: TOO_LONG }) : refused
+  }
+  const standing = try whoPays(asked, "speakingOpen")
+  if (!thinkingIsOpen(true, hasBrain(asked.env))) {
+    throw new Refused({ code: "NOT_OPEN" })
+  }
+  const asking = try readQuestion(fields)
+  return try think(asked, try whoPaysFor(asked, standing, "Thinks"), asking)
+}
+
+export const brainRoutes: readonly PlainRoute[] = [{ method: "POST", path: "/v1/chat/completions", run: answer }]

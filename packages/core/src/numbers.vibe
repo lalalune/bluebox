@@ -1,0 +1,28 @@
+// spec/policy/index.md, "Story: Press Go, and Bluebox calls / Emergency numbers, numbers that cost extra and numbers that are none are never called, and a call abroad says so"
+import type * as Policy from "../gen/policy.effect.vibe"
+
+const EMERGENCY = /^(?:911|988|112|999|000|110|118|119)$/
+const AMERICAN = /^1?([2-9]\d{2})([2-9]\d{2})\d{4}$/
+const SERVICE_CODE = /^[2-9]11$/
+const EXTRA_COST_AREAS: ReadonlySet<string> = new Set(["900", "500", "521", "522", "523", "524", "525", "526", "527", "528", "529", "533", "544", "566", "577", "588", "700", "710"])
+const EXTRA_COST_EXCHANGES: ReadonlySet<string> = new Set(["976"])
+const ISLAND_AREAS: ReadonlySet<string> = new Set([
+  "242", "246", "264", "268", "284", "345", "441", "473", "649", "658", "664", "670", "671", "684", "721", "758", "767", "784",
+  "809", "829", "849", "868", "869", "876",
+])
+const EXTRA_COST_ABROAD = /^(?:979|808|87[08]|88[1238]|44(?:70|87|9)|49(?:900|137)|43(?:90|93)|4190|3389|3989|34(?:80[367]|90[57])|3190)/
+
+export function kindOfNumber(given: string): Policy.NumberKind {
+  const digits = given.replace(/[\s().-]/g, "")
+  if (!/^\+?\d+$/.test(digits)) return "NotANumber"
+  const plain = digits.replace(/^\+/, "")
+  if (EMERGENCY.test(plain)) return "EmergencyNumber"
+  if (digits.startsWith("+") && !plain.startsWith("1")) {
+    if (!/^[2-9]\d{6,14}$/.test(plain)) return "NotANumber"
+    return EXTRA_COST_ABROAD.test(plain) ? "ExtraCostNumber" : "AbroadNumber"
+  }
+  const [, area = "", exchange = ""] = AMERICAN.exec(plain) ?? []
+  if (area === "" || SERVICE_CODE.test(area) || SERVICE_CODE.test(exchange)) return "NotANumber"
+  if (EXTRA_COST_AREAS.has(area) || EXTRA_COST_EXCHANGES.has(exchange)) return "ExtraCostNumber"
+  return ISLAND_AREAS.has(area) ? "AbroadNumber" : "OrdinaryNumber"
+}

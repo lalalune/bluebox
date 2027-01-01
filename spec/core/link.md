@@ -8,7 +8,7 @@ A link lets an online agent reach the Bluebox on your own computer through one w
 
 ### Dialing, voice copying and contacts never pass a link, and the rest is chosen on the person's own computer
 
-These are the permissions agents already ask Bluebox for. Voice lists, speaking, transcribing and practice calls start allowed. Preparing a call, talking in a live call and reading the safety settings pass only after the person allows them on their own computer. Seeing the state of a call goes with preparing calls, and ending a call goes with talking in one. Dialing a call, copying a voice and reading contacts never pass, whatever was allowed and whatever the safety settings say. So an online agent can never start a real call through a link. Only a command on the person's own computer can, and the safety settings there decide whether it asks first.
+These are the permissions agents already ask Bluebox for. Voice lists, speaking, transcribing and practice calls start allowed. Preparing a call, talking in a live call and reading the safety settings pass only after the person allows them on their own computer. Seeing the state of a call goes with preparing calls, and ending a call goes with talking in one. Dialing a call, copying a voice and reading contacts never pass, whatever was allowed and whatever the safety settings say. So an online agent can never start a real call through a link. Only the person, or an AI app that the person connected on their own computer, can.
 
 ```quint
 type Permission =

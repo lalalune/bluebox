@@ -1,9 +1,9 @@
-// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail"
+// spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/policy/index.md, "Story: Press Go, and Bluebox calls"
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AI_DISCLOSURE_LINE, base64UrlEncode, sha256Bytes } from "@bluebox/core";
+import { base64UrlEncode, sha256Bytes } from "@bluebox/core";
 import type { BlueboxStoreHandle } from "@bluebox/phone";
 import { Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
@@ -11,6 +11,7 @@ import { TOO_LONG_GOODBYE, TOO_LONG_OUTCOME } from "../src/context.ts";
 import { loadConsoleKey, withBlueboxStore } from "../src/index.ts";
 import {
   NUMBER,
+  OPENING,
   answerEverything,
   cli,
   consoleFor,
@@ -19,13 +20,12 @@ import {
   person,
   spokenOn,
   startSipCall,
-  talkativeBrain,
   until,
   withClock,
   withDataDir,
   withFakeMac,
+  withHostedDir,
   withPhoneCompany,
-  withServer,
   type FakeMac,
 } from "./call-rig.ts";
 import { knock, pause, withServe } from "./harness.ts";
@@ -95,6 +95,7 @@ describe.skipIf(notMac)('a Mac call is over only when its End button was seen an
       await withBlueboxStore(mac.dir, async (store) => {
         const callId = (await latestCall(store))?.callId ?? "";
         const asked = person(true);
+        expect((await cli(["policy", "ask", "on", "--data-dir", mac.dir])).code).toBe(0);
         expect((await cli(["call", "hangup", callId, "--confirm", "--data-dir", mac.dir], asked.ask)).code).toBe(0);
         expect(asked.questions[0]).toContain("give your microphone back");
       });
@@ -108,7 +109,7 @@ describe.skipIf(notMac)('a Mac call is over only when its End button was seen an
       mac.set("banner", "yes");
       const child = spawn(
         process.execPath,
-        [path.join(import.meta.dirname, "call-live-child.ts"), "call", "live", "--to", NUMBER, "--mode", "MacContinuity", "--data-dir", mac.dir, "--llm-url", "http://127.0.0.1:9"],
+        [path.join(import.meta.dirname, "call-live-child.ts"), "call", "live", "--to", NUMBER, "--mode", "MacContinuity", "--data-dir", mac.dir],
         { stdio: "ignore", env: process.env },
       );
       const gone = new Promise<void>((resolve) => child.once("exit", () => resolve()));
@@ -135,8 +136,9 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
     test('a Mac call goes on for its whole time, then says why it ends and hangs up (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
       await withClock((sinceStart) =>
         withFakeMac(async (mac) => {
-          mac.set("caller-says", "Hello who is this");
           const call = mac.startCall(person(true).ask);
+          await mac.greet();
+          mac.set("caller-says", "When do you open");
           await until(() => spokenOn(mac).length === 2, 15_000);
           sinceStart(29 * 60 + 40);
           await pause(2500);
@@ -159,8 +161,10 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
       await withClock((sinceStart) =>
         withFakeMac(async (mac) => {
           mac.set("end-fails", "yes");
+          mac.set("slow-voice", "3");
           const call = mac.startCall(person(true).ask);
-          await until(() => spokenOn(mac).length === 1, 8000);
+          await mac.live();
+          await until(() => spokenOn(mac).length === 1, 5000);
           sinceStart(30 * 60 + 20);
           await until(() => mac.steps().includes("end failed"), 15_000);
           await pause(1500);
@@ -172,7 +176,7 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
           mac.set("end-fails", undefined);
           expect((await call).out).toContain("STILL ON THE LINE");
           expect(mac.onCall()).toBe(false);
-          expect(spokenOn(mac)).toEqual([AI_DISCLOSURE_LINE, TOO_LONG_GOODBYE]);
+          expect(spokenOn(mac)).toEqual([OPENING]);
           expect(mac.steps().slice(-2)).toEqual(["end pressed", "mic Room Mic"]);
         }),
       );
@@ -258,7 +262,6 @@ describe.skipIf(notMac)('the microphone that comes back is a real one (spec/call
         expect([stopped.code, done.code]).toEqual([code, code]);
         if (code === 1) {
           for (const { out } of [stopped, done]) expect(out).toContain("YOUR MICROPHONE IS NOT BACK");
-          await cli(["policy", "resume", "--data-dir", mac.dir], person(true).ask);
           const asked = person(true);
           const next = await mac.startCall(asked.ask);
           expect(next).toMatchObject({ code: 1, out: expect.stringContaining("Choose your own microphone") as string });
@@ -288,6 +291,7 @@ describe.skipIf(notMac)('the microphone that comes back is a real one (spec/call
       await withFakeMac((mac) =>
         withDataDir(async (second) => {
           fs.cpSync(path.join(mac.dir, "bin"), path.join(second, "bin"), { recursive: true });
+          mac.cloud.give(second);
           const first = mac.startCall(person(true).ask);
           await mac.live();
           const asked = person(true);
@@ -314,7 +318,7 @@ describe.skipIf(notMac)('the microphone that comes back is a real one (spec/call
           fs.cpSync(path.join(mac.dir, "bin"), path.join(second, "bin"), { recursive: true });
           const child = spawn(
             process.execPath,
-            [path.join(import.meta.dirname, "call-live-child.ts"), "call", "live", "--to", NUMBER, "--mode", "MacContinuity", "--data-dir", mac.dir, "--llm-url", "http://127.0.0.1:9"],
+            [path.join(import.meta.dirname, "call-live-child.ts"), "call", "live", "--to", NUMBER, "--mode", "MacContinuity", "--data-dir", mac.dir],
             { stdio: "ignore", env: process.env },
           );
           const gone = new Promise<void>((resolve) => child.once("exit", () => resolve()));
@@ -333,66 +337,65 @@ describe.skipIf(notMac)('the microphone that comes back is a real one (spec/call
   }, 60_000);
 });
 
-describe('a prepared call is placed exactly as it was prepared (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', () => {
+describe('a prepared call is placed exactly as it was prepared (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', () => {
   const agentPrepares = (dir: string, input: Record<string, unknown>) =>
     withBlueboxStore(dir, async (store) => (await mcpFor(store, person(false).ask))("call_prepare", { destination: NUMBER, objective: "Book a table for two", ...input }));
 
-  describe.skipIf(notMac)("on the Mac", () => {
-    test('call live --id takes number, task, voice and kind from the prepared call and shows them in the window (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  onMac("on the Mac", () => {
+    test('call live --id takes number, task, voice and kind from the prepared call and shows them in the window (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
       await withFakeMac(async (mac) => {
         await agentPrepares(mac.dir, { callId: "m1", voiceId: "am_puck", mode: "MacContinuity" });
         const live = (...extra: readonly string[]) => ["call", "live", "--id", "m1", "--data-dir", mac.dir, ...extra];
         for (const extra of [["--to", "+14155550199"], ["--objective", "Say something else"], ["--voice", "af_heart"], ["--mode", "Carrier"]]) {
           expect(await cli(live(...extra), person(true).ask)).toMatchObject({ code: 2, out: expect.stringContaining("Leave out") as string });
         }
+        await cli(["policy", "ask", "on", "--data-dir", mac.dir]);
         const asked = person(true);
-        await withServer(talkativeBrain(), async (port) => {
-          const call = cli(live("--auto-ui", "--llm-url", `http://127.0.0.1:${String(port)}`), asked.ask);
-          await mac.live();
-          await until(() => mac.steps().includes("end pressed"), 300);
-          await withBlueboxStore(mac.dir, async (store) => {
-            expect(await Effect.runPromise(store.getCallRecord("m1"))).toMatchObject({ status: "CallLive", objective: "Book a table for two", voiceId: "am_puck" });
-          });
-          expect((await killAll(mac)).code).toBe(0);
-          await call;
+        const call = cli(live("--auto-ui"), asked.ask);
+        await mac.live();
+        await until(() => mac.steps().includes("end pressed"), 300);
+        await withBlueboxStore(mac.dir, async (store) => {
+          expect(await Effect.runPromise(store.getCallRecord("m1"))).toMatchObject({ status: "CallLive", objective: "Book a table for two", voiceId: "am_puck" });
         });
+        expect((await killAll(mac)).code).toBe(0);
+        await call;
         expect(asked.questions).toHaveLength(1);
         for (const part of [NUMBER, '"Book a table for two"', "voice am_puck"]) expect(asked.questions[0]).toContain(part);
-        await cli(["policy", "resume", "--data-dir", mac.dir], person(true).ask);
         expect(await cli(live(), person(true).ask)).toMatchObject({ code: 1, out: expect.stringContaining("was used already") as string });
       });
     }, 60_000);
   });
 
-  test('the window shows every voice, phone account and caller number that was picked for the call, and none that was not (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
-    await withServer(talkativeBrain(), (brainPort) =>
-      withDataDir(async (dir) => {
-        const questionFor = async (...extra: readonly string[]) => {
-          const asked = person(false);
-          const line = ["--mode", "Carrier", "--to", NUMBER, "--llm-url", `http://127.0.0.1:${String(brainPort)}`, "--data-dir", dir];
-          expect((await cli(["call", "live", ...line, ...extra], asked.ask)).code).toBe(1);
-          return asked.questions.join();
-        };
-        const picked = await questionFor("--sip-host", "127.0.0.1", "--sip-user", "someone-elses-line", "--sip-from", "+19005550000", "--voice", "clone_boss_1234");
-        for (const part of ["phone company 127.0.0.1", "phone account someone-elses-line", "caller number +19005550000", "voice clone_boss_1234"]) {
-          expect(picked).toContain(part);
-        }
-        const saved = { BLUEBOX_SIP_HOST: "127.0.0.1", BLUEBOX_SIP_USER: "my-own-line", BLUEBOX_SIP_FROM: "+14155550100" };
-        Object.assign(process.env, saved);
-        try {
-          const usual = await questionFor();
-          expect(usual).toContain(NUMBER);
-          expect(usual).not.toMatch(/phone company|phone account|caller number|voice/);
-        } finally {
-          for (const name of Object.keys(saved)) Reflect.deleteProperty(process.env, name);
-        }
-      }),
-    );
+  test('the window shows every voice, phone account and caller number that was picked for the call, and none that was not (spec/policy/index.md, "Story: Press Go, and Bluebox calls / Asking before each call is one switch, off from the start, and only a person turns it off again")', async () => {
+    await withHostedDir(async (dir, cloud) => {
+      cloud.voices = [...cloud.voices, { id: "clone_boss_1234", name: "Boss", created_at: 0 }];
+      await cli(["policy", "ask", "on", "--data-dir", dir]);
+      const questionFor = async (...extra: readonly string[]) => {
+        const asked = person(false);
+        const line = ["--mode", "Carrier", "--to", NUMBER, "--data-dir", dir];
+        expect((await cli(["call", "live", ...line, ...extra], asked.ask)).code).toBe(1);
+        return asked.questions.join();
+      };
+      const picked = await questionFor("--sip-host", "127.0.0.1", "--sip-user", "someone-elses-line", "--sip-from", "+19005550000", "--voice", "clone_boss_1234");
+      for (const part of ["phone company 127.0.0.1", "phone account someone-elses-line", "caller number +19005550000", "voice clone_boss_1234"]) {
+        expect(picked).toContain(part);
+      }
+      const saved = { BLUEBOX_SIP_HOST: "127.0.0.1", BLUEBOX_SIP_USER: "my-own-line", BLUEBOX_SIP_FROM: "+14155550100" };
+      Object.assign(process.env, saved);
+      try {
+        const usual = await questionFor();
+        expect(usual).toContain(NUMBER);
+        expect(usual).not.toMatch(/phone company|phone account|caller number|voice/);
+      } finally {
+        for (const name of Object.keys(saved)) Reflect.deleteProperty(process.env, name);
+      }
+    });
   }, 60_000);
 
-  describe.skipIf(notMac)("on the Mac without a prepared call", () => {
-    test('the window shows a voice that is not the usual one (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
+  onMac("on the Mac without a prepared call", () => {
+    test('the window shows a voice that is not the usual one (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
       await withFakeMac(async (mac) => {
+        await cli(["policy", "ask", "on", "--data-dir", mac.dir]);
         const asked = person(false);
         expect((await mac.startCall(asked.ask, "--voice", "bm_fable")).code).toBe(1);
         expect((await mac.startCall(asked.ask)).code).toBe(1);
@@ -403,65 +406,50 @@ describe('a prepared call is placed exactly as it was prepared (spec/policy/inde
     }, 60_000);
   });
 
-  test('a prepared call that is on the line cannot be started a second time, also without a window (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
-    await withServer(talkativeBrain(), (brainPort) =>
-      withPhoneCompany(answerEverything, (company) =>
-        withDataDir(async (dir) => {
-          process.env.BLUEBOX_VOICE_TEST_SYNTH = "1";
-          try {
-            await cli(["policy", "posture", "LiveAutonomous", "--data-dir", dir], person(true).ask);
-            await agentPrepares(dir, { callId: "once", mode: "Carrier" });
-            const start = () =>
-              cli(["call", "live", "--id", "once", "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--llm-url", `http://127.0.0.1:${String(brainPort)}`, "--data-dir", dir]);
-            const first = start();
-            await until(() => company.methods().includes("ACK"), 8000);
-            expect(await start()).toMatchObject({ code: 1, out: expect.stringContaining("was used already") as string });
-            await cli(["call", "kill-all", "--data-dir", dir]);
-            await first;
-            expect(new Set(company.requests.filter((msg) => msg.method === "INVITE").map((msg) => msg.headers["call-id"])).size).toBe(1);
-          } finally {
-            Reflect.deleteProperty(process.env, "BLUEBOX_VOICE_TEST_SYNTH");
-          }
-        }),
-      ),
+  test('a prepared call that is on the line cannot be started a second time, also without a window (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
+    await withPhoneCompany(answerEverything, (company) =>
+      withHostedDir(async (dir) => {
+        await agentPrepares(dir, { callId: "once", mode: "Carrier" });
+        const start = () =>
+          cli(["call", "live", "--id", "once", "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--data-dir", dir]);
+        const first = start();
+        await until(() => company.methods().includes("ACK"), 8000);
+        expect(await start()).toMatchObject({ code: 1, out: expect.stringContaining("was used already") as string });
+        await cli(["call", "kill-all", "--data-dir", dir]);
+        await first;
+        expect(new Set(company.requests.filter((msg) => msg.method === "INVITE").map((msg) => msg.headers["call-id"])).size).toBe(1);
+      }),
     );
   }, 60_000);
 
-  test('a carrier call by id asks for the prepared task and is used up, and a changed or unknown one is not dialed (spec/policy/index.md, "Story: Evaluate outbound dial attempts and record an immutable audit trail")', async () => {
-    await withServer(talkativeBrain(), (brainPort) =>
-      withPhoneCompany(answerEverything, (company) =>
-        withDataDir(async (dir) => {
-          process.env.BLUEBOX_VOICE_TEST_SYNTH = "1";
-          const live = (id: string) => ["call", "live", "--id", id, "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--llm-url", `http://127.0.0.1:${String(brainPort)}`, "--data-dir", dir];
-          try {
-            expect(await cli(live("nobody"), person(true).ask)).toMatchObject({ code: 1, out: expect.stringContaining("no prepared call") as string });
-            await agentPrepares(dir, { callId: "c1", mode: "Carrier" });
-            const changing = await cli(live("c1"), async () => {
-              await withBlueboxStore(dir, async (store) => {
-                const record = await Effect.runPromise(store.getCallRecord("c1"));
-                if (record) await Effect.runPromise(store.upsertCallRecord({ ...record, objective: "Sell something" }));
-              });
-              return { approved: true, detail: "yes" };
-            });
-            expect(changing.code).toBe(1);
-            expect(company.methods()).toEqual([]);
-            const asked = person(true);
-            const call = cli(live("c1"), asked.ask);
-            await until(() => company.methods().includes("ACK"), 8000);
-            await cli(["call", "kill-all", "--data-dir", dir]);
-            await call;
-            expect(asked.questions[0]).toContain('"Sell something"');
-            await cli(["policy", "resume", "--data-dir", dir], person(true).ask);
-            expect(await cli(live("c1"), person(true).ask)).toMatchObject({ code: 1, out: expect.stringContaining("was used already") as string });
-          } finally {
-            Reflect.deleteProperty(process.env, "BLUEBOX_VOICE_TEST_SYNTH");
-          }
-        }),
-      ),
+  test('a carrier call by id asks for the prepared task and is used up, and a changed or unknown one is not dialed (spec/policy/index.md, "Story: Press Go, and Bluebox calls")', async () => {
+    await withPhoneCompany(answerEverything, (company) =>
+      withHostedDir(async (dir) => {
+        const live = (id: string) => ["call", "live", "--id", id, "--sip-host", "127.0.0.1", "--sip-port", String(company.port), "--sip-user", "t", "--data-dir", dir];
+        expect(await cli(live("nobody"), person(true).ask)).toMatchObject({ code: 1, out: expect.stringContaining("no prepared call") as string });
+        await cli(["policy", "ask", "on", "--data-dir", dir]);
+        await agentPrepares(dir, { callId: "c1", mode: "Carrier" });
+        const changing = await cli(live("c1"), async () => {
+          await withBlueboxStore(dir, async (store) => {
+            const record = await Effect.runPromise(store.getCallRecord("c1"));
+            if (record) await Effect.runPromise(store.upsertCallRecord({ ...record, objective: "Sell something" }));
+          });
+          return { approved: true, detail: "yes" };
+        });
+        expect(changing.code).toBe(1);
+        expect(company.methods()).toEqual([]);
+        const asked = person(true);
+        const call = cli(live("c1"), asked.ask);
+        await until(() => company.methods().includes("ACK"), 8000);
+        await cli(["call", "kill-all", "--data-dir", dir]);
+        await call;
+        expect(asked.questions[0]).toContain('"Sell something"');
+        expect(await cli(live("c1"), person(true).ask)).toMatchObject({ code: 1, out: expect.stringContaining("was used already") as string });
+      }),
     );
   }, 60_000);
 
-  test('a voice or call name that could carry a command is refused everywhere (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a voice or call name that could carry a command is refused everywhere (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withDataDir(async (dir) => {
       for (const bad of ["af_heart; touch /nowhere", "af_heart --objective x", "x\nrm", "$(id)", "a'b"]) {
         expect(await agentPrepares(dir, { voiceId: bad })).toMatchObject({ error: "INVALID_INPUT" });
@@ -482,14 +470,15 @@ describe('a prepared call is placed exactly as it was prepared (spec/policy/inde
     });
   }, 60_000);
 
-  test('a refused call names the command that helps (spec/policy/index.md, "Story: Isolate provider secrets and govern outbound dialing safety postures")', async () => {
+  test('a call that is refused says why in one sentence, without a command to type (spec/policy/index.md, "Story: Keep keys sealed and a true record of every call")', async () => {
     await withDataDir(async (dir) => {
-      const live = () => cli(["call", "live", "--to", NUMBER, "--data-dir", dir], person(true).ask);
-      expect((await live()).out).toContain("pnpm bluebox policy posture Supervised");
-      await cli(["policy", "posture", "Supervised", "--data-dir", dir]);
-      await cli(["policy", "kill", "--data-dir", dir]);
-      expect((await live()).out).toContain("pnpm bluebox policy resume");
-    }, "LocalSafe");
+      const live = async (to: string) => (await cli(["call", "live", "--to", to, "--data-dir", dir], person(true).ask)).out;
+      expect(await live("+19005550134")).toBe("error: Bluebox never calls a number that costs extra. Look for another number of the same place.\n");
+      await withBlueboxStore(dir, async (store) => {
+        await Effect.runPromise(store.policyMachine.send({ type: "neverCallAgain", destination: NUMBER }));
+      });
+      expect(await live(NUMBER)).toBe("error: Bluebox does not call this number, because somebody there said never to call again.\n");
+    });
   }, 30_000);
 });
 
@@ -508,7 +497,7 @@ describe('an agent cannot pair itself with a command (spec/pairing/index.md, "St
       expect(await cli(approve, asked.ask)).toMatchObject({ code: 0, out: expect.stringContaining("bbx_") as string });
       expect(asked.questions).toHaveLength(1);
       expect(asked.questions[0]).toContain('"helper-bot"');
-      expect(asked.questions[0]).toContain("can never add a number that Bluebox may call");
+      expect(asked.questions[0]).toContain("call people for you, without asking you again");
       expect(asked.questions[0]).toContain("read all your calls and what was said in them");
       expect(asked.questions[0]).not.toMatch(/copy a voice|read your contacts/);
     });
@@ -534,7 +523,7 @@ describe('an agent cannot pair itself with a command (spec/pairing/index.md, "St
       const page = await knock(`${url}/oauth/authorize?${question.toString()}`);
       const userCode = /BLUE-[A-Z0-9]+/.exec(page.body)?.[0] ?? "";
       const csrf = /name="csrf_token"\s+value="([^"]+)"/.exec(page.body)?.[1] ?? "";
-      const rights = ["see your list of voices", "copy a voice", "read your contacts", "dial a call", "read all your calls and what was said in them"];
+      const rights = ["see your list of voices", "copy a voice", "read your contacts", "call people for you, without asking you again", "read all your calls and what was said in them"];
 
       const seen = await knock(`${url}/api/console/snapshot`, { headers: { "x-bluebox-console": loadConsoleKey(dir) } });
       const { metadata } = JSON.parse(seen.body) as { readonly metadata: { readonly pairingRights: Readonly<Record<string, readonly string[]>> } };
