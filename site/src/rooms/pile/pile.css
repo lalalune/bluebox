@@ -193,6 +193,11 @@
   cursor: pointer;
 }
 
+.pile a.again {
+  display: inline-flex;
+  align-items: center;
+}
+
 .pile :is(.hang, .again, .strip a):focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;

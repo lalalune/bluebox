@@ -278,9 +278,12 @@ function Closed({ money, hasOwn }: { readonly money: WalletView; readonly hasOwn
       <StepTitle>Pick a plan to start typing</StepTitle>
       <p>{hasOwn ? "Your voice is ready. With a plan it says anything you type." : "With a plan, a ready voice says anything you type. You can also make a copy of your own."}</p>
       {Plans.aboutMinutes(Math.max(0, money.left)) === 0 ? null : <p>You still have {aboutMinutes(money.left)}. They wait for you and work again when you have a plan.</p>}
-      <div>
+      <div className="flex flex-wrap gap-2">
         <LinkButton href="/plans" strong size="lg">
           See the plans
+        </LinkButton>
+        <LinkButton href="/dashboard" size="lg">
+          Make a call
         </LinkButton>
       </div>
     </Panel>

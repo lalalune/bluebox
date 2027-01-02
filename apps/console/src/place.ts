@@ -64,10 +64,6 @@ export function takesNewPeople({ offer }: Pick<Surroundings, "offer">): boolean 
 
 export const surroundings = createResource(NOT_KNOWN_YET, lookAround);
 
-export function placeForNow(): Place {
-  return placeOf(false, false, isKnownPublicAddress(window.location.hostname.toLowerCase()));
-}
-
 export function hostedAddress(): string | undefined {
   const raw: unknown = import.meta.env.VITE_BLUEBOX_HOSTED_URL;
   return typeof raw === "string" && URL.canParse(raw) && new URL(raw).protocol === "https:" ? new URL(raw).origin : undefined;

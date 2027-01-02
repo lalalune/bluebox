@@ -12,7 +12,7 @@ The same built pages are served in three places: by `bluebox serve` on a person'
 
 ### Only the hosted service sells, and a copy on my own computer never calls it
 
-The first page offers the hosted service. How to run Bluebox yourself is on the page for developers. A copy on a person's own computer shows no buying button and makes no request to the hosted service. It links to a person's account there in two cases only: a [call](./calls.md) needs a key, a voice, a plan or money that is missing, or the free call was used. The public site shows the prices and at most one link to the hosted service, and only when that address was given when the site was built. Buying buttons appear only on the hosted service, and only for what it offers right now.
+The first page offers the hosted service. How to run Bluebox yourself is on the page for developers. On the hosted service these pages, the prices and the page about calls from one's own phone lead a person to the calls that the service places itself first, and name the program for the Mac as the other way. A copy on a person's own computer shows no buying button and makes no request to the hosted service. It links to a person's account there in two cases only: a [call](./calls.md) needs a key, a voice, a plan or money that is missing, or the free call was used. The public site shows the prices and at most one link to the hosted service, and only when that address was given when the site was built. Buying buttons appear only on the hosted service, and only for what it offers right now.
 
 ```quint
 type Place = OwnComputer | PublicSite | HostedService
@@ -62,7 +62,7 @@ pure def lawARunningBlueboxIsAlwaysOnesOwn(offerAnswers: bool, knownPublicAddres
 
 ### One thing is asked at a time, and payment is asked only after the voice was heard
 
-First the person signs in with an email address, because a copied voice belongs to somebody. Then the page shows a sentence to read out loud and a short friendly text after it. The microphone is on only while a recording runs. A microphone can need a moment to start, so the page asks to read only once sound arrives, and its clock counts only what was recorded. The recording stays in the browser until the person has listened to it, ticked that it is their own voice and that they are 18 or older, and pressed the button. Then the page plays one fixed sentence in the new voice. Only after that it asks for a plan. A person whose plan is already open goes on to typing.
+First the person signs in with an email address, because a copied voice belongs to somebody. Then the page shows a sentence to read out loud and a short friendly text after it. The microphone is on only while a recording runs. A microphone can need a moment to start, so the page asks to read only once sound arrives, and its clock counts only what was recorded. The recording stays in the browser until the person has listened to it, ticked that it is their own voice and that they are 18 or older, and pressed the button. Then the page plays one fixed sentence in the new voice. Only after that it asks for a plan. A person whose plan is already open goes on to use the voice: to call with it first, or to type.
 
 When the words were not heard, the person can read the same ones again or ask for other words. After the second time the page says kindly that this is hard for some voices, and that a ready voice can speak, too.
 
@@ -104,7 +104,7 @@ pure def lawNoRecordingLeavesWithoutAYes(listened: bool, sending: bool): bool =
 
 ### A ready voice can speak at once, and nobody has to make a voice first
 
-The page for typing offers the person's own voices and the ready voices of the service, each with a line that says how it sounds. The one that speaks when nobody picks is chosen already: the newest own voice, else the first ready one. So a plan is enough to begin. The price page asks a signed-in person for nothing else, and sends everybody else to sign in and back. Only when the service has no ready voice does a person have to make their own first.
+The page for typing offers the person's own voices and the ready voices of the service, each with a line that says how it sounds. The one that speaks when nobody picks is chosen already: the newest own voice, else the first ready one. So a plan is enough to begin. The way to this page is on the page My voice, and the menu of a signed-in person has the same three things on every screen: Calls, My voice and Account. The price page asks a signed-in person for nothing else, and sends everybody else to sign in and back. Only when the service has no ready voice does a person have to make their own first.
 
 ```quint
 type FirstVoice = OwnVoiceSpeaks | ReadyVoiceSpeaks | MakesOneFirst

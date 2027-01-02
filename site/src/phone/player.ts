@@ -1,12 +1,11 @@
 import { atOnce } from "../atonce.ts";
-import { myPlace } from "../line.ts";
 import { KEYS } from "../pages.ts";
 import type { Stand } from "../room.ts";
 import { sound as house } from "../sound.ts";
 import type { Box, Place, Pool } from "./pool.ts";
 import { setPoster, sizeOf } from "./poster.ts";
 import { pour } from "./pour.ts";
-import { IN_LINE, type Beat, type Scene, type World } from "./scenes.ts";
+import { type Beat, type Scene, type World } from "./scenes.ts";
 import { makeSound, notesOf, type Sound } from "./sound.ts";
 
 const wait = (seconds: number) => new Promise<void>((done) => setTimeout(done, seconds * 1000));
@@ -231,8 +230,7 @@ export class Player {
     return live();
   }
 
-  show(wanted: Scene, key: string, quickly?: boolean) {
-    const scene = wanted.form && myPlace() !== "" ? IN_LINE : wanted;
+  show(scene: Scene, key: string, quickly?: boolean) {
     this.page = { scene, key, next: 0 };
     void this.run(scene, key, quickly);
   }

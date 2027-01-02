@@ -2,6 +2,7 @@
 import { Plans, type OfferView, type WalletView } from "@bluebox/core";
 import { Alert } from "@repo/ui";
 import { useState } from "react";
+import { aboutCallMinutes } from "../calls/minutes.ts";
 import { Panel } from "../components/shared.tsx";
 import type { PageProps } from "../pages.ts";
 import { createResource, useResource } from "../resource.ts";
@@ -161,9 +162,14 @@ function Welcome({ money }: { readonly money: WalletView }) {
       <p role="status" className="text-2xl font-semibold tracking-tight">
         You&apos;re in.
       </p>
-      <p>Thank you. You have {aboutMinutes(money.left)} of speech. Some payments take a few days to arrive.</p>
-      <div>
-        <LinkButton href="/create" strong size="lg">
+      <p>
+        Thank you. You have {aboutCallMinutes(money.left)}, or {aboutMinutes(money.left)} of typed speech. Some payments take a few days to arrive.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <LinkButton href="/dashboard" strong size="lg">
+          Make a call
+        </LinkButton>
+        <LinkButton href="/create" size="lg">
           Type something
         </LinkButton>
       </div>

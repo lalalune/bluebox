@@ -171,7 +171,7 @@ function FirstCall({ here, isUsed }: { readonly here: Surroundings; readonly isU
   return (
     <p className="text-xl font-medium text-pretty">
       {isUsed ? `Your free call is used. Calls go on ${STARTS_FROM.toLowerCase()}.` : firstCallWords(here.offer)}
-      {isThere ? " No card needed for the first one." : null} {isThere && here.place === "HostedService" ? <a href="/calls?to=start">Make my first call</a> : null}
+      {isThere ? " No card needed for the first one." : null} {isThere && here.place === "HostedService" ? <a href="/dashboard">Make my first call</a> : null}
     </p>
   );
 }
@@ -271,7 +271,8 @@ export default function PlansPage({ address }: PageProps) {
           {here.offer === null ? "only so much each day" : `${dollars(here.offer.dayLimit)} a day`}. When that is reached, new work waits for the next day. It starts at {newDayWords()} your time.
         </Question>
         <Question ask="Can I run it myself?">
-          The program for your Mac is open source and free. It uses the voice you make here. How that works is on the page <a href="/developers">for developers</a>.
+          You don&apos;t have to: Bluebox calls for you here, from its own number. To call from your own number, the program for your Mac is open source and free.
+          It uses the voice you make here. How that works is on the page <a href="/developers">for developers</a>.
         </Question>
       </section>
     </Page>

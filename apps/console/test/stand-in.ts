@@ -3,12 +3,13 @@ import {
   CLOUD_ITEMS,
   CLOUD_LIMITS,
   CLOUD_METERS,
-  CLOUD_OWN_VOICE,
   CLOUD_REFUSALS,
+  CLOUD_VOICE_CONSENT,
   CLOUD_WORDS_VERSION,
   Links,
   MAC_PROOF,
   Plans,
+  base64Encode,
   VOICE_SCRIPT,
   type AccountView,
   type AskView,
@@ -48,6 +49,8 @@ const READY: readonly ReadyVoiceView[] = [
   { id: "ready_skylar", name: "Skylar", line: "Warm and friendly, an American woman" },
   { id: "ready_archie", name: "Archie", line: "Calm and steady, a British man" },
 ];
+
+const TRIAL_TURN_SECONDS = 40;
 
 function refuse(refused: RefusalCode, why?: string): Refused {
   return why === undefined ? { refused } : { refused, why };
@@ -125,6 +128,7 @@ export class StandIn {
     speakingOpen: true,
     listeningOpen: false,
     freeOpen: false,
+    callsOpen: true,
     dayTotal: 1_230_000,
     dayLimit: 200_000_000,
     free: { limit: 10_000_000, spent: 0, running: 0, calls: 0 },
@@ -151,7 +155,6 @@ export class StandIn {
       missing: [],
     },
   };
-  calls: CallsView = { open: true, freeSeconds: 900, paidSeconds: 0, voiceCopy: null, voices: [...CLOUD_VOICES], calls: [] };
   ask: AskView = {
     id: "ask_1",
     agentName: "Travel helper",
@@ -359,9 +362,22 @@ export class StandIn {
     };
   }
 
-  #codes = 0;
-
   readonly #handlers: Handlers = {
+    "GET /api/cloud/calls": () => this.calls,
+    "POST /api/cloud/calls": ({ to, task, voice }) => {
+      const number = `+1${to.replace(/\D/g, "").slice(-10)}`;
+      if (!this.calls.open) return refuse("NOT_OPEN");
+      if (to.replace(/\D/g, "").length < 10) return refuse("NUMBER_REFUSED");
+      if (this.calls.calls.some(({ status }) => status === "ringing")) return refuse("CALL_RUNNING");
+      const speaks = this.calls.voices.find(({ id }) => id === voice);
+      if (speaks === undefined) return refuse("NOT_FOUND", "This voice is not there any more. Pick another one.");
+      if (speaks.needsPlan) return refuse("NO_PLAN", "Your own voice needs a plan. The free call speaks with a ready voice.");
+      if (this.calls.freeSeconds + this.calls.paidSeconds < Plans.shortestCallSeconds) return refuse("NO_CALL_TIME");
+      const call: CallsView["calls"][number] = { id: this.#id("call"), number, task, voice, voiceName: speaks.name, status: "ringing", seconds: 0, freeSeconds: 0, charged: 0, result: "", createdAt: NOW, recorded: false, turns: [] };
+      this.calls = { ...this.calls, calls: [call, ...this.calls.calls] };
+      return this.calls;
+    },
+    "POST /api/cloud/calls/:id/end": (_, { id }) => this.endCall(id, 0, "You ended the call."),
     "GET /api/cloud/offer": () => this.offer(),
     "POST /api/cloud/codes": ({ email }) => {
       this.#email = email;
@@ -516,22 +532,6 @@ export class StandIn {
       return this.wallet;
     },
     "POST /api/cloud/portal": () => ({ url: `${this.origin}/stand-in/stripe?portal=1` }),
-    "GET /api/cloud/calls": () => this.calls,
-    "POST /api/cloud/calls": ({ to, task, voice }) => {
-      const number = `+1${to.replace(/\D/g, "").replace(/^1/, "")}`;
-      if (!this.calls.open) return refuse("NOT_OPEN");
-      if (!/^\+1[2-9]\d{9}$/.test(number)) return refuse("NUMBER_REFUSED");
-      if (this.calls.calls.some(({ status }) => status === "ringing")) return refuse("CALL_RUNNING");
-      if (this.calls.freeSeconds < 60) return refuse("NO_CALL_TIME");
-      const call = { id: this.#id("call"), number, task, voice, status: "ringing", seconds: 0, freeSeconds: 0, charged: 0, result: "", createdAt: NOW, recorded: false, turns: [] } as const;
-      this.calls = { ...this.calls, calls: [call, ...this.calls.calls] };
-      return this.calls;
-    },
-    "POST /api/cloud/calls/:id/end": (_, { id }) => this.endCall(id, 0, "You ended the call."),
-    "DELETE /api/cloud/voice": () => {
-      this.calls = { ...this.calls, voiceCopy: null, voices: [...CLOUD_VOICES] };
-      return this.calls;
-    },
     "GET /api/cloud/desk": () => this.desk,
     "POST /api/cloud/desk/switch": ({ name, on }) => {
       this.desk = { ...this.desk, [name]: on };
@@ -581,6 +581,28 @@ export class StandIn {
   };
   #passkeyOwner: AccountView | null = null;
 
+  #calls: Omit<CallsView, "voices" | "paidSeconds"> = { open: true, freeSeconds: Plans.freeCallSeconds, calls: [] };
+
+  get calls(): CallsView {
+    const pays = this.viewVoices().maySpeak;
+    return {
+      ...this.#calls,
+      paidSeconds: pays ? Math.floor(this.wallet.left / Plans.unitPriceMicros("CallSeconds")) : 0,
+      voices: [
+        ...this.voices.map(({ id, name }) => ({ id, name, own: true, needsPlan: !pays })),
+        ...this.ready.map(({ id, name }) => ({ id, name, own: false, needsPlan: false })),
+      ],
+    };
+  }
+
+  set calls(next: Omit<CallsView, "voices" | "paidSeconds">) {
+    this.#calls = next;
+  }
+
+  micHears = `${CLOUD_VOICE_CONSENT} And now I keep talking.`;
+  copySays = "This is a stand-in. The real service answers in a copy of your voice.";
+  demoSecondsLeft = 0;
+
   endCall(id: string, seconds: number, result: string): CallsView {
     this.calls = {
       ...this.calls,
@@ -602,21 +624,23 @@ export class StandIn {
     return this.calls;
   }
 
-  micHears = `${CLOUD_VOICE_CONSENT} And now I keep talking.`;
-  copySays = "This is a stand-in. The real service answers in a copy of your voice.";
-  demoSecondsLeft = 0;
-
-  #demo(pathname: string): Response {
-    const refuse = (code: "NO_CONSENT" | "DEMO_OVER") => Response.json({ error: code, message: CLOUD_REFUSALS[code].message }, { status: CLOUD_REFUSALS[code].status });
+  async #hosted(request: Request, pathname: string): Promise<Refused | Response | undefined> {
+    const heard = /^\/api\/cloud\/calls\/([^/]+)\/recording$/.exec(pathname)?.[1];
+    if (request.method === "GET" && heard !== undefined) {
+      const mine = this.signedIn !== null && this.calls.calls.some(({ id, recorded }) => id === heard && recorded);
+      return mine ? new Response(wav(hum(1)), { headers: { "content-type": "audio/wav" } }) : refuse("NOT_FOUND");
+    }
+    if (request.method !== "POST" || !pathname.startsWith("/api/cloud/demo")) return undefined;
+    if (request.headers.get("x-bluebox") !== "1") return refuse("NOT_ALLOWED");
     if (pathname === "/api/cloud/demo") {
       if (!Plans.mayStartDemo(this.micHears.includes(CLOUD_VOICE_CONSENT), 0, 0)) return refuse("NO_CONSENT");
       this.demoSecondsLeft = Plans.demoSeconds;
-      const made: DemoView = { id: "demo_1", secondsLeft: this.demoSecondsLeft };
+      const made: DemoView = { id: "demo_1", said: "Hey, what's up? Does this sound alright?", sound: base64Encode(new Uint8Array(await wav(hum(1)).arrayBuffer())), secondsLeft: this.demoSecondsLeft };
       return Response.json(made);
     }
     if (this.demoSecondsLeft <= 0) return refuse("DEMO_OVER");
     this.demoSecondsLeft -= TRIAL_TURN_SECONDS;
-    const answer: DemoAnswerView = { heard: this.micHears, said: this.copySays, sound: base64Encode(QUIET_SOUND), secondsLeft: this.demoSecondsLeft };
+    const answer: DemoAnswerView = { heard: this.micHears, said: this.copySays, sound: base64Encode(new Uint8Array(await wav(hum(1)).arrayBuffer())), secondsLeft: this.demoSecondsLeft };
     return Response.json(answer);
   }
 
@@ -632,7 +656,7 @@ export class StandIn {
     const { pathname } = new URL(request.url);
     if (!pathname.startsWith("/api/cloud/")) return undefined;
     this.seen.push(`${request.method} ${pathname}`);
-    const sound = await this.#sound(request, pathname);
+    const sound = (await this.#sound(request, pathname)) ?? (await this.#hosted(request, pathname));
     if (sound !== undefined) return sound instanceof Response ? sound : refusal(sound);
     for (const [name, handler] of Object.entries(this.#handlers)) {
       const [method, pattern = ""] = name.split(" ");

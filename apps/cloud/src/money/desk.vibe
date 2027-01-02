@@ -21,6 +21,7 @@ const SWITCH_COLUMNS: Readonly<Record<DeskSwitch, string>> = {
   speakingOpen: "speaking_open",
   listeningOpen: "listening_open",
   freeOpen: "free_open",
+  callsOpen: "calls_open",
 }
 
 const MOST_HELD_SHOWN = 100
@@ -127,6 +128,7 @@ export effect function deskView(env: Env, now: number): DeskView!! {
     speakingOpen: desk.speakingOpen,
     listeningOpen: desk.listeningOpen,
     freeOpen: desk.freeOpen,
+    callsOpen: desk.callsOpen,
     free: { limit: desk.freeLimit, ...(try freeOn(db, now)) },
     dayTotal: desk.day === dayOf(now) ? desk.dayTotal : 0,
     dayLimit: desk.dayLimit,

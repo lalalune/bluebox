@@ -24,7 +24,6 @@ export const WORLDS = {
   fax: { look: liquid("#9ea19c", "#eceee9", "#ffffff", 0.5, 0.7), ink: "#1b1d1a", under: "#f2f3ef", dark: false },
   night: { look: liquid("#000004", "#070b24", "#5e74c9", 1.3, 0.35), ink: "#aab6e8", under: "#05081c", dark: true },
   milk: { look: liquid("#b9c0cf", "#ffffff", "#ffffff", 1, 0.9), ink: "#060a1a", under: "#ffffff", dark: false },
-  bright: { look: liquid("#0019b8", "#2458ff", "#c6d8ff", 1, 0.75), ink: "#ffffff", under: "#0a35e6", dark: true },
 } satisfies Record<string, World>;
 
 export interface Picture {
@@ -63,12 +62,11 @@ export interface Scene {
   readonly world: World;
   readonly beats: readonly Beat[];
   readonly note: Note;
-  readonly form?: boolean;
   readonly get?: string;
   readonly again?: readonly Scene[];
 }
 
-const { blue, call, sale, office, gym, five, fax, night, milk, bright } = WORLDS;
+const { blue, call, sale, office, gym, five, fax, night, milk } = WORLDS;
 const FACE: Picture = { src: DAVE, wide: 960, tall: 720, pin: { at: [380, 291], key: [0, 1], per: 130, by: "column" } };
 const SALE: Picture = { src: "/dave/commercial.jpg", wide: 960, tall: 720, narrow: "always" };
 const TAPE: Move = { what: "tape", from: 0.9, to: 0.3, in: 0.7 };
@@ -76,7 +74,7 @@ const WORN: Move = { what: "tape", from: 0.3, to: 0.3, in: 0.1 };
 const CHEWS: Move = { what: "jaw", to: 0.8, in: 2.2, after: 0.9, how: "chew" };
 const joke = (world: World, l: string, r: string, note: Note, more: Partial<Beat> = {}): Scene => ({ world, beats: [{ l, r, ...more }], note });
 
-const WELCOME = ["Your call is important to somebody else now.", "Bluebox is an AI that makes your phone calls, from your own number."] as const;
+const WELCOME = ["Your call is important to somebody else now.", "Bluebox makes your phone calls in your own voice, from your own number."] as const;
 
 export const MENU: Scene = {
   world: blue,
@@ -115,17 +113,16 @@ export const LEAVING: Readonly<Record<string, Scene>> = {
 
 const PRICE: Beat = { loud: 1.25, l: "FROM $9\nA MONTH", r: "ABOUT 7¢\nA MINUTE", both: "FROM $9\nA MONTH.\nABOUT 7¢\nA MINUTE.", picture: SALE, aloud: "From $9 a month, and about 7 cents a call minute. Planned prices." };
 const FREE: Beat = { l: "YOUR\nFIRST CALL\nIS FREE.", r: "THEN\nFROM $9\nA MONTH.", both: "YOUR FIRST CALL\nIS FREE. THEN FROM\n$9 A MONTH.", aloud: FIRST_CALL.join(" ") };
-const NEEDS: Note = ["Needs an iPhone, and a Mac with an Apple chip.", "Planned price. In the US first. Not open yet."];
 const LEGAL = [["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
 const HOW_FREE = ["First call: at most 3 minutes, no card", "/for/your-first-call"] as const;
 
 export const SHORT: Readonly<Record<string, Scene>> = {
   "/prices": {
     world: sale,
-    get: "Not open yet",
+    get: "An email and a code",
     note: ["About 7 cents a minute. What is left never expires. Dave did.", "Planned prices. Also $19 and $39, for people with more problems.", HOW_FREE],
     beats: [{ ...PRICE, moves: [TAPE], stay: 3.6 }, { l: "BUT WAIT.", r: "THE FIRST\nONE IS\nFREE.", stay: 2.4, picture: SALE, moves: [TAPE] }, { ...FREE, picture: SALE, moves: [WORN] }],
-    again: [{ ...joke(sale, "STILL", "$9.", ["We checked.", "Planned prices. They were planned last time, too."], { picture: SALE, moves: [TAPE] }), get: "Not open yet" }],
+    again: [{ ...joke(sale, "STILL", "$9.", ["We checked.", "Planned prices. They were planned last time, too."], { picture: SALE, moves: [TAPE] }), get: "An email and a code" }],
   },
   "/how": {
     world: call,
@@ -135,7 +132,7 @@ export const SHORT: Readonly<Record<string, Scene>> = {
   },
   "/truth": {
     world: milk,
-    note: ["It can't wait on hold, press menu keys or pick up yet. We know.", "It is not open yet.", ...LEGAL],
+    note: ["It can't wait on hold, press menu keys or pick up yet. We know.", "It works in the US only, and in English only.", ...LEGAL],
     beats: [
       { l: "IT IS\nAN AI.", r: "IT SAYS\nSO FIRST.", both: "IT IS AN AI.\nIT SAYS SO\nFIRST.", stay: 2.8 },
       { l: "IT CAN'T\nHOLD.", r: "YET. DAVE\nCAN.", both: "IT CAN'T HOLD.\nYET. DAVE CAN." },
@@ -147,7 +144,7 @@ export const SHORT: Readonly<Record<string, Scene>> = {
   },
   "/help": {
     world: night,
-    note: ["Nothing is open yet, so nothing is broken yet.", "The AI is up, though. Press 1."],
+    note: ["Humans sleep. That is why there is an AI.", "It is up. Press 1."],
     beats: [{ l: "THERE IS\nONE.", r: "THEY ARE\nASLEEP.", both: "THERE IS ONE.\nTHEY ARE\nASLEEP.", noise: "snore" }],
     again: [joke(night, "FIVE MORE", "MINUTES.", ["That was at seven.", "The AI is up, though. Press 1."], { noise: "snore" })],
   },
@@ -164,26 +161,6 @@ export const SHORT: Readonly<Record<string, Scene>> = {
       { world: gym, note: ["He says hi.", "Next time, send us."], beats: [{ l: "KYLE'S\nMOTHER?", r: "PROUD\nOF KYLE.", who: ["You", "His mother"] }] },
     ],
   },
-  "/get": {
-    world: bright,
-    form: true,
-    note: NEEDS,
-    beats: [FREE],
-    again: [
-      { world: bright, form: true, note: NEEDS, beats: [{ l: "PLEASE", r: "HOLD.", stay: 1.3 }, { l: "JUST", r: "KIDDING." }] },
-      { ...joke(bright, "YOUR EMAIL", "FIRST.", ["Then the pound key.", "We know how phones work."], { noise: "busy" }), form: true },
-      { ...joke(gym, "KYLE WOULD\nHAVE", "SOLD YOU\nONE.", ["Kyle is good at this.", "We only have a line."], { noise: "busy" }), form: true },
-      { world: bright, form: true, beats: [FREE], note: NEEDS },
-    ],
-  },
-};
-
-export const IN_LINE: Scene = {
-  world: bright,
-  form: true,
-  note: ["No hold music. We promise.", "Until then, press 1 and hear it deal with Kyle."],
-  beats: [{ loud: 9, l: "YOU ARE\nIN LINE.", r: "RIGHT\nBEHIND\nDAVE.", both: "YOU ARE IN LINE.\nRIGHT BEHIND\nDAVE." }],
-  again: [{ ...joke(call, "GO", "OUTSIDE.", ["It is still there.", "We will write."]), form: true }],
 };
 
 export const LOST: Scene = {

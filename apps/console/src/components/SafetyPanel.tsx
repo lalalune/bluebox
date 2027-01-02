@@ -2,7 +2,6 @@ import { Policy, formatPhoneDisplay, normalizePhoneNumber, type ConsoleSnapshot 
 import { Button, Card, CardTitle, Checkbox, Input, Label, cn } from "@repo/ui";
 import { useState, type FormEvent } from "react";
 import type { ConsoleActions } from "../useConsole.ts";
-import { phoneHint } from "./phone-hint.ts";
 
 function NumberLine({ destination, action, onPress }: { readonly destination: string; readonly action: string; readonly onPress: () => void }) {
   return (

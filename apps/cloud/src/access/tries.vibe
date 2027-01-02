@@ -1,6 +1,6 @@
 // spec/cloud/access.md, "Story: Open an account and keep my keys to myself"
 import type { D1Database } from "@cloudflare/workers-types"
-import { sha256Hex } from "@bluebox/core"
+import { Plans, sha256Hex } from "@bluebox/core"
 import { lettersADay, lettersToNewPeopleADay } from "../../gen/cloud__access.ts"
 import { findsADay, houseFindsADay, wishesADay } from "../../gen/cloud__find.ts"
 import { addsADay, asksADay } from "../../gen/cloud__never.ts"
@@ -46,6 +46,8 @@ const MOST_TRIES = {
   "line-leave": { seconds: HOUR, most: 30 },
   "never-ask": { seconds: DAY, most: asksADay },
   "never-add": { seconds: DAY, most: addsADay },
+  "demo-visitor": { seconds: DAY, most: Plans.demosPerVisitorEachDay },
+  "demo-day": { seconds: DAY, most: Plans.demosPerDay },
 } as const
 
 type Kind = keyof typeof MOST_TRIES

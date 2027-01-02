@@ -1,4 +1,4 @@
-// spec/console/calls.md, "Story: Call somebody from my own phone / The answer is the headline, and "Got it" needs a sentence of the other side"
+// spec/console/calls.md, "Story: Call somebody from my own phone / The answer is the headline, and a good one needs a sentence of the other side"
 import Foundation
 import UserNotifications
 

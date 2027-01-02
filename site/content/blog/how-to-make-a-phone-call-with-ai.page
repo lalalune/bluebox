@@ -7,7 +7,7 @@ description: Pick an app, write who and what, check the number, press call. Whic
 h1: How to make a phone call with AI.
 lead: Four steps. The hardest one is admitting that you don't want to make the call.
 card: Who can call for you today, and whose number they see.
-weMakeIt: We make Bluebox, the last row. It is not open yet, so this page sends you to others.
+weMakeIt: We make Bluebox, the last row. The other rows are not ours.
 freshDays: 14
 next: /blog/can-chatgpt-call-a-shop, /blog/whose-number, /blog/will-they-hang-up, /blog/calls-to-make-yourself
 updated: 2026-12-31
@@ -47,7 +47,7 @@ Leave out card numbers, passwords, your date of birth and everything about your 
 | To ask from inside ChatGPT or Claude | Telebee{{^telebee}} | A US or Canadian number that comes with the plan | {{telebee-price}}, after a free trial |
 | To pay per call, without a plan | CallForMe{{^callforme}} | Not stated | {{callforme-price}} |
 | To use what you already pay for | Grok Bot or Muse | Grok: a temporary number, or yours after you verify it{{^grok-number}}. Muse: a Meta number{{^muse-help}} | Grok from {{grok-price}}, Muse from {{muse}} |
-| Your own iPhone to dial while your Mac talks | Bluebox, ours | Your number | Not open yet. Planned: the first call is free, up to 3 minutes, no card. Then from {{starter}} a month |
+| Your own iPhone to dial while your Mac talks | Bluebox, ours | Your number | Planned: the first call is free, up to 3 minutes, no card. Then from {{starter}} a month |
 
 "Not stated" means that we did not find it on their pages. It does not mean no. Mitra, Dropcall, OpenCall, Genspark, DialMCP and CALL-E call, too. They stand in [the table about whose number they show](/blog/whose-number).
 
@@ -69,7 +69,6 @@ Not by itself, for most people. In December 2026 OpenAI was testing it with a sm
 
 We make it, so you should hear this from us. Take something else if:
 
-- **You need the call today.** Bluebox is not open yet. All you can do is [get in line](/get).
 - **You have no iPhone, or no Mac with an Apple chip.** It needs both.
 - **The call goes outside the US, or is not in English.** We start with the US and with English.
 - **There will be hold music, a phone menu or a voicemail.** We are working on all three. No real call has shown them yet, so we don't promise them.

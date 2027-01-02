@@ -1,4 +1,4 @@
-// spec/mac/index.md, "Story: Get this Mac ready without Terminal / How the app sees each step"
+// spec/mac/index.md, "Story: Get this Mac ready without Terminal / One step is open at a time"
 import AVFoundation
 import AppKit
 import BlueboxKit

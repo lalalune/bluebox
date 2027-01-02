@@ -89,7 +89,7 @@ private func answer(_ json: String) throws -> WishAnswer { try readWishAnswer(Da
     }
 }
 
-// spec/console/calls.md, "Story: Call somebody from my own phone / The answer is the headline, and "Got it" needs a sentence of the other side"
+// spec/console/calls.md, "Story: Call somebody from my own phone / The answer is the headline, and a good one needs a sentence of the other side"
 @Suite struct HowItWent {
     private func errand(_ ending: Ending?, answer: String? = "One left.", proof: String? = "One left.") -> Errand {
         Errand(id: "e", startedAt: .now, task: "t", places: [CalledPlace(name: "A", number: "+1", state: .done, callId: "c")], ending: ending, answer: answer, proof: proof)

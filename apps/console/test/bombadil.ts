@@ -8,7 +8,9 @@ const bodyText = extract((state) => state.document.body?.innerText ?? "");
 
 const pathname = extract((state) => state.document.location.pathname.replace(/\/+$/, "") || "/");
 
-const startCount = extract((state) => state.document.querySelectorAll('a[data-quint="startsAt"]').length);
+const launcherCount = extract(
+  (state) => state.document.querySelectorAll('a[aria-label*="with bluebox skill"]').length,
+);
 
 const homeHref = extract(
   (state) => state.document.querySelector('a[aria-label="bluebox Home"]')?.getAttribute("href") ?? "",

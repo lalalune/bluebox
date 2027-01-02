@@ -1,4 +1,4 @@
-import type { AccountView, AskView, CloudCalls, DeskView, OfferView, RefusalCode, VoiceCheckWhy, VoicesView, WalletView } from "@bluebox/core";
+import type { AccountView, AskView, CallsView, CloudCalls, DemoAnswerView, DemoView, DeskView, OfferView, RefusalCode, VoiceCheckWhy, VoicesView, WalletView } from "@bluebox/core";
 import { withTimeout } from "../timeout.ts";
 import { newDayWords } from "./words.ts";
 
@@ -44,6 +44,9 @@ const isAccount = has<AccountView>({ id: "string", email: "string", owner: "bool
 const isWallet = has<WalletView>({ left: "number", stopped: "boolean", frozen: "boolean", plan: "record", freeCall: "record", lines: "list" });
 const isDesk = has<DeskView>({ line: "record", neverCalled: "record", stopped: "boolean", dayTotal: "number", dayLimit: "number", free: "record", held: "list", attention: "list" });
 export const isVoices = has<VoicesView>({ voices: "list", allowed: "number", mayAdd: "boolean", maySpeak: "boolean" });
+const isCalls = has<CallsView>({ open: "boolean", freeSeconds: "number", paidSeconds: "number", voices: "list", calls: "list" });
+const isDemo = has<DemoView>({ id: "string", secondsLeft: "number" });
+const isDemoAnswer = has<DemoAnswerView>({ heard: "string", said: "string", sound: "string", secondsLeft: "number" });
 const isUrl = has<{ readonly url: string }>({ url: "string" });
 const isCode = has<{ readonly code: string; readonly account: AccountView }>({ code: "string", account: "record" });
 const isNothing = (value: unknown): value is null => value === null;
@@ -55,6 +58,9 @@ const ANSWERS: { readonly [K in keyof CloudCalls]: (value: unknown) => value is 
   "POST /api/cloud/line/link": isNothing,
   "POST /api/cloud/line/leave": isNothing,
   "POST /api/cloud/sessions": isAccount,
+  "GET /api/cloud/calls": isCalls,
+  "POST /api/cloud/calls": isCalls,
+  "POST /api/cloud/calls/:id/end": isCalls,
   "POST /api/cloud/passkeys/challenge": has<Gives<"POST /api/cloud/passkeys/challenge">>({ challenge: "string", rpId: "string" }),
   "POST /api/cloud/passkeys/sign-in": isAccount,
   "POST /api/cloud/links/claim": has<Gives<"POST /api/cloud/links/claim">>({ linkId: "string", key: "string", socket: "string" }),
@@ -84,10 +90,6 @@ const ANSWERS: { readonly [K in keyof CloudCalls]: (value: unknown) => value is 
   "POST /api/cloud/checkout": isUrl,
   "POST /api/cloud/checkout/arrived": isWallet,
   "POST /api/cloud/portal": isUrl,
-  "GET /api/cloud/calls": isCalls,
-  "POST /api/cloud/calls": isCalls,
-  "POST /api/cloud/calls/:id/end": isCalls,
-  "DELETE /api/cloud/voice": isCalls,
   "GET /api/cloud/desk": isDesk,
   "POST /api/cloud/desk/switch": isDesk,
   "POST /api/cloud/desk/day-limit": isDesk,
@@ -158,16 +160,13 @@ async function sendClip<T>(path: string, clip: Blob, good: (body: unknown) => bo
     });
     const body = (await response.json()) as unknown;
     if (!response.ok) {
-      return isRefusal(body) ? { ok: false, refusal: body } : noAnswer("POST");
+      const refusal = readRefusal(body);
+      return refusal === undefined ? noAnswer("POST") : { ok: false, refusal };
     }
     return good(body) ? { ok: true, gives: body } : noAnswer("POST");
   } catch {
     return noAnswer("POST");
   }
-}
-
-export function sendVoice(clip: File): Promise<Reply<CallsView>> {
-  return sendClip("/api/cloud/voice", clip, isCalls);
 }
 
 // spec/core/plans.md, "Story: Talk to a copy of my own voice before I sign up"

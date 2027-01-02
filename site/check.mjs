@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
-import { ADDRESS, CALL_KINDS, day, fileOf, holds, plan, readJson, truths } from "./build.mjs";
+import { ADDRESS, CALL_KINDS, aboutTheLaw, day, fileOf, holds, plan, readJson, truths } from "./build.mjs";
 
 const say = (line) => process.stdout.write(`${line}\n`);
 
@@ -16,7 +16,7 @@ const facts = readJson("facts.json");
 const rules = readJson("claims.json");
 const proofs = readJson("proofs.json").map((proof) => ({ ...proof, says: new RegExp(proof.says, "i"), on: new Set() }));
 const pages = plan({ today });
-const APP_ADDRESSES = new Set(["/", "/call", "/dave", "/get", "/prices", "/truth", "/how", "/kyle", "/help", "/blog", "/mac", "/calls", "/voice", "/developers", "/sign-in", "/line", "/account", "/billing", "/create", "/keys", "/approve", "/desk", "/console", "/set-up", "/run", "/terms", "/privacy"]);
+const APP_ADDRESSES = new Set(["/", "/call", "/dave", "/prices", "/truth", "/how", "/kyle", "/help", "/blog", "/mac", "/calls", "/voice", "/developers", "/sign-in", "/line", "/account", "/billing", "/create", "/keys", "/approve", "/desk", "/console", "/set-up", "/run", "/terms", "/privacy"]);
 const OLD_DAYS = 45;
 
 const errors = [];
@@ -193,6 +193,7 @@ function readSources() {
       if (age(fact.checked) > most) (page.online ? wrong : note)(page.file, `"${key}" was checked ${age(fact.checked)} days ago (at most ${most}): ${fact.url}`);
       if (fact.seen !== undefined && page.online) wrong(page.file, `"${key}" was never really read (${fact.seen}), so the page may not go online`);
     }
+    for (const problem of aboutTheLaw(page, facts, rules.law)) wrong(page.file, problem);
     if (page.kind !== "app" && page.updated > today) wrong(page.file, "was updated in the future");
     for (const address of page.next) if (!pages.some((other) => other.path === address)) wrong(page.file, `"next" names a page that does not exist: ${address}`);
     const prices = keys.filter((key) => /^(?:minute|one-minute-call|ten-minute-call|starter|creator|studio)/.test(key));

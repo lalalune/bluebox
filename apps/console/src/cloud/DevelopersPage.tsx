@@ -26,6 +26,12 @@ export default function DevelopersPage() {
     <Page at="/developers">
       <PageTitle>For developers</PageTitle>
       <Lead>Connect your AI app, and let it call from your own phone line with your own voice.</Lead>
+      {here.place === "HostedService" ? (
+        <p>
+          You don&apos;t need any of this to make a call. Bluebox calls for you from its own number on the page <a href="/dashboard">Calls</a>. This page is the other
+          way: from your own number, with an iPhone and a Mac.
+        </p>
+      ) : null}
       <nav aria-label="On this page" className="grid gap-3 sm:grid-cols-3">
         {own ? <LinkButton href="/console">Control Panel</LinkButton> : <LinkButton href="/keys">Get a key</LinkButton>}
         <LinkButton href="#agents">Connect an AI app</LinkButton>
@@ -54,8 +60,8 @@ export default function DevelopersPage() {
         </div>
       </Panel>
 
-      <Panel title="When it calls">
-        <p>Only a Bluebox on your own Mac can call somebody. It says first that it is an AI.</p>
+      <Panel title="When it calls from your Mac">
+        <p>A Bluebox on your own Mac calls from your own number. It says first that it is an AI. Bluebox can also place a call for you from its own number, on its website.</p>
         <dl className="flex flex-col gap-3">
           {CALL_SAFETY.map(({ name, means }) => (
             <div key={name}>

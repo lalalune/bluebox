@@ -1,0 +1,65 @@
+---
+path: /for/appointments
+search: app that calls to book appointments for you
+title: An AI that calls to book your appointment
+description: You write who to call and when you have time. Bluebox phones the dentist, the vet or the garage and brings back a day and a time, in writing.
+h1: You pick the Tuesday. It makes the call.
+lead: The dentist has a website. On the website there is a button that says "Book now". Behind the button there is a phone number.
+card: Dentist, vet, hairdresser, garage. What to write, and what to keep.
+next: /blog/book-a-doctor-without-calling, /blog/what-to-say, /for/your-first-call
+updated: 2026-12-31
+---
+
+::: short
+Bluebox is made for the places that still book by phone: you write who to call, what the visit is for, and when you have time. It calls from your own number, says first that it is an AI, and asks for a time. You read what they said, with the day and the hour on top.
+:::
+
+## Where the online form stops
+
+Many offices let you ask for an appointment online and then call you back, at 10:40, while you are in a meeting. Others have only the phone. Try [the five doors before the phone](/blog/book-a-doctor-without-calling) first. This page is for when every door you tried was locked.
+
+## Good calls to give away
+
+- "Call Dr. Patel's office and book the earliest visit for a new patient after 3."
+- "Call Bright Smile Dental and move my cleaning on Thursday to any morning next week."
+- "Ask Oak Street Auto if they can change the oil on Saturday, and what it costs."
+- "Ask the hairdresser if she has an hour on Friday."
+
+Each of them has one goal, and the other side has a calendar open anyway.
+
+## What to write
+
+Three things: who, what for, and when you can. "Any weekday after 4" is better than "soon". Give two or three times, so that it does not have to come back and ask.
+
+::: script
+You type: Call Bright Smile Dental. Move my cleaning from Thursday to a morning next week. Not Monday. My name is Ann Miller.
+:::
+
+Offices like to ask for a date of birth or an insurance number. Write down only what you want said. It never says a card number, a PIN or a password, whatever you type. If they ask for something that is not in your errand, it is told to say that it does not know, and that you will call back.
+
+## Keep these
+
+- **Results, and anything about what you have.** Booking a visit is an errand. Talking about the lump is not.
+- **The first visit somewhere difficult.** If you need to explain a lot, you explain it better.
+- **Emergencies.** It refuses them.
+
+::: unless holdTestPassed
+One more thing, while we are being honest. A big clinic has a menu and music before a person. No real call of ours has got through those yet, so we don't promise it. A small office where somebody picks up is what it is made for.
+:::
+
+## Questions
+
+::: faq
+Q: Which appointments can it book?
+A: The ones that are booked in a phone call with a person: doctor, dentist, vet, hairdresser, garage and the like.
+Q: Will it sound like me?
+A: If you want. You can [copy your own voice](/for/your-own-voice) or take a ready one. With both, the first sentence says that it is an AI.
+Q: Whose number do they see?
+A: Yours. It calls over your iPhone. When the office calls back to move the time again, it reaches you.
+Q: What do I need?
+A: An iPhone and a Mac with an Apple chip. It starts in the US only, and in English only.
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

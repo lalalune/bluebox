@@ -461,15 +461,6 @@
   text-wrap: balance;
 }
 
-.bb-plain .bb-form {
-  max-width: none;
-  font-size: inherit;
-}
-
-.bb-plain .bb-field button {
-  background: var(--bb-black);
-}
-
 .bb-dead {
   display: flex;
   flex-wrap: wrap;

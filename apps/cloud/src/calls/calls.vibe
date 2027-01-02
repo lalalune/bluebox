@@ -1,25 +1,21 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free"
-import { CLOUD_LIMITS, CLOUD_VOICE_CONSENT, Plans } from "@bluebox/core"
-import { one, sql, together } from "../db.vibe"
-import { hasRoom } from "../access/tries.vibe"
+// spec/core/plans.md, "Story: Call as myself with three minutes free"
+import { CLOUD_LIMITS } from "@bluebox/core"
 import type { PersonHandlers } from "../handlers.vibe"
-import { Refused, json, readBytes, readFields, textField, type Asked, type PlainRoute } from "../http.vibe"
-import { readDesk } from "../money/gate.vibe"
+import { Refused, readBytes, readFields, textField, type Asked, type PlainRoute } from "../http.vibe"
 import { rawResponse } from "../reply.ts"
-import { cameFromOurPages, readPerson } from "../session.vibe"
-import { callsView, forgetVoice, hangUp, keepRecording, recordingOf, settleCall, startCall } from "./book.vibe"
+import { readPerson } from "../session.vibe"
+import { callsView, hangUp, keepRecording, recordingOf, settleCall, startCall } from "./book.vibe"
 import { cameFromCarrier, recordingSound } from "./carrier.vibe"
 import { askRoom } from "./outside.ts"
-import { clipOf, copiesReady, copyVoice, saysYes, whatWasSaid } from "./voice.vibe"
 
 export { tidyCalls } from "./book.vibe"
 
-const CLIP_BYTES = 5_000_000
 const FORM_EXTRA_BYTES = 100_000
+const LONGEST_ID = 128
 const NOBODY = ["busy", "failed", "no-answer", "canceled"]
 
 export const callPersonCalls: PersonHandlers<
-  "GET /api/cloud/calls" | "POST /api/cloud/calls" | "POST /api/cloud/calls/:id/end" | "DELETE /api/cloud/voice"
+  "GET /api/cloud/calls" | "POST /api/cloud/calls" | "POST /api/cloud/calls/:id/end"
 > = {
   "GET /api/cloud/calls": effect ({ env, now }, person) => ({ gives: try callsView(env, person, now) }),
   "POST /api/cloud/calls": effect ({ env, now, request }, person) => {
@@ -30,7 +26,7 @@ export const callPersonCalls: PersonHandlers<
       {
         to: try textField(fields, "to", 40),
         task: try textField(fields, "task", CLOUD_LIMITS.callTaskLetters),
-        voice: try textField(fields, "voice", 40),
+        voice: try textField(fields, "voice", LONGEST_ID),
       },
       now,
     )
@@ -40,39 +36,6 @@ export const callPersonCalls: PersonHandlers<
     try hangUp(env, person.accountId, params.id ?? "", now)
     return { gives: try callsView(env, person, now) }
   },
-  "DELETE /api/cloud/voice": effect ({ env, now }, person) => {
-    try forgetVoice(env, person.accountId)
-    return { gives: try callsView(env, person, now) }
-  },
-}
-
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted copy of a voice needs its owner's recorded yes, and speaks only for its owner"
-effect function keepVoice(asked: Asked): Response!Refused {
-  const { env, now, request } = asked
-  const person = try readPerson(asked)
-  if (!cameFromOurPages(asked)) {
-    throw new Refused({ code: "NOT_ALLOWED" })
-  }
-  const desk = try readDesk(env.DB)
-  if (desk.stopped || !desk.callsOpen || !copiesReady(env)) {
-    throw new Refused({ code: desk.stopped ? "STOPPED" : "NOT_OPEN" })
-  }
-  if (!(try hasRoom(env.DB, "job-failed", person.accountId, now))) {
-    throw new Refused({ code: "TOO_OFTEN" })
-  }
-  const clip = try clipOf(request, CLIP_BYTES)
-  const held = try one<{ readonly held: number }>(env.DB, "SELECT COUNT(*) AS held FROM voice_copies WHERE account_id = ?", person.accountId)
-  const said = try whatWasSaid(env, clip)
-  if (!Plans.mayCopyVoice(saysYes(said), held?.held ?? 0)) {
-    throw new Refused(
-      saysYes(said) ? { code: "BAD_REQUEST", why: "You already have a copy of your voice. Delete it first to make a new one." } : { code: "NO_CONSENT" },
-    )
-  }
-  const providerId = try copyVoice(env, clip, `bluebox-${person.accountId}`)
-  try together(env.DB, [
-    sql(env.DB, "INSERT INTO voice_copies (account_id, provider_id, said, created_at) VALUES (?, ?, ?, ?)", person.accountId, providerId, CLOUD_VOICE_CONSENT, now),
-  ])
-  return json(200, try callsView(env, person, now))
 }
 
 effect function hearCarrier(asked: Asked): Response!Refused {
@@ -96,7 +59,7 @@ effect function hearCarrier(asked: Asked): Response!Refused {
   return rawResponse(204, null)
 }
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
 effect function hearRecording(asked: Asked): Response!Refused {
   const { env, params, request, url } = asked
   const fields = new URLSearchParams(new TextDecoder().decode(try readBytes(request, FORM_EXTRA_BYTES)))
@@ -126,7 +89,6 @@ effect function openStream(asked: Asked): Response!Refused {
 }
 
 export const callRoutes: readonly PlainRoute[] = [
-  { method: "POST", path: "/api/cloud/voice", run: keepVoice },
   { method: "POST", path: "/carrier/status/:id", run: hearCarrier },
   { method: "POST", path: "/carrier/recording/:id", run: hearRecording },
   { method: "GET", path: "/api/cloud/calls/:id/recording", run: playRecording },

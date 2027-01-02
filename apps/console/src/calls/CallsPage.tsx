@@ -17,7 +17,6 @@ import { CALL_MINUTE_PRICE, aboutCallMinutes } from "./minutes.ts";
 import { ForDevelopers, Promises, SAID_FIRST, StepMark } from "./parts.tsx";
 import { SITE, START_PAGE } from "./words.ts";
 
-const STORY = 'spec/console/calls.md, "Story: Learn what a call from my own phone is and costs"';
 const KEY_NAME = "My Mac";
 const KEY_ADDRESS = "/calls?to=key";
 
@@ -301,6 +300,11 @@ function AllAboutCalls({ here, toStart }: { readonly here: Surroundings; readonl
           <div className="flex flex-col gap-3 sm:items-start">
             <p className="font-medium">For now it works only with an iPhone and a Mac with an Apple chip.</p>
             <Begin here={here} />
+            {here.place === "HostedService" ? (
+              <p className="text-muted-foreground">
+                No iPhone or no Mac? Bluebox can call for you from its own number. <a href="/dashboard">Make a call here</a>
+              </p>
+            ) : null}
           </div>
         </div>
         <ExampleCall />
@@ -348,7 +352,7 @@ export default function CallsPage({ address }: PageProps) {
   const isKey = to === "key" && !here.live;
   return (
     <Page at="/calls" wide={!isKey}>
-      <div data-story={STORY} className="contents">
+      <div data-story='spec/console/calls.md, "Story: Learn what a call from my own phone is and costs"' className="contents">
         {isKey ? <YourKey here={here} /> : <AllAboutCalls here={here} toStart={to === "start"} />}
       </div>
     </Page>

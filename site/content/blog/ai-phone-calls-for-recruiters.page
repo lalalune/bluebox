@@ -1,0 +1,105 @@
+---
+path: /blog/ai-phone-calls-for-recruiters
+week: 6
+search: ai for recruiter phone calls
+title: AI for recruiter phone calls: what to hand off
+description: Which recruiting calls an AI can make and which need a person, and the laws on hiring, consent and recording to know before an AI phones a candidate.
+h1: Let the robot book the interview. Don't let it hold one.
+lead: Half of recruiting is finding the person. The other half is finding a Tuesday on which three people can talk for thirty minutes.
+card: Logistics for the machine, judgment for you, and the laws in between.
+weMakeIt: We make Bluebox, which speaks with an AI voice. So these rules are about us, too.
+next: /for/recruiters, /blog/is-ai-cold-calling-legal, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+An AI can take the calls that move a date: offer interview times, confirm a start day, remind somebody, ask a referee when they have fifteen minutes. Keep every call that forms an opinion about a person. Laws in New York City, in Illinois and in the EU are aimed at software that judges people for jobs, and a call that screens is on its way there. This page is not advice from a lawyer.
+:::
+
+## Two piles
+
+Sort your list. One pile moves a date, a time or a paper from one person to another. The other pile forms an opinion about a person, or delivers one.
+
+| Logistics, fine for an AI | Judgment, yours |
+| --- | --- |
+| Offer interview times and confirm one | The phone screen |
+| Move an interview | Anything about salary |
+| Remind the candidate the day before | The reference check itself |
+| Confirm the start day and what to bring | A rejection |
+| Ask a referee when they can talk | An offer |
+| Ask an office if the form arrived | Any call where they will ask "why?" |
+
+A test that works: if the notes from the call could change who gets the job, a person makes it.
+
+## Say it first
+
+Plainly, and at the start. A candidate who finds out in the middle that the voice is not a person will wonder what else your company does by machine. The rejection, probably.
+
+::: script
+Caller: Hi, this is an AI assistant, calling for Jordan Lee at Harbor Staffing about your interview for the warehouse lead job. I only do the scheduling. Jordan can meet on Tuesday at 10 or on Wednesday at 2. Which is better for you?
+Caller: If you'd rather talk to Jordan, I'll say so, and Jordan will call you.
+:::
+
+The second sentence is the way out. Offer it every time, and then keep the promise.
+
+A reminder is shorter:
+
+::: script
+Caller: Your interview is tomorrow at 10, at 40 Dock Street. Ask for Jordan at the front desk. Can you still make it?
+:::
+
+Ask for permission before the first call and not during it. One line on the application form does it: "I agree that Harbor Staffing may call me at this number about my application, also with an AI voice." On {{fcc-ai-voice}} the FCC announced that AI voices count as artificial voices under the Telephone Consumer Protection Act, and that law wants consent before such a call goes to a cell phone.
+
+## The laws about AI in hiring
+
+They are aimed at AI that judges people. That is the reason to keep your caller on logistics. All of this was true in December 2026. These rules change often.
+
+- **New York City, Local Law 144.** Employers and agencies may not use an automated tool for hiring decisions unless it had {{nyc-aedt}} within the last year, the results are public, and candidates were told. The city has enforced it since July 5, 2023, and the notice has to come 10 business days before the tool is used.
+- **Illinois, the law on video interviews,** in force since {{shrm-illinois}}. An employer that lets an AI analyze recorded video interviews must tell the applicants, explain how the AI works and what it looks at, get a yes before the interview, limit who sees the video, and destroy it within 30 days when asked.
+- **Illinois, HB 3773,** in force since {{crowell-illinois}}. It bars AI in recruiting, hiring, promotion, discipline and firing where the effect is discrimination, wants a notice when AI is used for these things, and bars zip codes as a stand-in for protected groups.
+- **The EU, the AI Act.** Its Annex III lists AI for recruiting and selection as {{eu-annex}}: placing job ads at chosen people, filtering applications, rating candidates. After a change published in July 2026, the duties for these systems count from {{fpf-omnibus}}, and no longer from August 2, 2026.
+
+## Why the line is at logistics
+
+Look at what the four have in common. Each one wakes up when software analyzes, filters or rates a person. A call that offers two times and writes down the answer does none of it. A call that asks screening questions and sums up how the candidate did begins to look like rating. It brings audits, notices and the risk of discrimination along.
+
+There is also a reason without a paragraph number. Candidates remember how a company treated them. Being booked by an honest machine is a small thing. Being judged by one, without a word, is not.
+
+So don't ask an AI caller how keen somebody sounded. And let nothing it reports into the decision except facts: the time, the date, the paper.
+
+## Recording a call
+
+It depends on the state, and it is the same for a person and for an AI. The federal law allows a recording when {{wiretap}} agrees. The Reporters Committee for Freedom of the Press, which keeps a guide for journalists, counts {{rcfp-recording}} that mostly want a yes from everybody on the call: California, Delaware, Florida, Illinois, Maryland, Massachusetts, Michigan (at least for recordings by others), Montana, New Hampshire, Pennsylvania and Washington. A few more, with Connecticut and Nevada among them, want it for phone calls in particular.
+
+If the two ends are in different states, the guide tells journalists to assume the stricter law. The safe habit is the same everywhere: say at the start that you record, and ask if that is all right. If it is not, stop recording or end the call.
+
+## Without an AI
+
+- A link in your signature where candidates pick a time. No call at all.
+- Calendar invitations with the address, the name of the interviewer and a reminder for the day before.
+- A reminder by text or email, with the candidate's permission.
+- One block of 30 minutes a day for calls, with the list in front of you.
+- A coordinator who owns the scheduling for the whole team.
+
+That covers most of it. The phone still wins when somebody has not answered two emails, when the start is tomorrow, or when the other end is a referee or an office that only ever picks up.
+
+## And Bluebox?
+
+Bluebox takes one name and one errand, and you press Go for each call. It says first that it is an AI and for whom it calls, and it keeps no recording. It is not a dialer. It should not screen or rate candidates, and it is not made for that. Getting the consent the law wants is your job{{^fcc-ai-voice}}.
+
+It speaks English only. [What else it can't do](/truth).
+
+## Questions
+
+::: faq
+Q: Can AI make recruiting calls for me?
+A: The logistics, yes: interview times, reminders, start days. The candidate should have agreed to AI calls, and the call should say what it is. Keep screens, references, offers and rejections with a person.
+Q: May an AI screen candidates by phone?
+A: It can be allowed, and it is regulated. New York City wants a bias audit and a notice{{^nyc-aedt}}, Illinois bars AI in hiring where the effect is discrimination{{^crowell-illinois}}, and the EU calls recruiting AI high-risk{{^eu-annex}}.
+Q: Do I have to tell a candidate that the caller is an AI?
+A: Do it, whatever your state says. It keeps their trust. And consent before an artificial voice calls a cell phone is what the US law asks for{{^fcc-ai-voice}}.
+Q: Which states want a yes from everybody before recording?
+A: The Reporters Committee lists about 11, and a few more for phone calls in particular{{^rcfp-recording}}. The federal law wants a yes from one side.
+:::
+
+::: bluebox

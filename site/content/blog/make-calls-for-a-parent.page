@@ -7,8 +7,6 @@ description: You may call, but they may not tell you much. What doctors, Medicar
 h1: You want to help your mother. They want a form.
 lead: "I'm calling for my mother." "Is she there?" "She's asleep. She is 84." "Then I can't tell you that." You are both right, and that is the annoying part.
 card: Which paper opens which door, and how to keep the calls in order.
-needs: lawyerReadOn
-waits: A lawyer has to read it once. We opened every source on December 31, 2026.
 next: /for/calling-for-a-parent, /blog/calls-to-make-yourself, /blog/book-a-doctor-without-calling, /blog/find-a-pharmacy-with-your-medicine
 updated: 2026-12-31
 ---
@@ -46,7 +44,7 @@ It is only for that phone number. A private Medicare plan has its own form. Of c
 
 With this paper your parent lets somebody act for them. The Consumer Financial Protection Bureau says that one made for later is generally {{cfpb-poa}}. That means it still counts when your parent can't decide any more.
 
-Your parent has to sign it while they can. If nobody did it in time, a court may have to name somebody, and that is slow and expensive. So have this talk on a good day, with cake. A lawyer or a free legal aid office can help with the paper.
+Your parent has to sign it while they can. If nobody did it in time, a court may have to name somebody{{^cfpb-poa}}, and that is slow and expensive. So have this talk on a good day, with cake. A lawyer or a free legal aid office can help with the paper.
 
 Banks want to see it, and then they want to think about it. Send it before you need it.
 

@@ -79,7 +79,7 @@ private let clock = #"(?:at|around|by|before|after) \d{1,2}(?::\d{2})?(?: ?[ap]\
 private let day = #"(?:(?:this|next|on) )?(?:today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend|week|month)(?: (?:morning|afternoon|evening|night))?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}"#
 private let dayOrTime = #"\b(?:(?:\#(day))(?:,? \#(clock))?|\#(clock)(?: (?:\#(day)))?)(?![\p{L}\d])"#
 
-// spec/console/calls.md, "Story: Call somebody from my own phone / A saved wish is one press away, and that press never calls"
+// spec/console/calls.md, "Story: Call somebody from my own phone / A saved wish is one press away, and what changes each time is asked first"
 /// "Friday at 7" of last week is not the Friday of this week, so a saved wish asks for it again.
 public func partThatChanges(in what: String) -> Range<String.Index>? {
     what.range(of: dayOrTime, options: [.regularExpression, .caseInsensitive])

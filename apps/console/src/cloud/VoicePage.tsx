@@ -18,7 +18,6 @@ import { SignInForm } from "./SignInForm.tsx";
 import { account, showAccount, useWork } from "./state.ts";
 import { dayWords } from "./words.ts";
 
-const STORY = 'spec/console/index.md, "Story: Make my own voice in the browser"';
 const TRIED_KEPT_DAYS = 7;
 const MISSES_UNTIL_ANOTHER_WAY = 2;
 const SENTENCE_FRESH_MS = (CLOUD_LIMITS.voiceSentenceSeconds - 240) * 1000;
@@ -274,7 +273,7 @@ function CheckStep({
         {work.problem === "" ? <Lead>Listen to your recording once. The better it is, the better your voice gets.</Lead> : <Problem message={work.problem} />}
         {refused?.error === "VOICE_CHECK" && misses >= MISSES_UNTIL_ANOTHER_WAY && view.ready.length > 0 ? (
           <p>
-            This is not your fault: some voices and accents are hard for this step. A <a href="/create">ready voice</a> can speak for you, too.
+            This is not your fault: some voices and accents are hard for this step. A <a href="/dashboard">ready voice</a> can speak for you, too.
           </p>
         ) : null}
       </Step>
@@ -320,7 +319,7 @@ function CheckStep({
           </div>
         ) : (
           <>
-            <div data-story={STORY} className="flex flex-col">
+            <div data-story='spec/console/index.md, "Story: Make my own voice in the browser"' className="flex flex-col">
               <PressButton strong={listened} size="lg" off={!mayAsk} onPress={make}>
                 Make my voice
               </PressButton>
@@ -524,20 +523,31 @@ function YourVoices({ view, onAgain, onMore }: { readonly view: VoicesView; read
 
 type Making = { readonly replaces: VoiceView | null; readonly name?: string } | null;
 
+function TypeInstead() {
+  return (
+    <p className="text-muted-foreground">
+      A ready voice can speak, too. <a href="/create">Type words and hear them</a>
+    </p>
+  );
+}
+
 function WithVoices({ view, making, setMaking }: { readonly view: VoicesView; readonly making: Making; readonly setMaking: (next: Making) => void }) {
   const waiting = useStore(recording).at === "ready";
   const [newest] = view.voices;
   if (newest === undefined || making !== null || waiting) {
     const chosen = view.voices.find(({ id }) => id === making?.replaces?.id);
     return (
-      <MakeVoice
-        view={view}
-        replaces={chosen ?? (view.mayAdd ? null : (newest ?? null))}
-        name={making?.name}
-        onName={(name) => setMaking({ replaces: making?.replaces ?? null, name })}
-        onDone={() => setMaking(null)}
-        onBack={newest === undefined ? null : () => setMaking(null)}
-      />
+      <>
+        <MakeVoice
+          view={view}
+          replaces={chosen ?? (view.mayAdd ? null : (newest ?? null))}
+          name={making?.name}
+          onName={(name) => setMaking({ replaces: making?.replaces ?? null, name })}
+          onDone={() => setMaking(null)}
+          onBack={newest === undefined ? null : () => setMaking(null)}
+        />
+        {view.ready.length > 0 ? <TypeInstead /> : null}
+      </>
     );
   }
   if (nextStep(true, true, view.maySpeak, false) === "TypeStep") {
@@ -545,9 +555,14 @@ function WithVoices({ view, making, setMaking }: { readonly view: VoicesView; re
       <>
         <StepTitle>{view.voices.length === 1 ? "Your voice" : "Your voices"}</StepTitle>
         <Lead>Only you can use {view.voices.length === 1 ? "it" : "them"}.</Lead>
-        <LinkButton href="/create" strong size="lg">
-          Type something
-        </LinkButton>
+        <div className="flex flex-wrap gap-2">
+          <LinkButton href="/dashboard" strong size="lg">
+            Call with my voice
+          </LinkButton>
+          <LinkButton href="/create" size="lg">
+            Type something
+          </LinkButton>
+        </div>
         <YourVoices view={view} onAgain={(voice) => setMaking({ replaces: voice })} onMore={() => setMaking({ replaces: null })} />
       </>
     );
@@ -613,7 +628,7 @@ function Steps({ offer }: { readonly offer: OfferView }) {
 export default function VoicePage() {
   return (
     <Page at="/voice">
-      <section aria-label="Make my voice" data-story={STORY} className="flex flex-col gap-6">
+      <section aria-label="Make my voice" data-story='spec/console/index.md, "Story: Make my own voice in the browser"' className="flex flex-col gap-6">
         <HostedOnly>{(offer) => <Steps offer={offer} />}</HostedOnly>
       </section>
     </Page>

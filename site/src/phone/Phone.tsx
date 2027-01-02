@@ -1,18 +1,16 @@
 import "./phone.css";
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { GlassLayer, GlassStyles, type GlassOptics } from "../glass/index.ts";
 import { COHESION } from "../glass/engine.ts";
 import { Blue } from "../Handset.tsx";
-import { InLine } from "../InLine.tsx";
-import { useMyPlace } from "../line.ts";
-import { FIRST_CALL, KEYS, pageOf, pageOfKey } from "../pages.ts";
+import { FIRST_CALL, KEYS, pageOf, wayOfKey } from "../pages.ts";
 import { href, placeNow } from "../place.ts";
 import type { Stand } from "../room.ts";
 import { useSound } from "../sound.ts";
 import { Player, type Shown } from "./player.ts";
 import { makePool } from "./pool.ts";
 import { POSTER } from "./poster.ts";
-import { IN_LINE, LOST, MENU, SHORT, WORLDS, type Note, type Scene, type World } from "./scenes.ts";
+import { LOST, MENU, SHORT, WORLDS, type Note, type Scene, type World } from "./scenes.ts";
 
 const TOP = "/house/top.webp";
 const STROKE = 14;
@@ -120,13 +118,12 @@ function Print({ note: [first, second, ...doors], ref }: { readonly note: Note; 
 }
 
 function Key({ name, digit, shown: { scene, beat, key: active }, live, pulse, onPress }: { readonly name: string; readonly digit: string; readonly shown: Shown; readonly live: boolean; readonly pulse: number; readonly onPress: (key: string) => void }) {
-  const mine = useMyPlace();
   const world = beat.world ?? scene.world;
   const get = digit === "#";
   const on = active === digit;
   const lit = get || on;
   const smoked = !!beat.picture && !beat.bare;
-  const to = pageOfKey(digit);
+  const to = wayOfKey(digit);
   const same = {
     "data-glass-host": "",
     "data-key": digit,
@@ -146,13 +143,13 @@ function Key({ name, digit, shown: { scene, beat, key: active }, live, pulse, on
       <i className="bb-plate" aria-hidden />
       <span className="bb-digit">{digit === "*" ? <Star /> : get ? <Hash /> : digit}</span>
       <span className="bb-name-of">
-        {get && mine !== "" ? "In line" : name}
+        {name}
         {get && !on ? (scene.get ? [scene.get] : FIRST_CALL).map((words) => <small key={words}>{words}</small>) : null}
       </span>
     </>
   );
   return to ? (
-    <a {...same} href={href(to.path)} aria-current={on ? "page" : undefined}>
+    <a {...same} href={href(to)} aria-current={on ? "page" : undefined}>
       {inside}
     </a>
   ) : (
@@ -180,7 +177,6 @@ export default function Phone({ ref, menu, onPress, onInk }: { readonly ref: Ref
   const rightRef = useRef<HTMLDivElement>(null);
   const padRef = useRef<HTMLDivElement>(null);
   const noteRef = useRef<HTMLDivElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
 
   useLayoutEffect(() => {
     const [stage, surface, side, top, left, right, pad, note] = [stageRef.current, canvasRef.current, sideRef.current, topRef.current, leftRef.current, rightRef.current, padRef.current, noteRef.current];
@@ -210,30 +206,17 @@ export default function Phone({ ref, menu, onPress, onInk }: { readonly ref: Ref
     ref,
     (): PhoneHandle => ({
       show: (scene, key, atOnce) => player.show(scene, key, atOnce),
-      again() {
-        const field = formRef.current?.elements.namedItem("email");
-        if (field instanceof HTMLInputElement) {
-          field.focus({ preventScroll: true });
-          if (field.value.trim() !== "") return void formRef.current?.requestSubmit();
-        }
-        player.again();
-      },
+      again: () => player.again(),
       hit: player.hit,
       open: (stand, keys) => player.open(stand, keys),
       close: (stand, keys, landed) => player.close(stand, keys, landed),
       keys: () => player.keys(),
       focus(key) {
-        if (formRef.current && matchMedia("(pointer: fine)").matches) formRef.current.querySelector("input")?.focus({ preventScroll: true });
-        else padRef.current?.querySelector<HTMLElement>(`[data-key="${key || "1"}"]`)?.focus({ preventScroll: true });
+        padRef.current?.querySelector<HTMLElement>(`[data-key="${key || "1"}"]`)?.focus({ preventScroll: true });
       },
     }),
     [player],
   );
-
-  const joined = useCallback(() => {
-    player.show(IN_LINE, "#");
-    padRef.current?.querySelector<HTMLElement>('[data-key="1"]')?.focus({ preventScroll: true });
-  }, [player]);
 
   const wish = useSound();
   useEffect(() => {
@@ -266,7 +249,7 @@ export default function Phone({ ref, menu, onPress, onInk }: { readonly ref: Ref
   const { scene, beat } = shown;
   const world = beat.world ?? scene.world;
   return (
-    <div ref={stageRef} role={menu ? "dialog" : "group"} aria-modal={menu || undefined} aria-label={menu ? "Menu" : "The phone"} className="bb-stage" style={{ "--ink": world.ink, "--under": world.under } as CSSProperties} data-awake={awake || undefined} data-warms={warms || undefined} data-keyless={keyless || undefined} data-dark={world.dark} data-bare={beat.bare || undefined} data-picture={!!beat.picture || undefined} data-plain={plain || undefined} data-form={scene.form || undefined} inert={!awake} onPointerMove={onMove}>
+    <div ref={stageRef} role={menu ? "dialog" : "group"} aria-modal={menu || undefined} aria-label={menu ? "Menu" : "The phone"} className="bb-stage" style={{ "--ink": world.ink, "--under": world.under } as CSSProperties} data-awake={awake || undefined} data-warms={warms || undefined} data-keyless={keyless || undefined} data-dark={world.dark} data-bare={beat.bare || undefined} data-picture={!!beat.picture || undefined} data-plain={plain || undefined} inert={!awake} onPointerMove={onMove}>
       <GlassStyles />
       <canvas ref={canvasRef} className="bb-pool" aria-hidden />
       <div ref={sideRef} className="bb-flies" aria-hidden>
@@ -298,7 +281,6 @@ export default function Phone({ ref, menu, onPress, onInk }: { readonly ref: Ref
         </div>
 
         <Print ref={noteRef} note={beat.note ?? scene.note} />
-        {scene.form ? <InLine ref={formRef} done={joined} /> : null}
       </div>
     </div>
   );

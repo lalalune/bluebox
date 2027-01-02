@@ -1,21 +1,28 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free"
+// spec/core/plans.md, "Story: Call as myself with three minutes free"
 import type { D1Database } from "@cloudflare/workers-types"
-import { CLOUD_LIMITS, CLOUD_OWN_VOICE, CLOUD_VOICES, Plans, type CallStatus, type CallView, type CallsView } from "@bluebox/core"
+import { CLOUD_LIMITS, Plans, type CallStatus, type CallView, type CallVoiceView, type CallsView } from "@bluebox/core"
 import { left } from "../../gen/cloud__money.ts"
-import { markOf } from "../access/marks.vibe"
+import { mayUseVoice } from "../../gen/cloud__voices.ts"
+import { markOf, marksOf } from "../access/marks.vibe"
 import { many, one, sql, together } from "../db.vibe"
 import type { Env } from "../env.vibe"
 import { Refused, type Person } from "../http.vibe"
-import { readDesk } from "../money/gate.vibe"
+import { readDesk, readPlan } from "../money/gate.vibe"
 import { finish, hold, readWallet, release, type Held } from "../money/wallet.vibe"
-import { callsReady, dropRecording, endCall, placeCall } from "./carrier.vibe"
+import { OWN_VOICE_NEEDS_A_PLAN } from "../speech/calls.vibe"
+import { VOICE_IS_GONE } from "../speech/speak.vibe"
+import { saidNever } from "../never/never.vibe"
+import { goneVoices } from "../voices/gone.vibe"
+import { voicesToUse } from "../voices/ready.ts"
+import { listVoices } from "../voices/voices.vibe"
+import { callsOpen, dropRecording, endCall, placeCall } from "./carrier.vibe"
 import { readNumber } from "./number.vibe"
 import { newCallId } from "./outside.ts"
-import { copiesReady, dropVoice } from "./voice.vibe"
 
 const RUNNING = "('starting', 'ringing', 'talking')"
 const SWEPT_AT_ONCE = 20
 const LATE_SECONDS = 600
+const SAID_NEVER = "This number asked never to be called by a Bluebox again."
 
 interface CallRow {
   readonly id: string
@@ -24,6 +31,7 @@ interface CallRow {
   readonly number: string
   readonly task: string
   readonly voice: string
+  readonly voiceName: string
   readonly status: CallStatus
   readonly carrierId: string | null
   readonly freeHeld: number
@@ -39,18 +47,20 @@ interface CallRow {
   readonly recordingId: string | null
 }
 
-const CALL_COLUMNS = `id, account_id AS accountId, project_id AS projectId, number, task, voice, status, carrier_id AS carrierId,
+const CALL_COLUMNS = `id, account_id AS accountId, project_id AS projectId, number, task, voice, voice_name AS voiceName, status, carrier_id AS carrierId,
   free_held AS freeHeld, paid_held AS paidHeld, hold_id AS holdId, hold_amount AS holdAmount, hold_day AS holdDay,
   seconds, free_used AS freeUsed, charged, result, created_at AS createdAt, recording_id AS recordingId`
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A new person gets fifteen minutes of calls free, once"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A new person gets three minutes of calls free, once"
 effect function freeLeft(db: D1Database, person: Pick<Person, "accountId" | "email">, now: number): number!! {
+  const { mailMark } = try marksOf(db, person.accountId, undefined)
+  const called = try one(db, "SELECT 1 FROM free_calls WHERE mail_mark = ? AND reached = 1", mailMark)
   const had = try one<{ readonly freeLeft: number }>(db, "SELECT free_left AS freeLeft FROM call_time WHERE account_id = ?", person.accountId)
   if (had !== null) {
-    return had.freeLeft
+    return called === null ? had.freeLeft : Plans.freeSecondsFor(true)
   }
   const before = try one(db, "SELECT 1 FROM accounts WHERE email_mark = ? AND closed_at IS NOT NULL", try markOf(db, person.email))
-  const free = Plans.freeSecondsFor(before !== null)
+  const free = Plans.freeSecondsFor(before !== null || called !== null)
   try together(db, [
     sql(db, "INSERT OR IGNORE INTO call_time (account_id, free_left, granted_at) VALUES (?, ?, ?)", person.accountId, free, now),
   ])
@@ -58,13 +68,41 @@ effect function freeLeft(db: D1Database, person: Pick<Person, "accountId" | "ema
 }
 
 effect function open(env: Env): boolean!! {
-  const desk = try readDesk(env.DB)
-  return Plans.callsOffered(desk.callsOpen && !desk.stopped, callsReady(env))
+  return callsOpen(env, try readDesk(env.DB))
+}
+
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A call starts only when a minute of it is covered, one at a time, and ends when its time is used"
+interface Covered {
+  readonly free: number
+  readonly paidFor: number
+  readonly ownVoiceSpeaks: boolean
+}
+
+effect function covered(db: D1Database, accountId: string, free: number, now: number): Covered!! {
+  const money = left(try readWallet(db, accountId))
+  const plan = try readPlan(db, accountId, now)
+  const included = plan.item === null ? 0 : Plans.voicesIncluded(plan.item)
+  const payer = Plans.whoPaysTheCall(plan.open, included, money, free > 0)
+  return {
+    free: Plans.freeSecondsOf(payer, free),
+    paidFor: Plans.paidSecondsOf(payer, Math.max(0, Math.floor(money / Plans.unitPriceMicros("CallSeconds")))),
+    ownVoiceSpeaks: mayUseVoice(false, true, plan.open, included, money, payer === "TheFreeCallPays"),
+  }
+}
+
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call speaks with one of the account's voices, and a voice is copied in one way only"
+effect function voicesOf(env: Env, accountId: string, ownVoiceSpeaks: boolean): readonly CallVoiceView[]!! {
+  const own = try listVoices(env.DB, accountId)
+  const ready = voicesToUse(env, { own: [], gone: try goneVoices(env.DB) })
+  return [
+    ...own.map(({ id, name }) => ({ id, name, own: true, needsPlan: !ownVoiceSpeaks })),
+    ...ready.map(({ id, name }) => ({ id, name, own: false, needsPlan: false })),
+  ]
 }
 
 export effect function callsView(env: Env, person: Pick<Person, "accountId" | "email">, now: number): CallsView!! {
   const { DB: db } = env
-  const copy = try one<{ readonly createdAt: number }>(db, "SELECT created_at AS createdAt FROM voice_copies WHERE account_id = ?", person.accountId)
+  const time = try covered(db, person.accountId, try freeLeft(db, person, now), now)
   const rows = try many<CallRow>(
     db,
     `SELECT ${CALL_COLUMNS} FROM calls WHERE account_id = ? ORDER BY id DESC LIMIT ?`,
@@ -80,16 +118,16 @@ export effect function callsView(env: Env, person: Pick<Person, "accountId" | "e
   )
   return {
     open: try open(env),
-    freeSeconds: try freeLeft(db, person, now),
-    paidSeconds: Math.floor(left(try readWallet(db, person.accountId)) / Plans.unitPriceMicros("CallSeconds")),
-    voiceCopy: copy,
-    voices: [...(copy === null ? [] : [CLOUD_OWN_VOICE]), ...CLOUD_VOICES],
+    freeSeconds: time.free,
+    paidSeconds: time.paidFor,
+    voices: try voicesOf(env, person.accountId, time.ownVoiceSpeaks),
     calls: rows.map(
       (row): CallView => ({
         id: row.id,
         number: row.number,
         task: row.task,
         voice: row.voice,
+        voiceName: row.voiceName,
         status: row.status,
         seconds: row.seconds,
         freeSeconds: row.freeUsed,
@@ -118,7 +156,7 @@ function heldOf(row: CallRow): Held | null {
       }
 }
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / Free seconds cost nothing, and every other second of a call is paid"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / Free seconds cost nothing, and every other second of a call is paid"
 export effect function settleCall(
   env: Env,
   callId: string,
@@ -166,12 +204,12 @@ export effect function settleCall(
 effect function reserve(
   env: Env,
   call: { readonly id: string; readonly accountId: string; readonly projectId: string },
-  free: number,
+  time: Covered,
   now: number,
 ): number!Refused {
   const { DB: db } = env
-  const wallet = try readWallet(db, call.accountId)
-  const paidFor = Math.min(Plans.longestCallSeconds, Math.floor(left(wallet) / Plans.unitPriceMicros("CallSeconds")))
+  const free = time.free
+  const paidFor = Math.min(Plans.longestCallSeconds, time.paidFor)
   if (!Plans.mayStartCall(0, free, paidFor)) {
     throw new Refused({ code: "NO_CALL_TIME" })
   }
@@ -211,7 +249,7 @@ effect function reserve(
   return allowed
 }
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A call starts only when a minute of it is covered, one at a time, and ends when its time is used"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A call starts only when a minute of it is covered, one at a time, and ends when its time is used"
 export effect function startCall(
   env: Env,
   person: Pick<Person, "accountId" | "email">,
@@ -230,10 +268,14 @@ export effect function startCall(
   if (!Plans.mayDial(dialed.kind)) {
     throw new Refused({ code: "NUMBER_REFUSED" })
   }
-  const copy = try one<{ readonly providerId: string }>(db, "SELECT provider_id AS providerId FROM voice_copies WHERE account_id = ?", person.accountId)
-  const own = wanted.voice === CLOUD_OWN_VOICE
-  if (own ? copy === null || !copiesReady(env) : !CLOUD_VOICES.some((voice) => voice === wanted.voice)) {
-    throw new Refused({ code: own ? "NO_VOICE" : "BAD_REQUEST" })
+  // spec/cloud/never.md, "Story: Be left alone by every Bluebox / A number that said never is called by nobody, and the service keeps no number"
+  if (try saidNever(env, dialed.number)) {
+    throw new Refused({ code: "NUMBER_REFUSED", why: SAID_NEVER })
+  }
+  const time = try covered(db, person.accountId, try freeLeft(db, person, now), now)
+  const voice = (try voicesOf(env, person.accountId, time.ownVoiceSpeaks)).find(({ id }) => id === wanted.voice)
+  if (voice === undefined || !Plans.speaksInACall(true, !voice.needsPlan)) {
+    throw new Refused(voice === undefined ? { code: "NOT_FOUND", why: VOICE_IS_GONE } : { code: "NO_PLAN", why: OWN_VOICE_NEEDS_A_PLAN })
   }
   const wallet = try readWallet(db, person.accountId)
   if (wallet.stopped) {
@@ -242,7 +284,6 @@ export effect function startCall(
   if (wallet.frozen || wallet.payments.some((payment) => payment.disputed)) {
     throw new Refused({ code: "FROZEN" })
   }
-  const free = try freeLeft(db, person, now)
   const project = try one<{ readonly id: string }>(db, "SELECT id FROM projects WHERE account_id = ? ORDER BY created_at, id LIMIT 1", person.accountId)
   const call = { id: `call_${newCallId()}`, accountId: person.accountId, projectId: project?.id ?? "" }
   const secret = newCallId()
@@ -250,15 +291,15 @@ export effect function startCall(
     (tryPromise(() =>
       sql(
         db,
-        `INSERT INTO calls (id, account_id, project_id, number, task, voice, voice_ref, status, secret, created_at)
+        `INSERT INTO calls (id, account_id, project_id, number, task, voice, voice_name, status, secret, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'starting', ?, ?)`,
         call.id,
         call.accountId,
         call.projectId,
         dialed.number,
         wanted.task,
-        wanted.voice,
-        own ? (copy?.providerId ?? null) : null,
+        voice.id,
+        voice.name,
         secret,
         now,
       ).run(),
@@ -267,7 +308,7 @@ export effect function startCall(
     throw new Refused({ code: "CALL_RUNNING" })
   }
   const failed = { seconds: 0, status: "failed", result: "The call could not be started. It cost nothing." } as const
-  const seconds = reserve(env, call, free, now) catch effect (refused) => {
+  const seconds = reserve(env, call, time, now) catch effect (refused) => {
     try settleCall(env, call.id, failed, now)
     throw refused
   }
@@ -294,7 +335,7 @@ export effect function hangUp(env: Env, accountId: string, callId: string, now: 
   try endCall(env, row.carrierId)
 }
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
 export effect function keepRecording(env: Env, callId: string, recordingId: string): void!Refused {
   const { DB: db } = env
   const said = try one(db, "SELECT 1 FROM call_turns WHERE call_id = ? AND who = 'bluebox' LIMIT 1", callId)
@@ -318,15 +359,7 @@ export effect function recordingOf(env: Env, accountId: string, callId: string):
   return row.recordingId
 }
 
-export effect function forgetVoice(env: Env, accountId: string): void!Refused {
-  const copy = try one<{ readonly providerId: string }>(env.DB, "SELECT provider_id AS providerId FROM voice_copies WHERE account_id = ?", accountId)
-  if (copy !== null) {
-    try dropVoice(env, copy.providerId)
-    try together(env.DB, [sql(env.DB, "DELETE FROM voice_copies WHERE account_id = ?", accountId)])
-  }
-}
-
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted copy of a voice needs its owner's recorded yes, and speaks only for its owner"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
 export effect function closeCalls(env: Env, accountId: string, now: number): void!Refused {
   const { DB: db } = env
   const running = try many<CallRow>(db, `SELECT ${CALL_COLUMNS} FROM calls WHERE account_id = ? AND status IN ${RUNNING}`, accountId)
@@ -336,7 +369,6 @@ export effect function closeCalls(env: Env, accountId: string, now: number): voi
     }
     try settleCall(env, row.id, { seconds: 0, status: "failed", result: "" }, now)
   }
-  try forgetVoice(env, accountId)
   const recorded = try many<{ readonly recordingId: string }>(
     db,
     "SELECT recording_id AS recordingId FROM calls WHERE account_id = ? AND recording_id IS NOT NULL",
@@ -347,7 +379,7 @@ export effect function closeCalls(env: Env, accountId: string, now: number): voi
   }
   try together(db, [
     sql(db, "DELETE FROM call_turns WHERE call_id IN (SELECT id FROM calls WHERE account_id = ?)", accountId),
-    sql(db, "UPDATE calls SET number = '', task = '', result = '', voice_ref = NULL, recording_id = NULL WHERE account_id = ?", accountId),
+    sql(db, "UPDATE calls SET number = '', task = '', result = '', voice_name = '', recording_id = NULL WHERE account_id = ?", accountId),
   ])
 }
 

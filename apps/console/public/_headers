@@ -17,13 +17,3 @@
   Content-Type: text/markdown; charset=utf-8
   Cache-Control: public, max-age=300
   Access-Control-Allow-Origin: *
-
-/rss.xml
-  Content-Type: application/rss+xml; charset=utf-8
-  Cache-Control: public, max-age=600
-
-/sitemap.xml
-  Cache-Control: public, max-age=600
-
-/og/*
-  Cache-Control: public, max-age=86400

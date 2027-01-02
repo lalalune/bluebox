@@ -15,6 +15,7 @@ export interface DeskRow {
   readonly speakingOpen: boolean
   readonly listeningOpen: boolean
   readonly freeOpen: boolean
+  readonly callsOpen: boolean
   readonly freeLimit: number
   readonly day: number
   readonly dayTotal: number
@@ -31,6 +32,7 @@ export function deskFrom(row: Readonly<Record<string, number>> | null | undefine
     speakingOpen: row?.speaking_open === 1,
     listeningOpen: row?.listening_open === 1,
     freeOpen: row?.free_open === 1,
+    callsOpen: row?.calls_open === 1,
     freeLimit: row?.free_limit ?? 0,
     day: row?.day ?? 0,
     dayTotal: row?.day_total ?? 0,
@@ -53,6 +55,7 @@ export function deskState(row: DeskRow): Desk {
       ...(row.speakingOpen ? (["Speaking"] as const) : []),
       ...(row.listeningOpen ? (["Listening"] as const) : []),
       ...(row.freeOpen ? (["FreeCalls"] as const) : []),
+      ...(row.callsOpen ? (["Calls"] as const) : []),
     ],
     day: row.day,
     dayTotal: row.dayTotal,

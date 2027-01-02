@@ -147,13 +147,13 @@ function SignInWindow({ person }: { readonly person: AccountView }) {
               button="Switch it on"
               hint="My phone"
               busy={work.busy}
-              onName={(name, form) =>
+              onName={(name) =>
                 work.attempt(async () => {
                   const reply = await addPasskey(person, name);
                   if (!reply.ok) return reply.refusal.message;
                   showAccount(reply.gives);
                   return "";
-                }, form)
+                })
               }
             />
           )}
@@ -173,11 +173,11 @@ function LeaveWindow() {
   ].join("");
   return (
     <Panel title="Leave Bluebox">
-      <p className="text-muted-foreground">This deletes your voices, your keys and your account.</p>
+      <p className="text-muted-foreground">This deletes your voices, your calls with their recordings and written words, your keys and your account.</p>
       <div>
         <AskTwice
           action="Delete account"
-          question={`Delete account and everything in it? Your voices, links and keys stop at once. This cannot be undone.${lost}`}
+          question={`Delete account and everything in it? Your voices, links and keys stop at once, and your calls and their recordings are gone. This cannot be undone.${lost}`}
           yes="Yes, delete it"
           busy={work.busy}
           onYes={() => work.run("DELETE /api/cloud/account", {}, leaveForGood)}

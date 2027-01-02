@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 220">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4d7dff"/>
+      <stop offset="0.38" stop-color="#1450f0"/>
+      <stop offset="1" stop-color="#0a2aa8"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a2aa8"/>
+      <stop offset="1" stop-color="#051670"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.2" r="0.7">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="564" y="172" width="24" height="26" rx="6" fill="#051670"/>
+  <ellipse cx="104" cy="168" rx="76" ry="20" fill="url(#face)"/>
+  <ellipse cx="576" cy="168" rx="76" ry="20" fill="url(#face)"/>
+  <path d="M28 168C2 140 6 74 62 50C190 0 490 0 618 50C674 74 678 140 652 168L500 168C494 138 486 118 462 108C392 84 288 84 218 108C194 118 186 138 180 168Z" fill="url(#body)"/>
+  <path d="M28 168C2 140 6 74 62 50C110 31 180 20 250 15C170 28 100 52 70 90C50 116 44 146 52 168Z" fill="url(#glow)"/>
+  <path d="M150 44C260 14 420 14 530 44" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="9" stroke-linecap="round"/>
+  <path d="M226 122C300 100 380 100 454 122" fill="none" stroke="#03103f" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"/>
+  <path d="M34 128C70 140 140 140 178 130" fill="none" stroke="#03103f" stroke-opacity="0.4" stroke-width="4" stroke-linecap="round"/>
+  <path d="M502 130C540 140 610 140 646 128" fill="none" stroke="#03103f" stroke-opacity="0.4" stroke-width="4" stroke-linecap="round"/>
+  <rect x="60" y="70" width="34" height="30" rx="8" fill="#fff" fill-opacity="0.5" transform="rotate(-14 77 85)"/>
+  <rect x="572" y="66" width="30" height="28" rx="8" fill="#fff" fill-opacity="0.4" transform="rotate(12 587 80)"/>
+</svg>

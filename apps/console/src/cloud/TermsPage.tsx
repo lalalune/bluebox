@@ -68,7 +68,10 @@ export default function TermsPage() {
       <h2>What you should know</h2>
       <ul>
         <li>A copied voice can make mistakes. Listen before you send a sound to somebody.</li>
-        <li>We dial nobody. Calls go out from your own Mac, over your own phone line, and you are responsible for them.</li>
+        <li>
+          A call that you ask for on the page Calls is dialed by us, from our number. A call from your own Mac goes out over your own phone line. You are responsible
+          for both: whom you call, and what you ask Bluebox to say.
+        </li>
         <li>A link works only while your computer is awake and Bluebox is running there.</li>
         <li>You are responsible for the texts you type, the agents you approve and the keys you make.</li>
         <li>We make no promise about how often the service is up.</li>

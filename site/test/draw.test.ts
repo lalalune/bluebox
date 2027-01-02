@@ -29,20 +29,20 @@ describe("The pages as files, before anything runs", () => {
     }
   });
 
-  test("The front page says without a click what it is, what it costs, what it needs, and that it is not open", () => {
+  test("The front page says without a click what it is, what it costs, what it needs, and how to sign up", () => {
     const words = textOf(pages.get("/") ?? "");
-    for (const fact of ["Our AI calls, from your own number", "Your first call is free. Then from $9 a month (planned).", "an iPhone and a Mac with an Apple chip", "Not open yet"]) expect(words).toContain(fact);
+    for (const fact of ["Call in your own voice, from your own number", "Sign up"]) expect(words).toContain(fact);
   });
 
   test("No page says any more that there is no free call, or that everything costs", () => {
     for (const [path, html] of pages) expect([path, /no free (?:one|calls?)|nothing (?:else |at Bluebox )?is free|ours sends a bill/i.exec(textOf(html))?.[0]]).toEqual([path, undefined]);
   });
 
-  test("There is one way to get in line: the same button on every page, and one field behind it", () => {
+  test("There is one way to sign up: the same link on every page, to the program's own page, and no field for an email here", () => {
     for (const [path, html] of pages) {
-      expect([path, html.includes('href="/get"')]).toEqual([path, true]);
-      expect([path, (html.match(/type="email"/g) ?? []).length]).toEqual([path, path === "/get" ? 1 : 0]);
-      expect([path, textOf(html).includes("Get Bluebox")]).toEqual([path, false]);
+      expect([path, html.includes('href="/sign-in"'), html.includes('href="/get"')]).toEqual([path, true, false]);
+      expect([path, (html.match(/type="email"/g) ?? []).length]).toEqual([path, 0]);
+      expect([path, /Get Bluebox|Get in line|Not open yet|nothing is (?:open|for sale)/i.exec(textOf(html))?.[0]]).toEqual([path, undefined]);
     }
   });
 

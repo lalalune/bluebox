@@ -56,8 +56,8 @@ export function showDesk(gives: DeskView): void {
 export interface Work {
   readonly busy: boolean;
   readonly problem: string;
-  readonly run: <K extends keyof CloudCalls>(name: K, sending: Sending<K>, then: (gives: CloudCalls[K]["gives"]) => void, form?: HTMLFormElement) => void;
-  readonly attempt: (job: () => Promise<string>, form?: HTMLFormElement) => void;
+  readonly run: <K extends keyof CloudCalls>(name: K, sending: Sending<K>, then: (gives: CloudCalls[K]["gives"]) => void) => void;
+  readonly attempt: (job: () => Promise<string>) => void;
 }
 
 export function useWork(): Work {
@@ -75,7 +75,7 @@ export function useWork(): Work {
     busy,
     problem,
     attempt,
-    run: (name, sending, then, form) => {
+    run: (name, sending, then) => {
       attempt(async () => {
         const reply = await callCloud(name, sending);
         if (!reply.ok) {
@@ -84,7 +84,7 @@ export function useWork(): Work {
         }
         then(reply.gives);
         return "";
-      }, form);
+      });
     },
   };
 }

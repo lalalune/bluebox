@@ -1,0 +1,115 @@
+---
+path: /blog/ai-phone-calls-for-real-estate-agents
+week: 6
+search: ai phone calls for real estate agents
+title: AI phone calls for real estate agents: what is allowed
+description: Which calls an agent can give to an AI voice, what the Do Not Call list and the FCC say about leads, and the words for showings and lenders.
+h1: You sell the house. A robot can ask for the lockbox code.
+lead: A sale takes a lot of phone calls, and few of them are about the price. The rest are about keys, papers and whether 4 o'clock still works.
+card: Which calls to hand over, and why cold lists are not among them.
+weMakeIt: We make Bluebox, which speaks with an AI voice. So these rules are about us, too.
+next: /for/real-estate, /blog/is-ai-cold-calling-legal, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+An AI can take the calls of a sale that are only logistics: confirm a showing, ask the lender and the title office where things are, book the inspector. It can call back a lead who asked for a call and agreed to an AI. Calling strangers from a list with an AI voice is something else: the Do Not Call list counts for agents, and the FCC treats an AI voice as an artificial one that needs consent first{{^fcc-ai-voice}}. This page is about the US, and it is not advice from a lawyer.
+:::
+
+## The calls to hand over
+
+Most of your calls don't persuade anybody. They move a time or a paper from one person to another. They pile up because each one means music, a voicemail, or a chat of five minutes that takes twenty.
+
+- **Showings.** Is 4 o'clock still on, is the lockbox code the same, is the driveway clear.
+- **Lender, title and escrow.** Is the appraisal ordered, is the file clear to close, what time is the signing.
+- **Inspectors, contractors, stagers.** Book a slot, move a slot, ask when the report comes.
+- **Offices.** Papers from the homeowners' association, the hours of the permit office, the day the water changes names.
+- **Leads who asked for a call and agreed to one.** Offer two times, write down one.
+
+Keep the ones that need you. The talk about the price. The buyer who has never bought anything bigger than a car. The seller with two offers and no sleep. Nobody wants to hear "I'm an AI" at that moment, and they would be right.
+
+## Do you have to call a lead fast?
+
+The best known work on it says yes. {{hbr-leads}}, "The Short Life of Online Sales Leads", said that most companies answer questions from the internet far too slowly. You will find many exact numbers from it on the websites of people who sell dialers. Trust the direction. Be careful with the numbers, they have been copied many times without what stood around them.
+
+For you it is simple. Somebody who filled in a form about a house is thinking about that house now. An hour later they still know which one it was. A week later it was "the one with the tree".
+
+## The Do Not Call list counts for you
+
+The National Association of Realtors says it to its members without decoration: agents have to follow {{nar-calls}} for any cold calling, check it every 31 days, and know the list of their state, too. The FTC names the exceptions: you already do business with the person, which counts for {{ftc-dnc-relationship}}, or you have their permission in writing. In both cases you stop when they ask.
+
+Two old favorites fall under it. You may not call an owner who sells without an agent, or one whose listing ran out, if the number is on the list and you call to offer your services{{^nar-calls}}. And sales calls to homes are only allowed {{ftc-tsr}}, in the time zone of the person you call.
+
+## And with an AI voice?
+
+With the right consent, yes. Without it, no. On {{fcc-ai-voice}} the FCC announced that calls made with AI voices are "artificial" under the Telephone Consumer Protection Act. That law bars calls with an artificial voice to {{tcpa}} unless the person agreed before. The person can sue for {{tcpa-damages}}, and for up to three times that if you knew what you were doing.
+
+The lawyers of the Realtors put it on one page in March 2025. Agents can make sales calls without written consent only as long as they use no dialer that picks numbers by itself, use no artificial voice, and follow the Do Not Call rules. Use an artificial voice to sell, and you need it in writing. They call written consent {{nar-tcpa}}.
+
+The same page covers the "one-to-one consent" rule that was planned for January 27, 2025. A court struck it down three days before. The message to agents was: the old rules still count{{^nar-tcpa}}. Some states are stricter than the country. Ask your broker or a lawyer before you change how you look for clients.
+
+## What good practice looks like
+
+1. Put the consent on your forms. See the words below.
+2. Keep {{nar-lists}}, as the Realtors advise: people who agreed in writing, and people who said stop.
+3. Check numbers against the Do Not Call list before you call, also when a company's software does the dialing.
+4. Ask every company that touches your calls to promise in writing that it follows the law, or to pay if it doesn't. Also a tip from the Realtors{{^nar-lists}}.
+5. Follow the written policy of your brokerage. If there is none, ask for one. You will be popular.
+6. Tell the people you work with. Ask your lender, your title officer and your inspector if a call from an AI about routine things is fine with them.
+
+## The words
+
+For the form:
+
+::: script
+Form: I agree that Priya Shah may call me at this number about my request, also with an AI or a recorded voice. I know that this is not a condition for buying anything.
+:::
+
+A showing:
+
+::: script
+Caller: Hi, this is an AI assistant, calling for Priya Shah at Lakeview Realty. I'd like to confirm the showing at 214 Elm Street today at 4. Is that time still good, and is the lockbox on the front door?
+:::
+
+A lender:
+
+::: script
+Caller: I'm calling for Priya Shah about the purchase at 214 Elm Street, closing on the 18th. Has the appraisal been ordered, and is there anything the buyers still owe you?
+:::
+
+A lead who asked:
+
+::: script
+Caller: You asked about 214 Elm Street this morning and agreed to a call. Priya can show it on Thursday at 5 or on Saturday at 10. Which is better?
+They: I'd rather not get calls.
+Caller: Of course. I'll note that. Goodbye.
+:::
+
+## Without an AI
+
+- Call them yourself, in one block of 30 minutes a day. A live person who talks is not an artificial voice. The Do Not Call list still counts for cold calls.
+- Send a link where leads and inspectors pick their own time.
+- If your listing service has a showing service, use it for the confirmations.
+- Share a coordinator or a part-time assistant with other agents in your office.
+- Write first, where you have permission to, and call only the people who don't answer.
+
+## And Bluebox?
+
+Bluebox takes one name and one errand, and you press Go for each call. It is not a dialer and it is not for cold lists. It says first that it is an AI and for whom it calls. That is honest, and it is not consent. Getting the yes the law wants is your job{{^tcpa}}.
+
+[What it can't do](/truth).
+
+## Questions
+
+::: faq
+Q: Can an agent use AI to cold call?
+A: Not safely without consent. The FCC treats AI voices as artificial ones{{^fcc-ai-voice}}. The Realtors say that agents can skip written consent only if they use no artificial voice and no automatic dialer, and follow the Do Not Call list{{^nar-tcpa}}.
+Q: May I call owners who sell alone, or whose listing ran out?
+A: Not if the number is on the Do Not Call list and you call to offer to list the house{{^nar-calls}}. The main exceptions are a business relationship or written permission.
+Q: How long may I call a lead after they asked?
+A: Under the Do Not Call rules, three months after a question and 18 months after a deal, unless they ask you to stop{{^ftc-dnc}}. An AI voice needs its own consent on top.
+Q: Do I have to say that it is an AI?
+A: The federal law asks about consent, not about saying it{{^tcpa}}. Say it anyway. It is the honest thing, and the other side notices after two sentences.
+:::
+
+::: bluebox

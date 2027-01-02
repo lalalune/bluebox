@@ -1,0 +1,105 @@
+---
+path: /blog/is-ai-cold-calling-legal
+week: 8
+search: is ai cold calling legal
+title: Is AI cold calling legal? US rules on consent and fines
+description: In the US an AI voice counts as an artificial voice, so most cold calls with one need consent first. What the FCC and the FTC say, and what is still grey.
+h1: Can a robot cold call for you? Mostly no.
+lead: You have a list of five thousand numbers and an AI with a friendly voice. Before anybody presses a button, here is what one such call can cost.
+card: What the FCC said in 2024, which consent you need, and what is still grey.
+weMakeIt: We make Bluebox, which speaks with an AI voice. So these rules are about us, too.
+next: /for/sales, /blog/will-they-hang-up, /blog/calls-to-make-yourself, /blog/ai-phone-calls-for-small-business
+updated: 2026-12-31
+---
+
+::: short
+In the US, an AI voice counts as an artificial voice. A call with one to a cell phone or a home line needs the consent of the person you call, and a sales call needs that consent in writing. So calling strangers from a list with an AI is against the rules in most cases{{^fcc-ai-voice}}. Calling somebody who asked for the call, and agreed to an AI, is a different thing. This page is not advice from a lawyer.
+:::
+
+## What the FCC said
+
+On {{fcc-ai-voice}} the phone regulator FCC announced a ruling, and every commissioner voted for it: calls made with AI voices are "artificial" under the Telephone Consumer Protection Act, the US law about unwanted calls. It counted from that day. Telemarketers need written consent before they send robocalls to consumers, said the FCC, and AI voices are held to the same standard.
+
+The law itself bars calls with an artificial or recorded voice to {{tcpa}}, unless the person called has agreed before. It lists a few exceptions. Nothing in it depends on how many calls you make. One call with an AI voice is a call with an artificial voice. Dialing the number by hand changes nothing. It is a tempting idea.
+
+The headlines said "banned". That was too much. The law firm Orrick wrote that the FCC {{orrick}}. It put AI voices under the consent rules that recorded voices had already. The FTC draws the same line for recorded messages: a sales robocall needs {{ftc-robocalls}}, and some messages that only inform are allowed.
+
+## Which consent you need
+
+| The call | What you need first |
+| --- | --- |
+| A sales call to a consumer | Consent in writing. The FTC describes an agreement that the person signed, on paper or on a screen, for calls from this one seller to this one number. It can't be a condition for buying{{^ftc-tsr}} |
+| A call that sells nothing, to a cell phone | Still consent. The word "written" stands in the FCC's rules for telemarketing, not in this part of the law{{^tcpa}} |
+| A lead you bought from somebody | Not enough for recorded sales calls. The seller has to get the yes from the person, not from a lead company{{^ftc-tsr}} |
+
+You may have read about a rule called "one-to-one consent", which wanted a separate yes for each seller. A court struck it down on {{kelley-drye}}, a few days before it was to start. The rules from before stay, the FCC said afterwards.
+
+## The Do Not Call list
+
+The FTC has its own rule for sales calls, and it does not care whose voice it is. Sellers have to compare their lists with the national Do Not Call Registry at least {{ftc-dnc}}. You may call a number on it if you already do business with that person, which counts for {{ftc-dnc-relationship}}, or if you have their permission in writing.
+
+- Stop when they ask. "Don't call me again" beats every business relationship, and you have to keep your own list of these people.
+- Call homes only {{ftc-tsr}}, in the time zone of the person you call.
+- Say early who the seller is, and that this is a sales call.
+- Doing business with somebody does not allow recorded sales calls to them. Those need the written yes from the table above.
+
+## And if I call businesses?
+
+Fewer rules, and less clear ones. Most sales calls to a business are outside the Do Not Call rules, says the FTC, unless you sell office or cleaning supplies that get used up{{^ftc-dnc}}. We suspect a story with toner behind that.
+
+But the law about unwanted calls looks at the line, not at the buyer. It names cell phones and home lines. A company's front desk is neither. The founder's direct number is often a cell phone, and you usually can't tell before you dial. We would treat an AI call to a business contact who never agreed as a real risk, and not as a door somebody left open.
+
+## States, money and other countries
+
+States add their own. Florida bars sales calls with an automatic dialer or a recorded message without written consent, and the person called can get {{florida-calls}}. California has a law about bots, {{ca-bot}}: online, a bot may not hide that it is one in order to sell something. It is written for chats and not for phone calls. The idea travels anyway: say what is calling.
+
+Under the federal law, a person can sue for {{tcpa-damages}}, and for up to three times that if you knew what you were doing. The same goes for somebody on the Do Not Call list who got more than one call in 12 months{{^tcpa}}. Multiply it by a list of five thousand, and sit down first.
+
+Other countries have other rules. In the UK, the government says that you may not phone somebody who is on the Telephone Preference Service without their permission, that recorded messages need permission first, and that fines go up to {{uk-calls}} for each call.
+
+## Fine, not fine, grey
+
+| Verdict | For example |
+| --- | --- |
+| Fine | An AI call to a person who agreed in writing to AI or recorded calls from you, at this number. In the allowed hours. It says who is calling, and it stops when asked |
+| Not fine | AI sales calls to consumers from a list you bought or scraped. Calls to numbers on the Do Not Call list without a relationship or permission. Calling again after a no |
+| Grey | AI calls to business contacts who never agreed. Numbers where you can't tell if it is a cell phone. Consent that never mentions an artificial voice. States that are stricter than the country |
+
+## Words that keep you on the right side
+
+Get the yes in writing, at the place where the lead comes in. One line next to a box that is not ticked yet will do:
+
+::: script
+Form: I agree that Northside Roofing may call me at this number about my request, also with an AI or a recorded voice. I know that this is not a condition for buying.
+:::
+
+On the phone, the truth goes first:
+
+::: script
+Caller: Hi, this is an AI assistant, calling for Maya at Northside Roofing. You asked for a quote on Tuesday and agreed to a call. Is now a good time?
+:::
+
+If the answer is "no" or "stop", end the call and put the number on your own list.
+
+And there is the old way. Dial it yourself. A live person who talks is not an artificial voice, so that consent is not needed. The Do Not Call list, the hours and the state laws still count{{^ftc-tsr}}. For a stranger, an email is often the better start anyway, with a link where they can pick a time for a call they really want.
+
+## And Bluebox?
+
+Bluebox is not a dialer. You write one name and one errand, and you press Go for each call. It is made for the calls you owe people: the callback somebody asked for, the confirmation, the question for a supplier. The first thing it says is that it is an AI: "{{first-words}}"
+
+That is honest, and it is not consent. Its voice is an AI voice, so everything above is about it as well. If you call customers with it, getting their yes first is your job. [What else it does not do](/truth).
+
+## Questions
+
+::: faq
+Q: Is AI cold calling illegal?
+A: Calling US consumers with an AI voice, without their consent from before, generally breaks that federal law since the FCC's ruling{{^fcc-ai-voice}}. Sales calls need the consent in writing. With it, and inside the Do Not Call rules and the state laws, such calls are allowed.
+Q: Somebody asked me to call them. Is that enough?
+A: A question from them gives you three months to call under the Do Not Call rules{{^ftc-dnc}}. It does not by itself cover an artificial voice. For an AI sales call, ask for a written yes that names AI or recorded calls, at the moment they ask.
+Q: If the caller says that it is an AI, is the call allowed then?
+A: No. Saying it is honest, and some laws reward it. But the question in the federal law is consent{{^tcpa}}. A call that admits what it is can still break it.
+Q: What does one wrong call cost?
+A: Under the federal law a person can sue for {{=tcpa-damages}}, times three if it was on purpose{{^tcpa}}. State laws like Florida's add their own.
+:::
+
+::: bluebox

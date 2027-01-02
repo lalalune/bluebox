@@ -676,8 +676,20 @@ async function handlePolicyAction(
   }
 }
 
+// spec/core/home.md, "Story: Pick who speaks for me and see what I have left / The picked voice speaks while it is there, and there is always one that speaks if there is any"
+async function voiceNamedForACall(store: BlueboxStoreHandle, voiceClient: VoiceClient, named: string): Promise<string> {
+  if (named === "") return DEFAULT_VOICE_ID;
+  if (voiceClient.mode === "cloud") {
+    const theirs = await Effect.runPromise(voiceClient.listVoices().pipe(Effect.catch(() => Effect.succeed([]))));
+    return theirs.some(({ id }) => id === named) ? named : DEFAULT_VOICE_ID;
+  }
+  const { voices } = await Effect.runPromise(store.voiceMachine.get());
+  return voices.find((voice) => voice.voiceId === named && voice.active)?.voiceId ?? DEFAULT_VOICE_ID;
+}
+
 async function handleCallAction(
   store: BlueboxStoreHandle,
+  voiceClient: VoiceClient,
   relayHub: ChatRelayHub,
   controls: CallControls,
   session: ConsoleSessionState,
@@ -707,9 +719,7 @@ async function handleCallAction(
         appendAudit(session, "call", "Rejected invalid destination for call preparation", "Call Guard", "Enter a valid E.164 phone number");
         return { ok: false, status: 400, error: "invalid_destination", message: "Enter a valid E.164 phone number." };
       }
-      const voiceState = await Effect.runPromise(store.voiceMachine.get());
-      const reqVoice = readString(payload, "voiceId").trim();
-      const voiceId = voiceState.voices.find((v) => v.voiceId === reqVoice && v.active)?.voiceId ?? DEFAULT_VOICE_ID;
+      const voiceId = await voiceNamedForACall(store, voiceClient, readString(payload, "voiceId").trim());
       const taskCheck = readBoundedString(payload, "objective", MAX_TASK_LEN);
       if (!taskCheck.ok) {
         return { ok: false, status: 400, error: "invalid_payload", message: taskCheck.message };
@@ -1029,7 +1039,7 @@ async function handleAction(
   if (policyOutcome !== undefined) {
     return policyOutcome;
   }
-  const callOutcome = await handleCallAction(store, relayHub, controls, session, action, payload);
+  const callOutcome = await handleCallAction(store, voiceClient, relayHub, controls, session, action, payload);
   if (callOutcome !== undefined) {
     return callOutcome;
   }

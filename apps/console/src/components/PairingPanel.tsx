@@ -1,5 +1,5 @@
 import { CoreSpec, Pairing, type ConsoleSnapshot, type IssuedToken } from "@bluebox/core";
-import { Alert, Button, Card, CardTitle, Field, Input, cn } from "@repo/ui";
+import { Alert, Button, Card, CardTitle, Input, cn } from "@repo/ui";
 import { useState, type FormEvent } from "react";
 import type { ConsoleActions } from "../useConsole.ts";
 import { CopyButton } from "./CopyButton.tsx";
@@ -52,25 +52,17 @@ export function PairingPanel({
             <span className="font-mono text-xs text-muted-foreground">Agents Never Self-Approve</span>
           </div>
 
-          <form onSubmit={handleStartPairing}>
-            <Field label="Agent Client Name">
-              {(control) => (
-                <div className="flex items-center gap-2">
-                  <Input
-                    {...control}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    placeholder="mcp-client"
-                    value={clientName}
-                    onChange={(event) => setClientName(event.target.value)}
-                  />
-                  <Button type="submit" size="sm" variant="secondary" disabled={clientName.trim() === ""}>
-                    Request Code
-                  </Button>
-                </div>
-              )}
-            </Field>
+          <form onSubmit={handleStartPairing} className="flex items-center gap-2">
+            <Input
+              aria-label="Agent client name"
+              placeholder="Agent client name (e.g. mcp-client)"
+              value={clientName}
+              onChange={(event) => setClientName(event.target.value)}
+              className="text-xs"
+            />
+            <Button type="submit" size="sm" variant="secondary" disabled={clientName.trim() === ""}>
+              Request Code
+            </Button>
           </form>
 
           {orderedSessions.length === 0 ? (

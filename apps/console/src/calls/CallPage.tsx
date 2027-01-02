@@ -21,7 +21,6 @@ import { factsOf } from "./steps.ts";
 import { NOBODY_NOW, NOBODY_YET, accountTrouble, clock, placeName } from "./words.ts";
 import { WishScreen } from "./WishScreens.tsx";
 
-const CALL_STORY = 'spec/console/calls.md, "Story: Call somebody from my own phone"';
 
 function EverythingIsReady({ now }: { readonly now: HomeNow }) {
   const busy = now.isAsking || now.pressed;
@@ -144,7 +143,7 @@ export function CallHome() {
   const { name, top, fills = false, tab, body } = shownNow(useHome());
   return (
     <HomeFrame at="/" fills={fills} tab={tab}>
-      <section aria-label="Call" data-story={CALL_STORY} className={fills ? "flex min-h-0 flex-1 flex-col gap-4 [@media(height<34rem)]:gap-1" : "flex flex-col gap-5"}>
+      <section aria-label="Call" data-story='spec/console/calls.md, "Story: Call somebody from my own phone"' className={fills ? "flex min-h-0 flex-1 flex-col gap-4 [@media(height<34rem)]:gap-1" : "flex flex-col gap-5"}>
         {top}
         <Screen key={name} fills={fills}>
           {body}

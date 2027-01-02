@@ -42,8 +42,8 @@ describe("Every change to the database", () => {
       expect(ask(database, "SELECT name FROM d1_migrations ORDER BY id").map(({ name }) => name)).toEqual(filesIn(folder));
       expect(d1("migrations", "apply", database)).toContain("No migrations to apply");
     }
-    expect(ask("DB", "SELECT stopped, signups_open, links_open, speaking_open, listening_open, free_open, day_limit, free_limit FROM desk")).toEqual([
-      { stopped: 0, signups_open: 0, links_open: 0, speaking_open: 0, listening_open: 0, free_open: 0, day_limit: 200_000_000, free_limit: 10_000_000 },
+    expect(ask("DB", "SELECT stopped, signups_open, links_open, speaking_open, listening_open, free_open, calls_open, day_limit, free_limit FROM desk")).toEqual([
+      { stopped: 0, signups_open: 0, links_open: 0, speaking_open: 0, listening_open: 0, free_open: 0, calls_open: 0, day_limit: 200_000_000, free_limit: 10_000_000 },
     ]);
     expect(ask("DB", "PRAGMA foreign_key_check")).toEqual([]);
     expect(ask("PLACES", "SELECT COUNT(*) AS count FROM states")).toEqual([{ count: 51 }]);

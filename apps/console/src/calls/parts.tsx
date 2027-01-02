@@ -149,9 +149,9 @@ export function NewTab({ href, strong = false, children }: { readonly href: stri
 }
 
 // spec/policy/index.md, "Story: Press Go, and Bluebox calls / The time at the other end stands beside stop, and at night there is more time to stop"
-export function StopBar({ story, endsACall = false, beside = "", busy, problem, onPress, children }: { readonly story: string; readonly endsACall?: boolean; readonly beside?: string; readonly busy: boolean; readonly problem: ReactNode; readonly onPress: () => void; readonly children: ReactNode }) {
+export function StopBar({ endsACall = false, beside = "", busy, problem, onPress, children }: { readonly endsACall?: boolean; readonly beside?: string; readonly busy: boolean; readonly problem: ReactNode; readonly onPress: () => void; readonly children: ReactNode }) {
   return (
-    <div data-story={story} {...(endsACall ? ENDS_A_CALL : {})} className="sticky bottom-0 z-10 -mb-5 flex shrink-0 flex-col gap-3 bg-background pt-1 pb-5 [@media(height<34rem)]:pb-3">
+    <div data-story='spec/console/calls.md, "Story: Call somebody from my own phone"' {...(endsACall ? ENDS_A_CALL : {})} className="sticky bottom-0 z-10 -mb-5 flex shrink-0 flex-col gap-3 bg-background pt-1 pb-5 [@media(height<34rem)]:pb-3">
       {problem}
       {beside === "" ? null : <p className="text-center text-lg text-pretty">{beside}</p>}
       <RedPress busy={busy} onPress={onPress}>

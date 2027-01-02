@@ -182,6 +182,8 @@ describe("Publishing the service", () => {
       ["CLOUD_VOICE_API", "https://api.cartesia.ai"],
       ["CLOUD_BRAIN_KIND", "cloudflare"],
       ["CLOUD_BRAIN_API", "https://api.cerebras.ai/v1"],
+      ["CLOUD_CALL_BRAIN_API", ""],
+      ["CLOUD_CALL_BRAIN_MODEL", "claude-haiku-5-5"],
     ]);
     expect(script.deployConfig(base, { owner: OWNER, databaseId: "db_1", placesId: "db_2" }).d1_databases).toMatchObject([{ binding: "DB" }, { binding: "PLACES", database_id: "db_2" }]);
     expect(script.deployConfig(base, { owner: OWNER, databaseId: "db_1", shows: "/stripe/*" })).toMatchObject({ routes: [{ pattern: "blueboxphone.com/stripe/*" }] });

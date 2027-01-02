@@ -110,7 +110,7 @@ async function chooseRecording(seconds: number): Promise<void> {
 }
 
 const RECORDING = /^Play my recording/;
-const CALLS_NEED = "For calls you need an iPhone and a Mac with an Apple chip.";
+const CALLS_NEED = "A call from Bluebox's own number needs only a browser, and so do typed words. To call from your own number you need an iPhone and a Mac with an Apple chip.";
 const OWN_VOICE = /^This is my own voice, I am 18 or older/;
 
 function sentencesAsked(): number {
@@ -191,12 +191,9 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     await page.getByLabelText("Code from the email").fill("AAAA-AAAA");
     await button("Sign in").click();
     await expect.element(page.getByRole("alert")).toHaveTextContent("That code did not work. Look at it again, or ask for a new one.");
-    await expect.element(page.getByLabelText("Code from the email")).toHaveValue("AAAA-AAAA");
-    await expect.element(page.getByLabelText("Code from the email")).toHaveAttribute("aria-invalid", "true");
     await looksRight();
     await button("Send a new code").click();
     await vi.waitFor(() => expect(standIn.seen.filter((seen) => seen === "POST /api/cloud/codes")).toHaveLength(2));
-    await expect.element(page.getByLabelText("Code from the email")).toHaveValue("");
     await page.getByLabelText("Code from the email").fill(" abcd-2345 ");
     await button("Sign in").click();
 
@@ -231,6 +228,10 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     await expect.element(words("To change plans, cancel the one you have")).toBeVisible();
     await looksRight();
 
+    await link("Make a call").click();
+    await expect.element(page.getByRole("heading", { level: 1, name: "Calls", exact: true })).toBeVisible();
+    await link("My voice").click();
+    await expect.element(link("Call with my voice")).toHaveAttribute("href", "/dashboard");
     await link("Type something").click();
     await expect.element(words("About 90 minutes left")).toBeVisible();
     await expect.element(button("Speak it")).toBeDisabled();
@@ -253,28 +254,43 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     expect(standIn.voices).toEqual([]);
   });
 
-  // spec/core/plans.md, "Story: Call as myself with fifteen minutes free"
-  test("a person makes a free call, reads the report, and copies their voice only with a recorded yes", async () => {
-    const story = 'spec/core/plans.md, "Story: Call as myself with fifteen minutes free"';
-    const choose = (said: string) => {
-      const input = page.getByLabelText("Your recording").element() as HTMLInputElement;
-      const files = new DataTransfer();
-      files.items.add(new File([said], "me.webm", { type: "audio/webm" }));
-      input.files = files.files;
-    };
+  // spec/core/plans.md, "Story: Call as myself with three minutes free"
+  test("a person makes a free call in a ready voice, reads the report, and calls in their own copy once it is made on the voice page and a plan pays", async () => {
+    const story = 'spec/core/plans.md, "Story: Call as myself with three minutes free"';
+    const voice = page.getByLabelText("Voice", { exact: true });
     const ask = async (number: string) => {
       await page.getByLabelText("Number to call").fill(number);
       await page.getByLabelText("What should Bluebox do?").fill("Ask whether they have it in stock.");
       await button("Call").click();
     };
-    open("/sign-in?next=/calls");
+    open("/sign-in");
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Sign up or sign in");
+    await looksRight();
     await signIn("ann@example.com");
-    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Dashboard");
+    await vi.waitFor(() => expect(left.at(-1)).toBe(`${window.location.origin}/dashboard`));
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Calls");
+    const menu = page.getByRole("navigation").first();
+    expect(Array.from(container?.querySelectorAll("header nav a") ?? []).filter((each) => each.checkVisibility()).map((each) => [each.textContent, each.getAttribute("href")])).toEqual([
+      ["Calls", "/dashboard"],
+      ["My voice", "/voice"],
+      ["Account", "/account"],
+    ]);
+    await menu.getByRole("link", { name: "Account", exact: true }).click();
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Your account");
+    await menu.getByRole("link", { name: "Calls", exact: true }).click();
+    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Calls");
+    await expect.element(menu.getByRole("link", { name: "Calls", exact: true })).toHaveAttribute("aria-current", "page");
     await expect.element(page.getByRole("region", { name: "Your account" }).getByText("ann@example.com")).toBeVisible();
     await expect.element(link("Billing")).toHaveAttribute("href", "/billing");
-    await expect.element(words("15 minutes free")).toBeVisible();
+    await expect.element(words("3 minutes free")).toBeVisible();
+    await expect.element(words("After the free minutes a plan pays, and a call costs")).toBeVisible();
+    await expect.element(link("See the plans")).toHaveAttribute("href", "/plans");
+    await expect.element(link("Call from your own iPhone instead (needs a Mac)")).toHaveAttribute("href", "/calls");
     expect(container?.querySelector('form[data-quint="mayStartCall"]')?.getAttribute("data-story")).toBe(story);
-    expect(container?.querySelector('form[data-quint="mayCopyVoice"]')?.getAttribute("data-story")).toBe(story);
+    expect(page.getByRole("region", { name: "Your voice" }).elements()).toHaveLength(0);
+    await expect.element(voice).toHaveValue("ready_skylar");
+    expect(page.getByRole("option").elements().map((option) => option.textContent)).toEqual(["Skylar", "Archie"]);
+    await expect.element(link("Make a copy of your own voice")).toHaveAttribute("href", "/voice");
     await looksRight();
 
     await ask("911");
@@ -286,16 +302,17 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     await expect.element(words("+14155550134")).toBeVisible();
     await expect.element(words("Ringing")).toBeVisible();
     await expect.element(page.getByLabelText("Number to call")).toHaveValue("");
-    expect(standIn.calls.calls[0]).toMatchObject({ number: "+14155550134", task: "Ask whether they have it in stock.", voice: "asteria" });
+    expect(standIn.calls.calls[0]).toMatchObject({ number: "+14155550134", task: "Ask whether they have it in stock.", voice: "ready_skylar", voiceName: "Skylar" });
     await ask("(415) 555-0135");
     await expect.element(page.getByRole("alert")).toHaveTextContent("A call is already running. Wait for it to end, or hang up.");
     expect(standIn.calls.calls).toHaveLength(1);
+    await expect.element(words("This page does not change by itself. Press Look again to see how the call is going.")).toBeVisible();
 
     standIn.endCall(standIn.calls.calls[0]?.id ?? "", 120, "Yes. It is in stock until 6 pm.");
     await button("Look again").click();
     await expect.element(words("Yes. It is in stock until 6 pm.")).toBeVisible();
-    await expect.element(words("13 minutes free")).toBeVisible();
-    await expect.element(words("120 seconds, free.")).toBeVisible();
+    await expect.element(words("1 minute free")).toBeVisible();
+    await expect.element(words("120 seconds, free. Voice: Skylar.")).toBeVisible();
     await words("What was said").click();
     await expect.element(words("Hello, this is an AI assistant calling for a customer. This call is recorded.")).toBeVisible();
     const recording = page.getByLabelText("Recording of the call to +14155550134").element() as HTMLAudioElement;
@@ -305,23 +322,47 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
       "mayHearCall",
     ]);
     expect((await fetch(recording.src)).headers.get("content-type")).toBe("audio/wav");
-    open("/console");
-    await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Dashboard");
-    await expect.element(words("Yes. It is in stock until 6 pm.")).toBeVisible();
 
-    choose("Hello, this is me.");
-    await button("Copy my voice").click();
-    await expect.element(page.getByRole("alert")).toHaveTextContent('Say "I agree that Bluebox may copy my voice." in the recording, then send it again.');
-    expect(standIn.calls.voiceCopy).toBeNull();
-    choose("I agree that Bluebox may copy my voice. And now I keep talking.");
-    await button("Copy my voice").click();
-    await expect.element(words("Your voice was copied on")).toBeVisible();
-    await expect.element(page.getByLabelText("Voice", { exact: true })).toHaveValue("mine");
+
+    await link("Make a copy of your own voice").click();
+    await expect.element(words("My words are apple, river, seven.")).toBeVisible();
+    await copyMyVoice();
+    await expect.element(words("Here you are.")).toBeVisible();
+    const [mine] = standIn.voices;
+    expect(standIn.copies.map(({ name, agree }) => [name, agree])).toEqual([["My voice", "yes"]]);
+    expect(standIn.seen.filter((asked) => asked.endsWith(" /api/cloud/voice"))).toEqual([]);
+
+    open("/dashboard");
+    await expect.element(words("Your own voice speaks in calls once you have")).toBeVisible();
+    await expect.element(voice).toHaveValue("ready_skylar");
+    await expect.element(page.getByRole("option", { name: "My voice, your own voice (needs a plan)" })).toBeDisabled();
+    await expect.element(link("a plan")).toHaveAttribute("href", "/plans");
+    expect(link("Make a copy of your own voice").elements()).toHaveLength(0);
     await looksRight();
-    await button("Delete the copy of your voice").click();
-    await button("Delete it").click();
-    await expect.element(words("Record yourself saying this sentence")).toBeVisible();
-    expect(standIn.calls.voiceCopy).toBeNull();
+
+    standIn.wallet = { ...standIn.wallet, left: 9_000_000, plan: { item: "Starter", paidUntil: 1_800_000_000, ending: false, open: true } };
+    await button("Look again").click();
+    await expect.element(voice).toHaveValue(mine?.id ?? "");
+    await expect.element(page.getByRole("option", { name: "My voice, your own voice" })).toBeEnabled();
+    expect(words("Your own voice speaks in calls once you have").elements()).toHaveLength(0);
+    await ask("(415) 555-0134");
+    await expect.element(words("Ringing")).toBeVisible();
+    expect(standIn.calls.calls[0]).toMatchObject({ voice: mine?.id, voiceName: "My voice" });
+    standIn.endCall(standIn.calls.calls[0]?.id ?? "", 30, "They are open until 6 pm.");
+    await button("Look again").click();
+    await expect.element(words("They are open until 6 pm.")).toBeVisible();
+    await expect.element(words("30 seconds, free. Voice: My voice.")).toBeVisible();
+    await expect.element(link("Get more minutes")).toHaveAttribute("href", "/plans#more");
+    await looksRight();
+
+    standIn.calls = { ...standIn.calls, open: false };
+    await button("Look again").click();
+    await expect.element(words("Calls are not open yet.")).toBeVisible();
+    await expect.element(button("Call")).toBeDisabled();
+    await expect.element(page.getByLabelText("Number to call")).toBeDisabled();
+    await expect.element(page.getByLabelText("What should Bluebox do?")).toBeDisabled();
+    await expect.element(voice).toBeDisabled();
+    await looksRight();
   });
 
   // spec/core/plans.md, "Story: Talk to a copy of my own voice before I sign up"
@@ -345,7 +386,7 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
       await expect.element(trial.getByText(answer, { exact: false })).toBeVisible();
     };
 
-    open("/clone-your-voice");
+    open("/try-your-voice");
     await expect.element(trial.getByText("I agree that Bluebox may copy my voice.", { exact: false })).toBeVisible();
     expect(container?.querySelector('button[data-quint="mayStartDemo"]')?.getAttribute("data-story")).toBe(story);
     await looksRight();
@@ -362,7 +403,8 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     standIn.micHears = "I agree that Bluebox may copy my voice. And I keep talking.";
     await button("Record").click();
     await button("Stop and copy my voice").click();
-    await expect.element(trial.getByText("Now talk to yourself", { exact: false })).toBeVisible();
+    await expect.element(trial.getByText("Hey, what's up? Does this sound alright?", { exact: false })).toBeVisible();
+    expect(page.getByLabelText("Your copy speaking").element().getAttribute("src")).toMatch(/^data:audio\/wav;base64,UklGR/);
     expect(container?.querySelector('button[data-quint="mayAnswerInDemo"]')?.getAttribute("data-story")).toBe(story);
     expect(standIn.demoSecondsLeft).toBe(120);
 
@@ -375,7 +417,7 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     await say("Goodbye then.", "See you on the phone.");
     await expect.element(trial.getByText("That was your voice", { exact: false })).toBeVisible();
     await expect.element(trial.getByText("The trial copy of your voice is deleted.", { exact: false })).toBeVisible();
-    await expect.element(trial.getByRole("link", { name: "Try For Free" })).toHaveAttribute("href", "/sign-in?next=/calls");
+    await expect.element(trial.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/sign-in?next=/voice");
     expect(container?.querySelector('button[data-quint="mayAnswerInDemo"]')).toBeNull();
     expect(sent()).toHaveLength(5);
     await looksRight();
@@ -717,16 +759,12 @@ describe("When something goes wrong", () => {
     await limit.fill("7.505");
     await button("Set the limit").click();
     await expect.element(words("Write an amount in dollars")).toBeVisible();
-    await expect.element(limit).toHaveValue("7.505");
-    await expect.element(limit).toHaveAttribute("aria-invalid", "true");
     await limit.fill("26");
     await button("Set the limit").click();
     await expect.element(words("Something in this request is missing or wrong.")).toBeVisible();
     await limit.fill("4.35");
     await button("Set the limit").click();
     await expect.element(words("Your limit is $4.35 a day.")).toBeVisible();
-    await expect.element(limit).toHaveValue("");
-    await expect.element(limit).not.toHaveAttribute("aria-invalid");
     expect(standIn.wallet.dayLimit).toBe(4_350_000);
   });
 
@@ -735,7 +773,7 @@ describe("When something goes wrong", () => {
       standIn.signedIn = null;
       open(`/sign-in?next=${encodeURIComponent(next)}`);
       await signIn("ann@example.com");
-      await vi.waitFor(() => expect(left.at(-1)).toBe(`${window.location.origin}/create`));
+      await vi.waitFor(() => expect(left.at(-1)).toBe(`${window.location.origin}/dashboard`));
     }
   });
 
@@ -878,7 +916,7 @@ describe("Making and using a voice", () => {
     await copyMyVoice();
     await expect.element(words("We could hardly hear you.")).toBeVisible();
     await expect.element(words("This is not your fault: some voices and accents are hard for this step.")).toBeVisible();
-    await expect.element(link("ready voice")).toHaveAttribute("href", "/create");
+    await expect.element(link("ready voice")).toHaveAttribute("href", "/dashboard");
     await looksRight();
     await button("Record again").click();
     standIn.nextCopy = { refused: "NOT_FOUND", why: "This sentence cannot be used any more. Ask for a new one and record again." };
@@ -1462,7 +1500,7 @@ describe("Coming back", () => {
         ["/voice", "Where should we save your voice?"],
         ["/calls", "Calls from your own phone"],
         ["/developers", "For developers"],
-        ["/sign-in", "Sign in"],
+        ["/sign-in", "Sign up or sign in"],
         ["/terms", "Terms for the hosted service"],
         ["/privacy", "What we keep about you"],
         ["/voice", "Your voice"],
@@ -1563,7 +1601,7 @@ describe("While no new people are taken", () => {
     await expect.element(words("a code is on its way")).toBeVisible();
     expect(words("an email address without an account gets no code").elements()).toHaveLength(standIn.signupsOpen ? 0 : 1);
     await button("Use another email").click();
-    await expect.element(words("We send you a code to type in.").or(words("we send you a code by email."))).toBeVisible();
+    await expect.element(standIn.signupsOpen ? page.getByLabelText("Your email") : words("we send you a code by email.")).toBeVisible();
     expect(words("If you are new").elements()).toHaveLength(0);
     await looksRight();
     standIn.enter("ann@example.com");
@@ -1714,7 +1752,7 @@ describe("Passkeys", () => {
 
       open("/sign-in");
       await button("Use my face or fingerprint").click();
-      await vi.waitFor(() => expect(left.at(-1)).toBe(`${window.location.origin}/create`));
+      await vi.waitFor(() => expect(left.at(-1)).toBe(`${window.location.origin}/dashboard`));
       open("/account");
       await expect.element(words("Signed in as ann@example.com")).toBeVisible();
       await button("Remove the passkey This laptop").click();

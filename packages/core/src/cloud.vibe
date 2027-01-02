@@ -7,7 +7,7 @@ export * as Plans from "../gen/core__plans.effect.vibe"
 
 export const CLOUD_ADDRESS = "https://blueboxphone.com"
 export const CLOUD_ITEMS: readonly Item[] = ["Link", "Starter", "Creator", "Studio", "TopUp10", "TopUp25", "TopUp100"]
-export const CLOUD_METERS: readonly Meter[] = ["SpokenLetters", "HeardSeconds", "ThoughtTokens"]
+export const CLOUD_METERS: readonly Meter[] = ["SpokenLetters", "HeardSeconds", "ThoughtTokens", "CallSeconds"]
 export const CLOUD_BRAIN_MODEL = "bluebox-brain"
 export const CLOUD_WORDS_VERSION = 1
 export const FREE_CALL_HEADER = "bluebox-mac"
@@ -44,7 +44,6 @@ export const CLOUD_LIMITS = {
 export const CLOUD_VOICE_CONSENT = "I agree that Bluebox may copy my voice."
 
 export const CLOUD_CALL_OPENING = "Hello, this is an AI assistant calling for a customer. This call is recorded."
-export const CLOUD_OWN_VOICE = "mine"
 
 export const LINK_SCOPES: Readonly<Record<Permission, string>> = {
   VoiceRead: "voice:read",
@@ -105,6 +104,11 @@ export const CLOUD_REFUSALS = {
   NOT_FOUND: { status: 404, message: "There is nothing here." },
   BAD_REQUEST: { status: 400, message: "Something in this request is missing or wrong." },
   TOO_LARGE: { status: 413, message: "This is too large." },
+  CALL_RUNNING: { status: 429, message: "A call is already running. Wait for it to end, or hang up." },
+  NO_CALL_TIME: { status: 402, message: "There is less than one minute of call time left. Add money, then try again." },
+  NUMBER_REFUSED: { status: 400, message: "Bluebox calls ordinary phone numbers in the United States and Canada only." },
+  NO_CONSENT: { status: 400, message: `Say "${CLOUD_VOICE_CONSENT}" in the recording, then send it again.` },
+  DEMO_OVER: { status: 410, message: "The two minutes are over. Sign up to make a voice that stays, and call with it." },
   PROVIDER_FAILED: { status: 502, message: "The speech service did not answer. Nothing was charged." },
   VOICE_CHECK: { status: 422, message: "We could not hear the sentence. Read it again, a little slower." },
   STRIPE_SILENT: { status: 502, message: "Stripe did not answer. Try again in a minute." },
@@ -230,6 +234,53 @@ export interface FreeCallView {
 
 export type WalletLineKind = "payment" | "hold" | "finish" | "release" | "setting"
 
+export type CallStatus = "starting" | "ringing" | "talking" | "done" | "failed"
+
+export interface CallView {
+  readonly id: string
+  readonly number: string
+  readonly task: string
+  readonly voice: string
+  readonly voiceName: string
+  readonly status: CallStatus
+  readonly seconds: number
+  readonly freeSeconds: number
+  readonly charged: number
+  readonly result: string
+  readonly createdAt: number
+  readonly recorded: boolean
+  readonly turns: readonly { readonly who: "bluebox" | "them"; readonly words: string }[]
+}
+
+export interface DemoView {
+  readonly id: string
+  readonly said: string
+  readonly sound: string
+  readonly secondsLeft: number
+}
+
+export interface DemoAnswerView {
+  readonly heard: string
+  readonly said: string
+  readonly sound: string
+  readonly secondsLeft: number
+}
+
+export interface CallVoiceView {
+  readonly id: string
+  readonly name: string
+  readonly own: boolean
+  readonly needsPlan: boolean
+}
+
+export interface CallsView {
+  readonly open: boolean
+  readonly freeSeconds: number
+  readonly paidSeconds: number
+  readonly voices: readonly CallVoiceView[]
+  readonly calls: readonly CallView[]
+}
+
 export interface WalletView {
   readonly left: number
   readonly held: number
@@ -262,6 +313,7 @@ export interface DeskView {
   readonly linksOpen: boolean
   readonly speakingOpen: boolean
   readonly listeningOpen: boolean
+  readonly callsOpen: boolean
   readonly freeOpen: boolean
   readonly dayTotal: number
   readonly dayLimit: number
@@ -305,7 +357,7 @@ export interface OwnLinkView {
   readonly allowed: readonly Permission[]
 }
 
-export type DeskSwitch = "stopped" | "signupsOpen" | "linksOpen" | "speakingOpen" | "listeningOpen" | "freeOpen"
+export type DeskSwitch = "stopped" | "signupsOpen" | "linksOpen" | "speakingOpen" | "listeningOpen" | "freeOpen" | "callsOpen"
 
 export interface OpenCalls {
   readonly "GET /api/cloud/offer": { readonly asks: null; readonly gives: OfferView }
@@ -403,7 +455,6 @@ export interface PersonCalls {
     readonly gives: CallsView
   }
   readonly "POST /api/cloud/calls/:id/end": { readonly asks: null; readonly gives: CallsView }
-  readonly "DELETE /api/cloud/voice": { readonly asks: null; readonly gives: CallsView }
 }
 
 export interface OwnerCalls {

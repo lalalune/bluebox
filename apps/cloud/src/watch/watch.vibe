@@ -2,6 +2,8 @@
 import type { DeskView } from "@bluebox/core"
 import { backupIsDue, isAwake, lookSeconds, partState } from "../../gen/cloud__watch.ts"
 import { tidyAccess } from "../access/calls.vibe"
+import { tidyCalls } from "../calls/calls.vibe"
+import { tidyDemos } from "../calls/demo.vibe"
 import type { Env } from "../env.vibe"
 import { tidyPlaces } from "../find/calls.vibe"
 import { tidyFree } from "../free/free.vibe"
@@ -47,6 +49,8 @@ const JOBS = {
   access: { work: tidyAccess, what: "Old sign-ins and codes are not deleted." },
   links: { work: tidyLinks, what: "Links are not looked after." },
   voices: { work: tidyVoices, what: "Voices that should be gone are not deleted on time." },
+  calls: { work: tidyCalls, what: "Hosted calls that never reported back are not closed." },
+  trials: { work: tidyDemos, what: "Trial copies of voices that are over are not deleted." },
   places: { work: tidyPlaces, what: "Nobody looks how old the list of places is." },
   parts: { work: watchParts, what: "Nobody looks if the voice, the ears and the brain work." },
   dayMoney: { work: watchMoney, what: "Nobody looks at the limit of the day." },

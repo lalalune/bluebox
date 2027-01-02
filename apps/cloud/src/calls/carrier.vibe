@@ -1,8 +1,11 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / Hosted calls are offered only when calls and a voice to speak with are switched on"
-import { utf8Decode } from "@bluebox/core"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / Hosted calls are offered only when calls and a voice to speak with are switched on"
+import { Plans, utf8Decode } from "@bluebox/core"
+import { hostedCallsMayStart } from "../../gen/cloud__desk.ts"
 import { standInAddress, type Env } from "../env.vibe"
 import { Refused } from "../http.vibe"
+import { deskState, type DeskRow } from "../money/gate.vibe"
 import { hasModels } from "../speech/model.ts"
+import { hasVoiceService } from "../speech/voice-service.ts"
 import { ask, carrierSignature, sameText } from "./outside.ts"
 
 const RING_SECONDS = 30
@@ -18,17 +21,23 @@ function carrierOf(env: Env): Carrier | undefined {
   const { TWILIO_ACCOUNT_SID: account = "", TWILIO_AUTH_TOKEN: token = "", TWILIO_FROM_NUMBER: from = "" } = env
   return account === "" || token === "" || from === ""
     ? undefined
-    : { address: standInAddress(env.CLOUD_CARRIER_API) ?? "https://api.twilio.com", account, token, from }
+    : { address: standInAddress(env.CLOUD_CARRIER_API ?? "") ?? "https://api.twilio.com", account, token, from }
 }
 
 export function brainOf(env: Env): { readonly key: string; readonly address: string | undefined; readonly model: string } | undefined {
-  const address = standInAddress(env.CLOUD_BRAIN_API)
+  const { CLOUD_CALL_BRAIN_API: standIn = "", CLOUD_CALL_BRAIN_MODEL: model = "" } = env
+  const address = standInAddress(standIn)
   const key = env.ANTHROPIC_API_KEY ?? (address === undefined ? "" : "stand-in")
-  return key === "" || env.CLOUD_BRAIN_MODEL === "" ? undefined : { key, address, model: env.CLOUD_BRAIN_MODEL }
+  return key === "" || model === "" ? undefined : { key, address, model }
 }
 
 export function callsReady(env: Env): boolean {
-  return carrierOf(env) !== undefined && brainOf(env) !== undefined && hasModels(env)
+  return carrierOf(env) !== undefined && brainOf(env) !== undefined && hasModels(env) && hasVoiceService(env)
+}
+
+// spec/cloud/desk.md, "Story: Stop everything with one switch / Hosted calls have a switch of their own, and need speaking and listening"
+export function callsOpen(env: Env, desk: DeskRow): boolean {
+  return Plans.callsOffered(hostedCallsMayStart(deskState(desk)), callsReady(env))
 }
 
 function publicAddress(env: Env, path: string): string {
@@ -66,7 +75,7 @@ effect function askCarrier(env: Env, path: string, form: Readonly<Record<string,
   return body as Readonly<Record<string, unknown>>
 }
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A call starts only when a minute of it is covered, one at a time, and ends when its time is used"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A call starts only when a minute of it is covered, one at a time, and ends when its time is used"
 export effect function placeCall(
   env: Env,
   call: { readonly id: string; readonly to: string; readonly secret: string; readonly seconds: number },
@@ -92,7 +101,7 @@ export effect function endCall(env: Env, carrierId: string): void!Refused {
   try askCarrier(env, `Calls/${carrierId}.json`, { Status: "completed" })
 }
 
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call is recorded only after it said so, and only its owner can listen"
 export effect function recordingSound(env: Env, recordingId: string): Uint8Array<ArrayBuffer>!Refused {
   const answer = try reachCarrier(env, `Recordings/${recordingId}.mp3`, "GET")
   if (answer.status >= 300 || answer.bytes.byteLength === 0) {

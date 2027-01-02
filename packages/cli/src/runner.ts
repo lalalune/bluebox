@@ -36,7 +36,7 @@ export type CommandResult =
 
 export const LOCAL_FLAG = {
   kind: "boolean",
-  description: "For developers: use the engines on this computer instead of the hosted ones. A normal install does not have them",
+  description: "Use the engines on this computer instead of the hosted ones, for this run only. They are a separate large download that a normal install does not have",
 } as const satisfies FlagSpec;
 
 export function withoutHostedKey(): NodeJS.ProcessEnv {

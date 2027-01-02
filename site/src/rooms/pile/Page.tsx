@@ -1,15 +1,13 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Go } from "../../Go.tsx";
-import { FIRST_CALL, NO_CARD } from "../../pages.ts";
 import { href } from "../../place.ts";
 import type { House } from "../../room.ts";
 import { JOKES, SAY } from "./jokes.ts";
 import { Pile, type Said } from "./pile.ts";
 import "./pile.css";
 
-const LINE = ["Say who to call and what you want.", "Our AI calls, from your own number. You don't."] as const;
-const FACTS = [...FIRST_CALL, NO_CARD, "Needs an iPhone and a Mac with an Apple chip.", "Not open yet.", "The calls you see here are made up."] as const;
+const LINE = ["Call in your own voice, from your own number.", "Say who to call and what you want. You never pick up."] as const;
 
 export default function Front({ house }: { readonly house: House }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -22,7 +20,6 @@ export default function Front({ house }: { readonly house: House }) {
   const [told, setTold] = useState("");
   const [over, setOver] = useState(false);
   const [plain, setPlain] = useState(false);
-  const [wrote, setWrote] = useState(false);
 
   const show = useCallback((stage: HTMLElement | null) => {
     if (!stage) return;
@@ -34,7 +31,7 @@ export default function Front({ house }: { readonly house: House }) {
       try {
         now = new Pile(
           { stage, canvas: canvasRef.current!, strip: stripRef.current!, speech: speechRef.current!, input: inputRef.current!, pills: pillsRef.current },
-          { say: setSaid, tell: setTold, end: setOver, wrote: () => setWrote(true), broken: () => setPlain(true) },
+          { say: setSaid, tell: setTold, end: setOver, wrote: () => undefined, broken: () => setPlain(true) },
           calm.matches,
         );
       } catch (error) {
@@ -74,7 +71,7 @@ export default function Front({ house }: { readonly house: House }) {
     <main ref={show} className="pile" data-in-house="" data-plain={plain || undefined} data-early={(!plain && !play) || undefined}>
       <canvas ref={canvasRef} aria-hidden="true" />
       <h1 className={plain ? "plain-title" : play ? "bb-only" : "early-title"}>Never make a phone call again.</h1>
-      <p className="bb-only">The calls you have been putting off lie on the headline and press it flat: the gym, the dentist, the vet, the landlord, the insurance. Throw one at the blue phone. Bluebox makes the call, from your own number, says that it is an AI, and comes back with the answer. Only your mother you call yourself.</p>
+      <p className="bb-only">The calls you have been putting off lie on the headline and press it flat: the gym, the dentist, the vet, the landlord, the insurance. Throw one at the blue phone. Bluebox makes the call in your own voice, from your own number, and comes back with the answer. Only your mother you call yourself.</p>
       <div ref={speechRef} className="speech" data-who={said?.who} data-on={said && !house.lifted ? "" : undefined} aria-live="polite">
         {said ? <p key={said.text}>{said.text}</p> : null}
         {said?.hang ? (
@@ -117,13 +114,6 @@ export default function Front({ house }: { readonly house: House }) {
           <p>
             <span>{LINE[0]}</span> <span>{LINE[1]}</span>
           </p>
-          <p className="facts">
-            {FACTS.map((fact) => (
-              <Fragment key={fact}>
-                <span>{fact}</span>{" "}
-              </Fragment>
-            ))}
-          </p>
         </div>
         <div className="does">
           {plain ? null : over ? (
@@ -131,9 +121,9 @@ export default function Front({ house }: { readonly house: House }) {
               Put it all off again
             </button>
           ) : (
-            <button type="button" className="again" onClick={() => play?.mine()}>
-              {wrote ? "Throw another" : "Throw your own"}
-            </button>
+            <a className="again" href="/try-your-voice">
+              Clone your voice
+            </a>
           )}
           <Go />
         </div>

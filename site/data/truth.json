@@ -1,11 +1,10 @@
 {
   "siteOnlineSince": null,
-  "open": false,
+  "open": true,
   "pricesConfirmed": false,
   "callsWithoutOwnVoice": true,
   "holdTestPassed": false,
   "gymsCheckedByHand": null,
-  "lawyerReadOn": null,
   "companiesNamedInPrivacy": true,
   "ownerWords": {}
 }

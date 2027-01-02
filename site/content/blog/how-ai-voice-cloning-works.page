@@ -1,0 +1,105 @@
+---
+path: /blog/how-ai-voice-cloning-works
+week: 5
+search: how does ai voice cloning work
+title: How does AI voice cloning work? In plain words
+description: A model that has heard many voices, and a short clip of yours. How much sound it needs, how to record it well, what US law says, and the scam to know.
+h1: How a computer learns your voice in less time than a voicemail.
+lead: It used to take a person many hours in a studio. Now it takes a short clip. That is good news and bad news, and this page has both.
+card: A model, a short clip, and a code word for your family.
+weMakeIt: We make Bluebox, which can copy your own voice. Only yours.
+next: /for/your-own-voice, /blog/will-they-hang-up, /blog/calls-to-make-yourself, /blog/whose-number
+updated: 2026-12-31
+---
+
+::: short
+There are two parts. A big model has learned from a great many recorded voices how speech sounds. A short clip of your voice tells it what is special about yours. The model then says new words with those traits. Because it can talk already, it needs seconds or minutes of you, and not hours. That is why consent matters, and why a copied voice should say what it is.
+:::
+
+## Two parts
+
+**The model.** It has heard a very large number of people. From them it learned how letters turn into sounds, where people breathe, and how the voice goes up at the end of a question.
+
+**Your clip.** The system measures what makes your voice yours. Then it asks the model to say something new in that way.
+
+This is why it is quick now. The older computer voices were made from one person who read for many hours, and the model learned that person alone. Today the heavy learning is done once, on many speakers, before anybody has heard of you.
+
+## A voice as a list of numbers
+
+The measuring has a name: a speaker embedding. It is a list of numbers that sums up a voice. {{jia-2018}} describes the way that many systems still go. One network, which first learned to tell speakers apart, turns a few seconds of speech into such a list. A second one makes speech out of text, and the list steers it. The authors wrote that it sounded natural also for speakers the system had never heard before.
+
+"Zero-shot" means exactly that. The model is not trained again on you. It works from the clip alone.
+
+A paper from 2023, about a system called VALL-E, went another way to the same place. It cuts sound into small pieces and lets a language model continue them, the way a text model guesses the next word. It gets your clip as the beginning and goes on, in your voice, with words you never said{{^valle}}.
+
+## How much sound it needs
+
+Less than you think. It depends on the system.
+
+| Who | How much of your voice |
+| --- | --- |
+| VALL-E, in the paper | {{valle}} of a speaker it never heard, after the model had learned from {{valle-hours}} of English speech |
+| ElevenLabs, the quick kind | About {{elevenlabs}} of clear sound. More than 3 minutes helps little, says its own manual |
+| ElevenLabs, the careful kind | {{elevenlabs-pro}} of good sound. This kind trains on the voice itself |
+
+A few seconds catch how a voice sounds in general. More, up to a point, helps it to keep your pace and your accent over longer speech. Every product has its own number, so do what yours tells you.
+
+## How to record a good clip
+
+The model copies everything in the recording, and your voice is only a part of it. The manual of ElevenLabs notes that pace, accent, breathing and noise in the background all come along{{^elevenlabs}}. A clean, even clip is worth more than a long one.
+
+1. A quiet, soft room. Carpet, curtains and a closet full of clothes eat the echo. Fan off, window shut.
+2. The microphone a hand away from your mouth, a little to the side, and the same distance the whole time.
+3. Talk the way the copy should talk. If it will make phone calls, talk like on the phone, and not like the news.
+4. Keep your volume even. Big jumps make the result harder to predict.
+5. Normal sentences, some of them questions. If you stumble, start the sentence again.
+6. Listen to it with headphones. If you hear a hum, an echo or your neighbor, do it again.
+
+## What US law says
+
+Copying your own voice is generally yours to do. The risk begins with somebody else's voice, and with fooling people. This was the state in December 2026, and it differs from state to state. It is not advice from a lawyer.
+
+- **The FCC.** In a ruling from February 8, 2024 it said that AI voices are artificial voices under the Telephone Consumer Protection Act. Calls with them need {{fcc-ruling}}, unless it is an emergency or an exception applies. And they have to say who is responsible for the call.
+- **The FTC.** On {{ftc-impersonation}} it finished a rule against pretending to be a government office or a company, and proposed to widen it to pretending to be a person. It named voice cloning scams as a reason. Look at the FTC's own page for where that stands.
+- **Tennessee.** The ELVIS Act has counted since {{elvis-act}}. As the law firm Holland & Knight sums it up, it protects a person's voice like property, the real one and an imitation, and it can reach tools whose main purpose is to make one certain person's voice without permission. Yes, it is named after him.
+- **Congress.** A bill called the NO FAKES Act would make people liable across the country for passing on copies of a voice or a face that nobody allowed. One of its sponsors says that it passed a Senate committee on {{no-fakes}} without a no. When this was written, in December 2026, we found no sign that it had become law.
+
+## The scam
+
+The same thing that reads your errand to the dentist also runs a fraud. In March 2023 the FTC warned: a scammer needs only {{ftc-family}} of somebody in your family, which can come from something posted online, and a program. Then "your grandson" calls, and he is in trouble. The FTC's advice is short. Don't trust the voice.
+
+- Hang up. Call the person back on the number you have always had for them.
+- If they don't pick up, try somebody who would know where they are.
+- If the caller wants a wire transfer, crypto or the numbers on gift cards, that is the sign. Scammers pick money that can't come back, says the FTC.
+- Agree on a family code word today. That one is not from the FTC. It is what people do, and it is a good idea.
+- Report such calls at ReportFraud.ftc.gov.
+
+One sentence for the moment when somebody pushes: "I'm going to hang up and call you back on your usual number." Your real grandson will understand. The other one will get loud.
+
+## If you copy a voice, four rules
+
+- Only your own. Not a relative, not a colleague, not a famous person, and not as a joke.
+- Tell people. A copied voice says that it is one, at the start.
+- Read how the service keeps your recording, and whether you can delete it.
+- Don't pass the copy on, and delete it where you stopped being a customer.
+
+## And Bluebox?
+
+Bluebox uses this for one job, phone calls. You can only copy yourself. You read a sentence with random words out loud, so that an old video of you is of no use. And every call begins with "{{first-words}}" There is no switch for it. [All the rules for your own voice](/for/your-own-voice).
+
+You don't need a copy at all. There are ready voices.
+
+## Questions
+
+::: faq
+Q: How much sound does an AI need to copy a voice?
+A: It depends on the system. The VALL-E paper did it with {{=valle}}{{^valle}}. ElevenLabs asks for about {{=elevenlabs}} for its quick kind, and {{=elevenlabs-pro}} for its careful one{{^elevenlabs}}.
+Q: What is zero-shot voice cloning?
+A: The model is not trained again on the new voice. It takes a short clip, catches how the speaker sounds, and talks in that voice at once.
+Q: May I copy somebody else's voice?
+A: Often not without their permission. Tennessee protects a person's voice, imitations included{{^elvis-act}}, and federal rules limit calls with AI voices without consent. Get the permission in writing, and for anything commercial ask a lawyer.
+Q: Can a scammer copy my voice from social media?
+A: The FTC warned in 2023 that a short clip is enough, and that it can come from something posted online{{^ftc-family}}. If a relative calls in trouble and wants money, hang up and call them back on the number you know.
+:::
+
+::: bluebox

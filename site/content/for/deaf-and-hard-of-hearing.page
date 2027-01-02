@@ -2,7 +2,7 @@
 path: /for/deaf-and-hard-of-hearing
 search: ai that makes phone calls for deaf people
 title: Can Bluebox make phone calls for deaf people?
-description: You type the errand and read every word of the call. You need no voice for it. But it is not a relay service, and it is not open yet. The honest answer.
+description: You type the errand and read every word of the call. You need no voice for it. But it is not a relay service. The honest answer.
 h1: You type it. You read it. You never have to hear it.
 lead: A call you never have to hear is a good idea. We built it for people who hate phones, and then noticed who really needs it.
 card: What works without hearing, and what it is not.
@@ -11,7 +11,7 @@ updated: 2026-12-31
 ---
 
 ::: short
-In the call itself you don't have to hear or speak. You type what you need, and both sides of the call stand on your screen as text while they are said. You don't have to record anything either, it can speak in a ready voice. But it is not a relay service, and it is not open yet. Relay services are open, and in the US they cost you nothing.
+In the call itself you don't have to hear or speak. You type what you need, and both sides of the call stand on your screen as text while they are said. You don't have to record anything either, it can speak in a ready voice. But it is not a relay service. Relay services exist already, and in the US they cost you nothing.
 :::
 
 ## What works without hearing
@@ -35,7 +35,7 @@ They hear that it is an AI, and for whom it calls. They don't hear that you are 
 
 | The call | Better with |
 | --- | --- |
-| "Is it ready? When do you close?" | An AI like this one, once it is open |
+| "Is it ready? When do you close?" | An AI like this one |
 | The doctor, the bank, a fight about a bill | Relay or a captioned phone |
 | Your sister | Video. Obviously |
 

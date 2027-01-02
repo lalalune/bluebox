@@ -47,6 +47,7 @@ describe("The owner's desk", () => {
       { meter: "SpokenLetters", unitPriceMicros: 100, open: true },
       { meter: "HeardSeconds", unitPriceMicros: 180, open: false },
       { meter: "ThoughtTokens", unitPriceMicros: 2, open: false },
+      { meter: "CallSeconds", unitPriceMicros: 1500, open: false },
     ]);
     for (const item of ["TopUp100"]) {
       expect(await ann.refusal("POST /api/cloud/checkout", { item })).toBe("NOT_OPEN");

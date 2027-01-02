@@ -59,8 +59,8 @@ Name a value by its token (`bg-primary`, `var(--primary)`), never by its literal
 | `breakpoint.md` | 48rem |
 | `breakpoint.lg` | 64rem |
 | `breakpoint.xl` | 80rem |
-| `duration.fast` | 100ms |
-| `duration.base` | 160ms |
-| `duration.slow` | 240ms |
+| `duration.fast` | 80ms |
+| `duration.base` | 120ms |
+| `duration.slow` | 200ms |
 | `ease.standard` | cubic-bezier(0.2, 0, 0, 1) |
 <!-- tokens:end -->

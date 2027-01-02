@@ -8,7 +8,6 @@ import { hangUp } from "./home.ts";
 import { BigPress, StopBar, Talk, Title } from "./parts.tsx";
 import { nameOf, nextOnes, numberUnder, placeName, placeWords, taskWithoutName } from "./words.ts";
 
-const STORY = 'spec/console/calls.md, "Story: Call somebody from my own phone"';
 
 function NoAnswerFromBluebox() {
   return <Alert variant="destructive">Bluebox on this Mac does not answer right now. If the call is still on, end it on your iPhone.</Alert>;
@@ -18,7 +17,7 @@ function HangUp({ callId, several }: { readonly callId: string; readonly several
   const work = useWork();
   const words = several ? "Hang up and stop" : "Hang up";
   return (
-    <StopBar story={STORY} endsACall busy={work.busy} problem={<Problem message={work.problem} />} onPress={() => work.attempt(() => hangUp(callId))}>
+    <StopBar endsACall busy={work.busy} problem={<Problem message={work.problem} />} onPress={() => work.attempt(() => hangUp(callId))}>
       {work.busy ? "Hanging up…" : words}
     </StopBar>
   );
@@ -95,7 +94,7 @@ export function MaybeOnTheLine({ home, call, lost }: { readonly home: Home; read
         <Lead>Bluebox stopped talking, but it can&apos;t tell if the call with {them} has ended. If you see it, press the red button on the iPhone.</Lead>
       </div>
       {lost ? <NoAnswerFromBluebox /> : null}
-      <div data-story={STORY} className="flex flex-col gap-3">
+      <div data-story='spec/console/calls.md, "Story: Call somebody from my own phone"' className="flex flex-col gap-3">
         <Problem message={byHand.problem} />
         <BigPress kind="blue" loading={byHand.busy} onClick={() => byHand.attempt(() => hangUp(call.id, true))}>
           No call there any more

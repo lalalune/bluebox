@@ -259,7 +259,7 @@ export default function KeysPage() {
           <>
             <LookForComputers />
             <PageTitle>Keys and links</PageTitle>
-            <Lead>For the Bluebox program on your Mac, and for online agents. You don&apos;t need any of this to use your voice here.</Lead>
+            <Lead>For the Bluebox program on your Mac, and for online agents. You don&apos;t need any of this to <a href="/dashboard">call</a> or to use your voice here.</Lead>
             {person.projects.map((project) => (
               <ProjectWindow key={project.id} project={project} mayAddKeys={person.mayAddKeys} />
             ))}

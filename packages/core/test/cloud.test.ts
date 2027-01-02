@@ -29,10 +29,12 @@ describe("What the Mac program, the website and the hosted service agree on", ()
     expect(formatMicros(Plans.chargeMicros("SpokenLetters", 1_000))).toBe("$0.10");
     expect(formatMicros(Plans.chargeMicros("HeardSeconds", 60))).toBe("$0.0108");
     expect(formatMicros(Plans.chargeMicros("ThoughtTokens", 1_000))).toBe("$0.002");
+    expect(formatMicros(Plans.chargeMicros("CallSeconds", 60))).toBe("$0.09");
     expect(CLOUD_METERS.map((meter) => [meter, Plans.unitPriceMicros(meter), Plans.unitCostMicros(meter)])).toEqual([
       ["SpokenLetters", 100, 45],
       ["HeardSeconds", 180, 135],
       ["ThoughtTokens", 2, 1],
+      ["CallSeconds", 1500, 800],
     ]);
     expect(formatMicros(-15_000_000)).toBe("-$15.00");
   });

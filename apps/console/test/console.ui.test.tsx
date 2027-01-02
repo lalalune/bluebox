@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
+// spec/voice/index.md, "Story: Track daemon readiness and register or clone voices with consent"; spec/voice/index.md, "Story: Speak, listen and think with my own Bluebox key"; spec/core/home.md, "Story: Pick who speaks for me and see what I have left"; spec/policy/index.md, "Story: Keep keys sealed and a true record of every call"; spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease"; spec/pairing/index.md, "Story: Pair agents through single-use human confirmation without leaking raw tokens"
 import { withBlueboxStore } from "@bluebox/cli";
-import type { ConsoleSnapshot } from "@bluebox/core";
+import { BLUEBOX_VERSION, type ConsoleSnapshot } from "@bluebox/core";
 import { Effect } from "effect";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -17,11 +17,6 @@ function findButton(container: HTMLElement, label: string): HTMLButtonElement {
     throw new Error(`Button not found: ${label}`);
   }
   return found;
-}
-
-function labeled(container: HTMLElement, label: string): HTMLInputElement | HTMLTextAreaElement | null {
-  const name = Array.from(container.querySelectorAll("label")).find(({ textContent }) => textContent === label);
-  return name ? container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[id="${name.htmlFor}"]`) : null;
 }
 
 function setInputValue(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -45,7 +40,7 @@ describe('Bluebox Console UI (spec/policy/index.md, "Story: Keep keys sealed and
     await Promise.all([
       import("../src/ConsolePage.tsx"),
       import("../src/components/CallStagePanel.tsx"),
-      import("../src/components/VoiceLabPanel.tsx"),
+      import("../src/components/VoicePanel.tsx"),
       import("../src/components/PairingPanel.tsx"),
       import("../src/components/SetupPanel.tsx"),
     ]);
@@ -257,7 +252,7 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
 
   async function type(container: HTMLElement, label: string, value: string): Promise<void> {
     const field = await vi.waitFor(() => {
-      const found = labeled(container, label);
+      const found = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`);
       if (!found) throw new Error(`Field not found: ${label}`);
       return found;
     });
@@ -331,10 +326,10 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     ).toHaveLength(1);
     await press(container, "Prepare Rehearsal");
     await press(container, "Start Rehearsal");
-    await type(container, "Simulate Caller", "Can we book a table at 7pm?");
+    await type(container, "Simulate caller utterance", "Can we book a table at 7pm?");
     await press(container, "Caller Says");
     await sees(container, "Can we book a table at 7pm?");
-    await type(container, "Speak Agent Reply", "Yes, 7pm is confirmed with sk_car_1234567890abcdef.");
+    await type(container, "Agent relay reply", "Yes, 7pm is confirmed with sk_car_1234567890abcdef.");
     await press(container, "Send Agent Reply");
     await sees(container, "Yes, 7pm is confirmed with [REDACTED:CARTESIA_KEY].");
     expect((await serverSnapshot()).call).toMatchObject({
@@ -342,10 +337,26 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
       calls: [{ status: "CallLive", mode: "Rehearsal", audioRouteLeased: false, turnCount: 3 }],
     });
 
-    await press(container, "Local Voice Lab");
-    await sees(container, "Engine Readiness");
+    expect((container.querySelector('select[aria-label="Call voice"]') as HTMLSelectElement).value).toBe("af_heart");
+    expect(Array.from(container.querySelectorAll('select[aria-label="Call voice"] option'), (option) => option.textContent)).toContain("Heart (af_heart)");
+
+    expect(() => findButton(container, "Local Voice Lab")).toThrow();
+    await press(container, "Voice");
+    await sees(container, "Your voices");
+    await sees(container, "Connect this Mac with your account first.");
+    expect(sent.find((request) => request.path === "/api/console/voices")).toMatchObject({ key: server.key });
+    const fold = container.querySelector<HTMLDetailsElement>('details[data-story=\'spec/voice/index.md, "Story: Speak, listen and think with my own Bluebox key"\'][data-quint="engineSource"]');
+    expect(fold?.querySelector("summary")?.textContent).toBe("Use a voice on this computer instead");
+    expect(fold?.open).toBe(false);
+    const outside = container.cloneNode(true) as HTMLElement;
+    outside.querySelector("details")?.remove();
+    expect(outside.textContent).not.toMatch(/local|Paradee|Kokoro|Pocket|Qwen|Cartesia|Clone Voice|Audition/i);
+    for (const tool of ["Audition Voice", "Clone Voice"]) expect(findButton(container, tool).closest("details")).toBe(fold);
+    (fold as HTMLDetailsElement).open = true;
+    expect(fold?.textContent).toContain("Bluebox runs with the engines on this computer right now");
+    expect(fold?.textContent).toContain("Engine Readiness");
     for (const engine of ["Paradee-8M", "Kokoro-82M", "Phonon-2 MLX", "FluidAudio"]) {
-      expect(container.textContent).toContain(engine);
+      expect(fold?.textContent).toContain(engine);
     }
     await press(container, "Audition Voice");
     await vi.waitFor(() => expect(container.textContent).toMatch(/(Playing af_heart|Received) .*bytes/));
@@ -353,10 +364,10 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     expect(speech?.key).toBeNull();
     expect(speech?.body).toContain('"af_heart"');
 
-    await type(container, "Voice Name", "Studio Host");
+    await type(container, "Cloned voice name", "Studio Host");
     (container.querySelector("#bluebox-speaker-consent") as HTMLButtonElement).click();
     expect(findButton(container, "Clone Voice").disabled).toBe(true);
-    const picker = labeled(container, "Voice Sample") as HTMLInputElement;
+    const picker = container.querySelector('input[aria-label="Voice sample audio file"]') as HTMLInputElement;
     Object.defineProperty(picker, "files", {
       configurable: true,
       value: [new File(["RIFF".padEnd(200, "x")], "me.wav", { type: "audio/wav" })],
@@ -370,7 +381,7 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     });
 
     await press(container, "Agent Pairing");
-    await type(container, "Agent Client Name", "claude-code-mcp");
+    await type(container, "Agent client name", "claude-code-mcp");
     await press(container, "Request Code");
     await sees(container, "If you connect it, it may: see your list of voices;");
     await sees(container, "read all your calls and what was said in them.");
@@ -502,8 +513,8 @@ describe('the Control Panel on a real Bluebox server (spec/policy/index.md, "Sto
     expect(container.querySelector("code")?.textContent).toBe(copied[0]);
 
     await press(container, "Mac Continuity");
-    await type(container, "Destination", "(415) 555-0123");
-    await type(container, "Task", "Ask when the shop opens");
+    await type(container, "Call destination", "(415) 555-0123");
+    await type(container, "Call task", "Ask when the shop opens");
     await press(container, "Prepare MacContinuity");
     await sees(container, "Task: Ask when the shop opens");
   });

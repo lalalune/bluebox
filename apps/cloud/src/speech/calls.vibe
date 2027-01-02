@@ -22,7 +22,7 @@ const LONGEST_TEXT_FIELD = 64
 const FILE_TOO_LARGE = `This file is too large. The most is ${CLOUD_LIMITS.speechFileBytes / 1_000_000} MB.`
 
 const NO_VOICE_YET = "You have no voice yet. Make one on the website first."
-const OWN_VOICE_NEEDS_A_PLAN = "Your own voice needs a plan. The free call speaks with a ready voice."
+export const OWN_VOICE_NEEDS_A_PLAN = "Your own voice needs a plan. The free call speaks with a ready voice."
 const NO_SUCH_VOICE = "You have no voice with this id. GET /v1/voices lists yours."
 const ONLY_THIS_OUTPUT = `"output_format" can be {"container":"raw","encoding":"pcm_s16le","sample_rate":${CLOUD_LIMITS.speechSampleRate}}, or the same with the container "wav".`
 

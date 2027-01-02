@@ -2,6 +2,8 @@
 import type { OpenCalls, PersonCalls } from "@bluebox/core"
 import { accessOpenCalls, accessPersonCalls } from "./access/calls.vibe"
 import { brainRoutes } from "./brain/calls.vibe"
+import { callPersonCalls, callRoutes } from "./calls/calls.vibe"
+import { demoRoutes } from "./calls/demo.vibe"
 import type { Env } from "./env.vibe"
 import { findRoutes } from "./find/calls.vibe"
 import { freeRoutes } from "./free/calls.vibe"
@@ -26,6 +28,7 @@ const personCalls: PersonHandlers<Exclude<keyof PersonCalls, keyof typeof voiceK
   ...moneyPersonCalls,
   ...accessPersonCalls,
   ...linkPersonCalls,
+  ...callPersonCalls,
 }
 
 function answerWith(reply: Reply<unknown>): Response {
@@ -78,6 +81,8 @@ const routes: readonly PlainRoute[] = [
   ...neverRoutes,
   ...watchRoutes,
   ...voiceRoutes,
+  ...callRoutes,
+  ...demoRoutes,
   ...Object.entries(openCalls).map(([name, run]): PlainRoute => ({
     ...split(name),
     run: (asked) => asAnyone(asked, run),

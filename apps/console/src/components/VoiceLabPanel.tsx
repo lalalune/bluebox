@@ -1,5 +1,5 @@
 import { CoreSpec, Voice, type ConsoleSnapshot } from "@bluebox/core";
-import { Alert, Button, Card, CardTitle, Checkbox, Field, Input, Label, Select, cn } from "@repo/ui";
+import { Alert, Button, Card, CardTitle, Checkbox, Input, Label, cn, focusRing } from "@repo/ui";
 import { useState, type FormEvent } from "react";
 import type { ConsoleActions, VoiceAuditionState } from "../useConsole.ts";
 
@@ -14,7 +14,7 @@ function engineShortLabel(engine: Voice.VoiceEngineKind): string {
     case "EngineFluidAudio":
       return "FluidAudio";
     case "EngineCartesiaCloud":
-      return "Cartesia Cloud";
+      return "Bluebox service";
   }
 }
 
@@ -118,42 +118,11 @@ function VoiceCloneCard({
               "h-11 w-full rounded-md border border-input bg-card px-3 font-mono text-xs text-foreground",
               focusRing,
             )}
-          </Field>
-
-          <Field label="Language">
-            {(control) => (
-              <Input
-                {...control}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="en-US"
-                value={cloneLang}
-                onChange={(event) => setCloneLang(event.target.value)}
-                className="font-mono"
-              />
-            )}
-          </Field>
+          >
+            <option value="VoicePrivate">Private (Local Only)</option>
+            <option value="VoicePublic">Public Catalog</option>
+          </select>
         </div>
-
-        <Field label="Voice Sample">
-          {(control) => (
-            <Input {...control} type="file" accept="audio/*" onChange={(event) => setClip(event.target.files?.[0] ?? null)} />
-          )}
-        </Field>
-
-        <Field label="Who Can Use It">
-          {(control) => (
-            <Select
-              {...control}
-              value={cloneAccess}
-              onChange={(event) => setCloneAccess(event.target.value === "VoicePublic" ? "VoicePublic" : "VoicePrivate")}
-            >
-              <option value="VoicePrivate">Private (Local Only)</option>
-              <option value="VoicePublic">Public Catalog</option>
-            </Select>
-          )}
-        </Field>
 
         <Label htmlFor="bluebox-speaker-consent" className="cursor-pointer text-xs">
           <Checkbox
@@ -230,11 +199,18 @@ export function VoiceLabPanel({
           <span className="font-mono text-xs text-muted-foreground">{activeVoices.length} active voices</span>
         </div>
 
-        <Field label="Audition Phrase" hint="Sent to POST /tts/bytes">
-          {(control) => (
-            <Input {...control} autoComplete="off" value={auditionText} onChange={(event) => setAuditionText(event.target.value)} />
-          )}
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="bluebox-audition-text" className="text-xs text-muted-foreground">
+            Audition Phrase (POST /tts/bytes)
+          </Label>
+          <Input
+            id="bluebox-audition-text"
+            aria-label="Voice audition phrase"
+            value={auditionText}
+            onChange={(event) => setAuditionText(event.target.value)}
+            className="text-xs"
+          />
+        </div>
 
         {audition.message !== "" ? (
           <Alert

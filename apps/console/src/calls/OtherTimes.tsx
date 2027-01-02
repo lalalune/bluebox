@@ -2,6 +2,8 @@
 import { LinkButton, PageTitle } from "../cloud/parts.tsx";
 import { CONSOLE_LINE, START_LINE } from "../commands.ts";
 import { Panel } from "../components/shared.tsx";
+import { surroundings } from "../place.ts";
+import { useResource } from "../resource.ts";
 import { ForDevelopers, NewTab } from "./parts.tsx";
 import { START_PAGE } from "./words.ts";
 
@@ -52,13 +54,22 @@ export function Loading() {
 }
 
 export function OnYourOwnMac() {
+  const { place } = useResource(surroundings);
+  const callsHere = place === "HostedService";
   return (
     <Panel>
-      <PageTitle>Calls start on your Mac</PageTitle>
-      <p>This website can&apos;t call for you. Bluebox on your own Mac does it, with your own phone.</p>
-      <LinkButton href="/calls?to=start" strong size="lg">
-        How to start
-      </LinkButton>
+      <PageTitle>Calls from your own phone start on your Mac</PageTitle>
+      <p>This page belongs to Bluebox on your own Mac, which calls with your own iPhone. {callsHere ? "Here on the web Bluebox can call for you, too, from its own number." : ""}</p>
+      <div className="flex flex-wrap gap-2">
+        {callsHere ? (
+          <LinkButton href="/dashboard" strong size="lg">
+            Make a call here
+          </LinkButton>
+        ) : null}
+        <LinkButton href="/calls?to=start" strong={!callsHere} size="lg">
+          How to start on your Mac
+        </LinkButton>
+      </div>
     </Panel>
   );
 }

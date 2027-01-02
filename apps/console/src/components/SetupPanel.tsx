@@ -127,7 +127,7 @@ async function fetchSetupReport(): Promise<SetupReport | null> {
     return payload;
   } catch {
     if (seq !== setupSeq) return null;
-    emitSetup({ loading: false, report: setupState.report, error: "Could not inspect local setup" });
+    emitSetup({ loading: false, report: setupState.report, error: "Could not look at the setup of this Mac" });
     return null;
   } finally {
     if (setupController === controller) {
@@ -322,7 +322,7 @@ export function SetupPanel() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Local voice needs zero permissions. Carrier SIP needs none either. Calls from this Mac need the toggles below, so Bluebox can also hang up for you.
+          The voice, the listening and the thinking come from the Bluebox service and need no permission on this Mac. Carrier SIP needs none either. Calls from this Mac need the toggles below, so Bluebox can also hang up for you.
         </p>
         <Button size="sm" variant="outline"
           onClick={() => void fetchSetupReport()}
@@ -341,7 +341,7 @@ export function SetupPanel() {
         <Alert variant="destructive">{error}</Alert>
       ) : loading && report === null ? (
         <div role="status" className="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
-          Checking local setup…
+          Checking the setup of this Mac…
         </div>
       ) : report !== null ? (
         <div className="flex flex-col gap-2.5">
@@ -395,7 +395,7 @@ export function SetupPanel() {
           className="overflow-x-auto rounded-md border border-border bg-secondary p-3 text-xs text-foreground"
         >
           <code>{`# Live Voice Mode for ANY agent or CLI (zero phone call)
-pnpm bluebox talk --cmd "claude -p" --voice af_heart
+pnpm bluebox talk --cmd "claude -p"
 
 # Carrier SIP (Telnyx, Twilio SIP, VoIP.ms, SignalWire)
 BLUEBOX_SIP_HOST=sip.telnyx.com BLUEBOX_SIP_USER=... BLUEBOX_SIP_PASSWORD=... \\

@@ -426,11 +426,15 @@ describe.each(SIZES)("On a screen of $width pixels in $scheme colors", ({ width,
     await expect.element(button("Make my key")).toBeVisible();
     expect(page.getByText(NEW_KEY, { exact: true }).elements()).toHaveLength(0);
 
-    for (const [path, says] of [["/", "It can call for you, too"], ["/plans", "$9 is about 120 minutes of calls, or about 90 minutes of typed speech."], ["/call", "This website can't call for you."], ["/set-up", "This website can't call for you."]] as const) {
+    for (const [path, says] of [["/", "It can call for you, too"], ["/plans", "$9 is about 120 minutes of calls, or about 90 minutes of typed speech."], ["/call", "Here on the web Bluebox can call for you, too, from its own number."], ["/set-up", "Here on the web Bluebox can call for you, too, from its own number."]] as const) {
       open(path);
       await expect.element(words(says)).toBeVisible();
       await looksRight();
     }
+    await expect.element(link("Make a call here")).toHaveAttribute("href", "/dashboard");
+    await expect.element(link("How to start on your Mac")).toHaveAttribute("href", "/calls?to=start");
+    open("/calls");
+    await expect.element(link("Make a call here")).toHaveAttribute("href", "/dashboard");
   });
 });
 

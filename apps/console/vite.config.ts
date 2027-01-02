@@ -112,7 +112,9 @@ function serveStandInCloud(): Plugin {
           return;
         }
         const method = req.method ?? "GET";
-        const body = method === "GET" ? undefined : new Uint8Array(await buffer(req));
+        const ringing = standIn.calls.calls.find(({ status }) => status === "ringing");
+        if (method === "GET" && url.pathname === "/api/cloud/calls" && ringing !== undefined) standIn.endCall(ringing.id, 40, "Yes. It is in stock until 6 pm.");
+        const body = method === "GET" || method === "HEAD" ? undefined : new Uint8Array(await buffer(req));
         const headers = { "x-bluebox": String(req.headers["x-bluebox"] ?? ""), "content-type": String(req.headers["content-type"] ?? "") };
         const answer = await standIn.answer(new Request(url, { method, headers, body }));
         if (answer === undefined) {
@@ -161,7 +163,6 @@ export default defineConfig(({ mode }) => ({
     ...(mode === "stand-in" ? [serveStandInCloud()] : mode === "stand-in-home" ? [serveStandInHome()] : []),
     serveBlueboxSkill(),
     shipLicenses(),
-    prerenderSite(),
     vibelang(),
     react(),
     tailwindcss(),
@@ -173,6 +174,7 @@ export default defineConfig(({ mode }) => ({
           groups: [
             { name: "vendor-react", test: /node_modules\/(?:react|react-dom|scheduler)\// },
             { name: "vendor-effect", test: /node_modules\/(?:effect|vibelang-runtime)\// },
+            { name: "vendor-deeplinks", test: /node_modules\/agent-deeplinks\// },
             { name: "vendor-ui", test: /node_modules\/@radix-ui\// },
           ],
         },

@@ -8,13 +8,12 @@ import { runningCall } from "./home.ts";
 import { NotRunning, OpenFromTheApp } from "./OtherTimes.tsx";
 import { nameOf } from "./words.ts";
 
-const STORY = 'spec/console/calls.md, "Story: Call somebody from my own phone"';
 const TAB_NAME = "Call · Bluebox";
 
 function BackToTheCall({ now }: { readonly now: HomeNow }) {
   const running = runningCall(now.home);
   return running === undefined || now.home === null ? null : (
-    <div data-story={STORY} role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+    <div data-story='spec/console/calls.md, "Story: Call somebody from my own phone"' role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
       <p className="flex items-center gap-2.5 font-medium">
         <span aria-hidden="true" data-bbx="pulse" className="size-2.5 rounded-full bg-ok" />
         Bluebox is in a call with {nameOf(now.home.people, running.number)}
@@ -52,7 +51,8 @@ export function HomeFrame({ at, fills = false, tab = TAB_NAME, children }: { rea
   );
 }
 
-export function HomePlace({ at, now, story, name, children }: { readonly at: string; readonly now: HomeNow; readonly story: string; readonly name: string; readonly children: ReactNode }) {
+export function HomePlace({ at, now, ready = false, name, children }: { readonly at: string; readonly now: HomeNow; readonly ready?: boolean; readonly name: string; readonly children: ReactNode }) {
+  const inside = now.at === "locked" ? <OpenFromTheApp /> : now.at === "gone" ? <NotRunning /> : children;
   const [back, where] = at === "/call/more" ? ["/", "Back to the call page"] : ["/call/more", "Back"];
   return (
     <HomeFrame at={at}>
@@ -60,9 +60,15 @@ export function HomePlace({ at, now, story, name, children }: { readonly at: str
       <p className="text-lg">
         <a href={back}>{where}</a>
       </p>
-      <section aria-label={name} data-story={story} className="flex flex-col gap-6">
-        {now.at === "locked" ? <OpenFromTheApp /> : now.at === "gone" ? <NotRunning /> : children}
-      </section>
+      {ready ? (
+        <section aria-label={name} data-story='spec/console/calls.md, "Story: Get Bluebox ready to call"' className="flex flex-col gap-6">
+          {inside}
+        </section>
+      ) : (
+        <section aria-label={name} data-story='spec/console/calls.md, "Story: Call somebody from my own phone"' className="flex flex-col gap-6">
+          {inside}
+        </section>
+      )}
     </HomeFrame>
   );
 }

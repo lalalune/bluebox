@@ -1,0 +1,126 @@
+---
+path: /blog/ai-phone-calls-for-small-business
+week: 5
+search: ai phone calls for small business
+title: AI phone calls for small business: what to hand off
+description: Which calls a small business can give to an AI caller, what US rules say about calling your own customers, and the six lines every caller needs.
+h1: You run a business. You also run its phone. Pick one.
+lead: You wanted to bake bread, fix cars or cut hair. Nobody told you that the job comes with a second job, which is calling the man about the drywall.
+card: Which calls to give away, the rules for calling customers, and a brief in six lines.
+weMakeIt: We make Bluebox, which speaks with an AI voice. So these rules are about us, too.
+next: /for/small-business, /blog/is-ai-cold-calling-legal, /blog/get-quotes-without-calling-around, /blog/will-they-hang-up
+updated: 2026-12-31
+---
+
+::: short
+An AI can make the routine calls of a small business: ask a supplier about stock, confirm an appointment, ask when an invoice gets paid. In the US an AI voice counts as an artificial voice. So calls to your customers need their consent, and calls that sell something need it in writing. This page is not advice from a lawyer.
+:::
+
+## Two jobs with the same name
+
+"AI phone calls" means two different things, and they get mixed up a lot.
+
+- **Calls come in and you miss them,** because you are on a ladder. You need something that answers: an answering service, an AI receptionist, or a clear voicemail and the habit of calling back at fixed times.
+- **You have a list of calls you keep not making.** You need somebody who calls out: a part-time assistant, a relative, or an AI caller that makes one call at a time.
+- **You want to call hundreds of strangers.** That is telemarketing. It has other tools and [much stricter rules](/blog/is-ai-cold-calling-legal), and this page is not about it.
+
+This page is about the second one.
+
+How much time is it? A survey from September 2023 asked 251 US business owners. They said they spend {{timeetc}} of their working week on paperwork and the like, in a week of 45.5 hours on average. The survey is small, and it was paid for by a company that sells assistants. So take it as a hint. Phone calls are only a part of it. They are the part with the music.
+
+## Which calls to give away
+
+Good ones have three things in common. The goal fits into one sentence. What the caller has to know fits into a few lines. And nothing has to be decided on the spot that only you can decide.
+
+- Ask a supplier about stock, price or delivery time.
+- Ask a vendor when the truck comes, or if they are open on the holiday.
+- Ask the landlord how the repair is going.
+- Confirm tomorrow's appointments with your own customers.
+- Book something for the business, like the inspection of the van.
+- A first, friendly question about an invoice that is late.
+
+Keep these: negotiations, apologies, bad news, anything about a dispute or a contract, and every call where the relationship is the point. A caller with a brief can't read the room. You can, it is why they come back.
+
+## Calling your own customers with an AI voice
+
+State rules differ, and this is the short version for the whole country.
+
+On {{fcc-ai-voice}} the FCC announced that AI voices are artificial voices under the Telephone Consumer Protection Act. The ruling says that callers who use them need {{fcc-ruling}}, unless it is an emergency or an exception applies. The FCC's rule behind it, {{fcc-rule}}, draws a line between telling and selling:
+
+- Calls with an artificial voice that advertise or sell need consent in writing.
+- Some calls to home lines are exempt, for example ones that are not commercial, usually up to three calls in 30 days.
+- A message in an artificial voice has to say at the start who is responsible for the call, and give a phone number.
+- Sales calls to homes are barred before 8 in the morning and after 9 at night, in the time of the person called.
+
+The FTC draws a similar line. A message that only informs, and is not meant to make somebody buy, is outside its telemarketing rule. A call that mixes information with a sales pitch, open or hidden, is inside{{^ftc-dnc}}. So a confirmation stays a confirmation. "Your appointment is at 9, and by the way, new tires are on offer" is marketing. The same page says that most sales calls to a business are outside that rule.
+
+The simple habit: ask when you take the number.
+
+::: script
+You: Is it okay if we call this number about your appointment? The call may come from an automated assistant.
+:::
+
+Note the answer in the customer's file. And stop calling anybody who asks you to.
+
+## The invoice that is late
+
+The federal law on debt collection is mostly for outside collectors. The consumer agency CFPB says that it covers private debts, that it {{cfpb-collect}}, and that it generally does not cover the business that is owed the money itself. It also says that most states have their own laws, and that some of those do cover you. Look at your state before you make it a routine.
+
+Whatever the law says, good manners get paid sooner. Debt collectors may not call {{ftc-debt}}, and that is a sensible limit for everybody.
+
+1. Call the person who pays the bills, not the one who ordered the work.
+2. Open with facts. See below.
+3. Assume a mistake and not bad will.
+4. Ask one question: "What date should I expect the payment?"
+5. Say the date back, say thank you, and send a short email that confirms it.
+6. If the date passes, make the next call yourself.
+
+::: script
+You: I'm calling about invoice 2231 for $840, sent on November 3. I wanted to check that it reached you.
+:::
+
+## A brief in six lines
+
+Most calls that fail, fail before anybody dials. An assistant, a cousin and an AI all need the same six things:
+
+1. Who to call, the number, and who to ask for.
+2. The goal, in one sentence.
+3. What they will be asked: account number, invoice number, dates, sums, your name and the name of the business.
+4. What they may agree to, and where they stop and ask you.
+5. What to do when nobody picks up.
+6. What you want to hear afterwards.
+
+It can be this short:
+
+::: script
+You write: Call Delgado Supply. Ask if they have 40 sheets of half-inch drywall in stock, and the price for a sheet. I'm Sam from Ridge Renovations, account 5521. If they have it, ask them to hold it until Friday. Do not place an order. Tell me the price and the name of the person.
+:::
+
+## Less phone without an AI
+
+- Make your calls in one block, early in the day.
+- Use the supplier's website, email or text line where there is one. Keep the phone for what those can't answer.
+- Write the brief also when you call yourself. The call gets shorter.
+- Give the routine calls to a relative or a part-time assistant, with the same six lines.
+- Ask your customers how they want to be reminded. Many would rather get a text.
+
+## And Bluebox?
+
+Bluebox calls out. You write one name and one errand, and you press Go for each call. It says first that it is an AI and for whom it calls. It is no receptionist: it does not pick up when somebody calls you. It is not a dialer either, and it speaks English only.
+
+If you call customers with it, their consent is your job. [What else it can't do](/truth).
+
+## Questions
+
+::: faq
+Q: Can an AI make outgoing calls for a small business?
+A: Yes, the routine ones with a clear goal: stock, a confirmation, the date for a payment. It needs a short written brief. It is a bad choice for negotiations and for anything tender.
+Q: Do I need consent to call my customers with an AI voice?
+A: In the US the FCC counts AI voices as artificial voices, and the law wants {{=fcc-ruling}} unless an exception applies{{^fcc-ruling}}. Calls that sell need it in writing. States differ, so look at yours.
+Q: What is the difference between an AI receptionist and an AI caller?
+A: The receptionist answers what comes in. The caller calls out, to one number you choose, to get one thing done. Many small businesses need one and not the other.
+Q: Does the federal debt collection law count when I collect my own invoices?
+A: The CFPB says that it generally does not cover the business that is owed the money, and that it does not cover business debts{{^cfpb-collect}}. Many states have their own laws, and some do cover you.
+:::
+
+::: bluebox

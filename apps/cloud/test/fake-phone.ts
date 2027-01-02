@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Effect } from "effect";
 import { WebSocket } from "ws";
+import { secondsOf, spread } from "./fake-speech.ts";
 import { standIn } from "./stand-in.ts";
 
 export interface Move {
@@ -24,6 +25,7 @@ export interface Placed {
 const ACCOUNT = "ACtest";
 const TOKEN = "carrier-token";
 const LOOKS = 250;
+const LINE_RATE = 8_000;
 
 export const RECORDED_SOUND = new Uint8Array(4_000).fill(7);
 
@@ -124,15 +126,13 @@ export interface FakePhone {
   readonly ended: string[];
   readonly asked: string[];
   readonly moves: Move[];
-  readonly spoken: { readonly voice: string; readonly words: string }[];
-  readonly copied: number[];
-  readonly dropped: string[];
   readonly unrecorded: string[];
   readonly copySays: string[];
   readonly heard: { readonly bytes: number }[];
   readonly lineSays: string[];
   clipSays: string;
   carrierWorks: boolean;
+  readonly hear: (words: unknown) => void;
   readonly close: () => Promise<void>;
 }
 
@@ -141,13 +141,11 @@ export async function startPhone(): Promise<FakePhone> {
   const ended: string[] = [];
   const asked: string[] = [];
   const moves: Move[] = [];
-  const spoken: { readonly voice: string; readonly words: string }[] = [];
-  const copied: number[] = [];
-  const dropped: string[] = [];
   const unrecorded: string[] = [];
   const copySays: string[] = [];
   const heard: { readonly bytes: number }[] = [];
   const lineSays: string[] = [];
+  let read = "";
 
   const carrier = await standIn(({ method, path, body }) => {
     const form = new URLSearchParams(body.toString("utf8"));
@@ -208,40 +206,25 @@ export async function startPhone(): Promise<FakePhone> {
     };
   });
 
-  const voice = await standIn(({ method, path, body }) => {
-    if (method === "POST" && path === "/voices/clone") {
-      copied.push(body.byteLength);
-      return { body: JSON.stringify({ id: `voice_${String(copied.length)}` }) };
-    }
-    if (method === "DELETE" && path.startsWith("/voices/")) {
-      dropped.push(path.slice("/voices/".length));
-      return { status: 204, body: "" };
-    }
-    if (method === "POST" && path === "/tts/bytes") {
-      const sent = JSON.parse(body.toString("utf8")) as { readonly transcript: string; readonly voice: { readonly id: string } };
-      spoken.push({ voice: sent.voice.id, words: sent.transcript });
-      return { type: "audio/basic", body: new Uint8Array(12_000).fill(5) };
-    }
-    return { status: 404 };
-  });
-
   const speech = await standIn(({ path, body }) => {
-    const sent = JSON.parse(body.toString("utf8")) as { readonly text?: string; readonly speaker?: string; readonly audio?: string };
-    if (path.includes("whisper")) {
-      const sound = Buffer.from(sent.audio ?? "", "base64");
-      const fromLine = sound.subarray(0, 4).toString("latin1") === "RIFF";
-      if (fromLine) heard.push({ bytes: sound.byteLength });
-      return { body: JSON.stringify({ text: fromLine ? (lineSays.shift() ?? "") : phone.clipSays }) };
+    if (!path.includes("whisper")) return { status: 404 };
+    const sent = JSON.parse(body.toString("utf8")) as { readonly audio?: string; readonly language?: string; readonly vad_filter?: boolean };
+    const sound = Buffer.from(sent.audio ?? "", "base64");
+    const fromLine = sound.subarray(0, 4).toString("latin1") === "RIFF" && sound.readUInt32LE(24) === LINE_RATE;
+    if (fromLine && sent.vad_filter === true) return { body: JSON.stringify({ text: "Somebody speaks." }) };
+    if (sent.language !== undefined && !fromLine) {
+      const words = spread(read, secondsOf(sent.audio)).map((each) => ({ ...each, word: ` ${each.word}` }));
+      const text = ` ${read} `;
+      return { body: JSON.stringify({ text, word_count: words.length, segments: [{ start: 0, end: words.at(-1)?.end ?? 0, text, words }] }) };
     }
-    spoken.push({ voice: sent.speaker ?? "", words: sent.text ?? "" });
-    return { type: "audio/basic", body: new Uint8Array(9_000).fill(6) };
+    if (fromLine) heard.push({ bytes: sound.byteLength });
+    return { body: JSON.stringify({ text: fromLine ? (lineSays.shift() ?? "") : phone.clipSays }) };
   });
 
   const phone: FakePhone = {
     vars: {
       CLOUD_CARRIER_API: carrier.url,
-      CLOUD_BRAIN_API: brain.url,
-      CLOUD_VOICE_API: voice.url,
+      CLOUD_CALL_BRAIN_API: brain.url,
       CLOUD_SPEECH_API: speech.url,
       TWILIO_ACCOUNT_SID: ACCOUNT,
       TWILIO_AUTH_TOKEN: TOKEN,
@@ -251,17 +234,17 @@ export async function startPhone(): Promise<FakePhone> {
     ended,
     asked,
     moves,
-    spoken,
-    copied,
-    dropped,
     unrecorded,
     copySays,
     heard,
     lineSays,
     clipSays: "",
     carrierWorks: true,
+    hear: (words) => {
+      read = typeof words === "string" ? words : "";
+    },
     close: async () => {
-      await Promise.all([carrier.close(), brain.close(), voice.close(), speech.close()]);
+      await Promise.all([carrier.close(), brain.close(), speech.close()]);
     },
   };
   return phone;

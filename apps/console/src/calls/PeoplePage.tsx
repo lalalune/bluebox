@@ -13,7 +13,6 @@ import { Loading } from "./OtherTimes.tsx";
 import { Title } from "./parts.tsx";
 import { nameOf, whyNotSaved } from "./words.ts";
 
-const STORY = 'spec/console/calls.md, "Story: Call somebody from my own phone"';
 const MOST_NAME_LETTERS = 40;
 
 function NewName({ person, onDone }: { readonly person: Person; readonly onDone: () => void }) {
@@ -149,7 +148,7 @@ function AddSomebody() {
 export function PeoplePage() {
   const now = useHome();
   return (
-    <HomePlace at="/call/people" now={now} story={STORY} name="People and places">
+    <HomePlace at="/call/people" now={now} name="People and places">
       {now.home === null ? (
         <Loading />
       ) : (

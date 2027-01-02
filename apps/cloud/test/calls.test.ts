@@ -1,73 +1,77 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free"
-import { CLOUD_CALL_OPENING, CLOUD_OWN_VOICE, CLOUD_VOICES, CLOUD_VOICE_CONSENT, Plans, type CallsView, type DemoAnswerView, type DemoView } from "@bluebox/core";
+// spec/core/plans.md, "Story: Call as myself with three minutes free"
+import { CLOUD_CALL_OPENING, CLOUD_VOICE_CONSENT, Plans, type CallsView, type DemoAnswerView, type DemoView } from "@bluebox/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { left } from "../gen/cloud__money.ts";
+import { marksOf } from "../src/access/marks.vibe";
 import { readWallet, recordPayment } from "../src/money/wallet.vibe";
+import { READY_VOICES } from "../src/voices/ready.ts";
 import { OWNER_EMAIL, run } from "./cloud.ts";
+import { CARTESIA_BYTES, cartesiaVars, startCartesia, type FakeCartesia } from "./fake-cartesia.ts";
 import { startMail, type FakeMail } from "./fake-mail.ts";
 import { Line, RECORDED_SOUND, recordingOf, startPhone, until, type FakePhone } from "./fake-phone.ts";
 import { startOpenCloud, type OpenCloud } from "./home.ts";
 import { Visitor } from "./people.ts";
+import { whileOnAPlan } from "./shop.ts";
+import { makeVoice } from "./voice.ts";
 
-const PRESET = CLOUD_VOICES[0];
+const READY = READY_VOICES.map(({ id, name }) => ({ id, name, own: false, needsPlan: false }));
+const PRESET = READY[0]?.id ?? "";
+const PRESET_THERE = READY_VOICES[0]?.at.cartesia ?? "";
 const PHARMACY = "(415) 555-0134";
 const TASK = "Ask whether they have amoxicillin 500 mg in stock.";
 
 let cloud: OpenCloud;
 let mail: FakeMail;
 let phone: FakePhone;
+let cartesia: FakeCartesia;
 let owner: Visitor;
 let ownerId = "";
 
 beforeAll(async () => {
-  [mail, phone] = await Promise.all([startMail(), startPhone()]);
-  cloud = await startOpenCloud({ ...phone.vars, CLOUD_MAIL_API: mail.url, CLOUD_MAIL_FROM: "codes@example.com" });
-  await cloud.env.DB.prepare("UPDATE desk SET stopped = 0, signups_open = 1").run();
+  [mail, phone, cartesia] = await Promise.all([startMail(), startPhone(), startCartesia()]);
+  cloud = await startOpenCloud({ ...phone.vars, ...cartesiaVars(cartesia), CLOUD_MAIL_API: mail.url, CLOUD_MAIL_FROM: "codes@example.com", CLOUD_NEVER_KEY: "a-secret-for-the-never-list-of-this-test" });
+  await cloud.env.DB.prepare("UPDATE desk SET stopped = 0, signups_open = 1, speaking_open = 1, listening_open = 1").run();
   owner = new Visitor(cloud, "203.0.113.1", cloud.address);
   ownerId = (await owner.enter(mail, OWNER_EMAIL)).id;
 }, 60_000);
 
 afterAll(async () => {
   await cloud.close();
-  await Promise.all([mail.close(), phone.close()]);
+  await Promise.all([mail.close(), phone.close(), cartesia.close()]);
 });
 
 const view = async (who = owner): Promise<CallsView> => (await who.ask("GET /api/cloud/calls")).body;
 const start = (to: string, voice: string = PRESET, who = owner) => who.ask("POST /api/cloud/calls", { to, task: TASK, voice });
 const lastPlaced = () => phone.placed.at(-1) ?? Promise.reject(new Error("No call was placed"));
+const spoken = () => cartesia.spoken.map((asked) => ({ voice: (asked.voice as { readonly id: string }).id, words: asked.transcript }));
+const copies = () => [...cartesia.voices.keys()];
 const moneyLeft = async (accountId: string) => left(await run(readWallet(cloud.env.DB, accountId)));
 
-async function upload(who: Visitor, bytes = 2_000): Promise<{ readonly status: number; readonly error: string; readonly body: CallsView }> {
-  const form = new FormData();
-  form.set("file", new Blob([new Uint8Array(bytes).fill(3)]), "me.webm");
-  const response = await fetch(`${cloud.address}/api/cloud/voice`, {
-    method: "POST",
-    headers: { origin: cloud.address, "x-bluebox": "1", cookie: who.cookie },
-    body: form,
-  });
-  const body = (await response.json()) as CallsView & { readonly error?: string };
-  return { status: response.status, error: body.error ?? "", body };
-}
-
 describe("Hosted calls", () => {
+  // spec/cloud/desk.md, "Story: Stop everything with one switch / Hosted calls have a switch of their own, and need speaking and listening"
   test("stay closed until the owner opens them, and go only to ordinary numbers in the United States and Canada", async () => {
-    expect(await view()).toMatchObject({ open: false, freeSeconds: Plans.freeCallSeconds, paidSeconds: 0, voiceCopy: null, calls: [] });
+    expect(await view()).toMatchObject({ open: false, freeSeconds: Plans.freeCallSeconds, paidSeconds: 0, voices: READY, calls: [] });
     expect((await start(PHARMACY)).error).toBe("NOT_OPEN");
     expect((await owner.ask("POST /api/cloud/desk/switch", { name: "callsOpen", on: true })).body.callsOpen).toBe(true);
+    await owner.ask("POST /api/cloud/desk/switch", { name: "listeningOpen", on: false });
+    expect([(await view()).open, (await start(PHARMACY)).error]).toEqual([false, "NOT_OPEN"]);
+    await owner.ask("POST /api/cloud/desk/switch", { name: "listeningOpen", on: true });
     expect((await owner.ask("GET /api/cloud/offer")).body.prices).toContainEqual({ meter: "CallSeconds", unitPriceMicros: 1500, open: true });
     expect((await view()).open).toBe(true);
     for (const refused of ["911", "+1 900 555 0134", "415-976-0134", "+44 20 7946 0958", "+1 876 555 0134", "the pharmacy", "555-0134"]) {
       expect((await start(refused)).error, refused).toBe("NUMBER_REFUSED");
     }
-    expect((await start(PHARMACY, "somebody-else")).error).toBe("BAD_REQUEST");
-    expect((await start(PHARMACY, CLOUD_OWN_VOICE)).error).toBe("NO_VOICE");
+    expect((await start(PHARMACY, "somebody-else")).error).toBe("NOT_FOUND");
+    expect((await owner.ask("POST /api/cloud/desk/never", { number: PHARMACY, on: true })).body.neverCalled.numbers).toBe(1);
+    expect(await start("+1 415 555 0134")).toMatchObject({ status: 400, error: "NUMBER_REFUSED" });
+    expect((await owner.ask("POST /api/cloud/desk/never", { number: PHARMACY, on: false })).body.neverCalled.numbers).toBe(0);
     expect(phone.placed).toHaveLength(0);
     expect((await view()).calls).toHaveLength(0);
   });
 
   test("a free call says first that an AI is calling, does the task, reports back and costs nothing, once", async () => {
     const begun = await start(PHARMACY);
-    expect(begun.body.calls[0]).toMatchObject({ number: "+14155550134", status: "ringing", voice: PRESET, task: TASK });
+    expect(begun.body.calls[0]).toMatchObject({ number: "+14155550134", status: "ringing", voice: PRESET, voiceName: "Skylar", task: TASK });
     expect(begun.body.freeSeconds).toBe(0);
     const placed = await lastPlaced();
     expect(placed).toMatchObject({ to: "+14155550134", from: "+14155550100", timeLimit: Plans.freeCallSeconds });
@@ -88,7 +92,7 @@ describe("Hosted calls", () => {
     const line = new Line(placed);
     await line.answer();
     await until(() => (line.sound.length > 0 ? true : undefined), "The first words");
-    expect(phone.spoken[0]).toEqual({ voice: PRESET, words: `${CLOUD_CALL_OPENING} Do you have amoxicillin 500 milligrams in stock?` });
+    expect(spoken()[0]).toEqual({ voice: PRESET_THERE, words: `${CLOUD_CALL_OPENING} Do you have amoxicillin 500 milligrams in stock?` });
     expect((await view()).calls[0]?.status).toBe("talking");
 
     line.hum();
@@ -163,9 +167,13 @@ describe("Hosted calls", () => {
       recordPayment(cloud.env.DB, ownerId, { id: "pi_1", item: "TopUp10", charged: 1000, returned: 0, disputed: false, readAt: 1 }, Math.floor(Date.now() / 1000)),
     );
     const paid = await moneyLeft(ownerId);
-    expect((await view()).paidSeconds).toBe(Math.floor(paid / 1500));
-    await start(PHARMACY);
-    const placed = await lastPlaced();
+    expect(await view()).toMatchObject({ freeSeconds: 30, paidSeconds: 0 });
+    expect((await start(PHARMACY)).error).toBe("NO_CALL_TIME");
+    const placed = await whileOnAPlan(cloud, ownerId, "TopUp10", async () => {
+      expect((await view()).paidSeconds).toBe(Math.floor(paid / 1500));
+      await start(PHARMACY);
+      return lastPlaced();
+    });
     expect(placed.timeLimit).toBe(Plans.longestCallSeconds);
     expect(await moneyLeft(ownerId)).toBe(paid - Plans.chargeMicros("CallSeconds", Plans.longestCallSeconds - 30));
     expect(await new Line(placed).end("completed", 100)).toBe(204);
@@ -174,42 +182,74 @@ describe("Hosted calls", () => {
     expect(after.calls[0]?.charged).toBe(70 * 1500);
     expect(after.freeSeconds).toBe(0);
     expect(await moneyLeft(ownerId)).toBe(paid - 70 * 1500);
+    const cal = new Visitor(cloud, "203.0.113.8", cloud.address);
+    const { id: calId } = await cal.enter(mail, "cal@example.com");
+    expect(await view(cal)).toMatchObject({ freeSeconds: Plans.freeCallSeconds, paidSeconds: 0 });
+    await whileOnAPlan(cloud, calId, "TopUp10", async () => {
+      expect(await view(cal)).toMatchObject({ freeSeconds: 0, paidSeconds: 0 });
+      expect((await start(PHARMACY, PRESET, cal)).error).toBe("NO_CALL_TIME");
+    });
+    expect(await view(cal)).toMatchObject({ freeSeconds: Plans.freeCallSeconds, paidSeconds: 0 });
+    const { mailMark } = await run(marksOf(cloud.env.DB, calId, undefined));
+    await cloud.env.DB.prepare(
+      "INSERT INTO free_calls (id, account_id, mail_mark, mac_mark, day, ready_at, line_at, words_at, settled_at, reached) VALUES ('free_cal', ?, ?, 'a-mac', 1, 1, 2, 3, 4, 1)",
+    )
+      .bind(calId, mailMark)
+      .run();
+    expect([(await view(cal)).freeSeconds, (await start(PHARMACY, PRESET, cal)).error]).toEqual([0, "NO_CALL_TIME"]);
   });
 
-  test("a voice is copied only with its owner's recorded yes, speaks only for its owner, and is deleted with the account", async () => {
-    phone.clipSays = "Hello, this is my voice.";
-    expect(await upload(owner)).toMatchObject({ status: 400, error: "NO_CONSENT" });
-    expect(phone.copied).toHaveLength(0);
-    phone.clipSays = ` ${CLOUD_VOICE_CONSENT.toUpperCase()} Thanks!`;
-    const kept = await upload(owner);
-    expect(kept.status).toBe(200);
-    expect(kept.body.voiceCopy).not.toBeNull();
-    expect(kept.body.voices).toEqual([CLOUD_OWN_VOICE, ...CLOUD_VOICES]);
-    expect(await upload(owner)).toMatchObject({ status: 400, error: "BAD_REQUEST" });
-    expect(phone.copied).toHaveLength(1);
+  // spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call speaks with one of the account's voices, and a voice is copied in one way only"
+  test("a call speaks in the person's own copy only while a plan pays and only for its account, a removed copy says nothing, and the account takes all of it along", async () => {
+    expect((await fetch(`${cloud.address}/api/cloud/voice`, { method: "POST", headers: { origin: cloud.address, "x-bluebox": "1", cookie: owner.cookie } })).status).toBe(404);
+    const mine = await makeVoice(owner, phone);
+    expect(copies()).toHaveLength(1);
+    const [there = ""] = copies();
+    await cloud.env.DB.prepare("UPDATE call_time SET free_left = 60 WHERE account_id = ?").bind(ownerId).run();
+    expect((await view()).voices).toEqual([{ id: mine, name: "Me", own: true, needsPlan: true }, ...READY]);
+    expect(await start(PHARMACY, mine)).toMatchObject({ status: 402, error: "NO_PLAN" });
 
     const ann = new Visitor(cloud, "203.0.113.9", cloud.address);
     await ann.enter(mail, "ann@example.com");
-    expect((await view(ann)).voices).toEqual([...CLOUD_VOICES]);
-    expect((await start(PHARMACY, CLOUD_OWN_VOICE, ann)).error).toBe("NO_VOICE");
+    expect((await view(ann)).voices).toEqual(READY);
+    expect((await start(PHARMACY, mine, ann)).error).toBe("NOT_FOUND");
+    const placedBefore = phone.placed.length;
 
-    phone.moves.push({ say: "Is the pharmacy open?", done: true, result: "It is open." });
-    await start(PHARMACY, CLOUD_OWN_VOICE);
-    const line = new Line(await lastPlaced());
-    await line.answer();
-    await until(() => (line.marks.includes("bye") ? true : undefined), "The call in the copied voice");
-    expect(phone.spoken.at(-1)).toEqual({ voice: "voice_1", words: `${CLOUD_CALL_OPENING} Is the pharmacy open?` });
-    expect(await line.end("completed", 20)).toBe(204);
-    expect(await line.recording()).toBe(204);
-    const sounds = (await cloud.env.DB.prepare("SELECT recording_id AS id FROM calls WHERE account_id = ? AND recording_id IS NOT NULL").bind(ownerId).all<{ readonly id: string }>()).results.map(({ id }) => id);
-    expect(sounds).toContain(recordingOf((await lastPlaced()).sid));
+    const sounds = await whileOnAPlan(cloud, ownerId, "TopUp10", async () => {
+      expect((await view()).voices[0]).toEqual({ id: mine, name: "Me", own: true, needsPlan: false });
+      phone.moves.push({ say: "Is the pharmacy open?", done: true, result: "It is open." });
+      const begun = await start(PHARMACY, mine);
+      expect([begun.error, phone.placed.length]).toEqual(["", placedBefore + 1]);
+      expect(begun.body.calls[0]).toMatchObject({ voice: mine, voiceName: "Me" });
+      const line = new Line(await lastPlaced());
+      await line.answer();
+      await until(() => (line.marks.includes("bye") ? true : undefined), "The call in the copied voice");
+      expect(spoken().at(-1)).toEqual({ voice: there, words: `${CLOUD_CALL_OPENING} Is the pharmacy open?` });
+      expect(await line.end("completed", 20)).toBe(204);
+      expect(await line.recording()).toBe(204);
+
+      expect((await start(PHARMACY, mine)).error).toBe("");
+      const said = spoken().length;
+      expect((await owner.ask("DELETE /api/cloud/voices/:id", undefined, { id: mine })).body.voices).toEqual([]);
+      const silent = new Line(await lastPlaced());
+      await silent.answer();
+      await until(() => (silent.closed ? true : undefined), "The line of a removed voice being closed");
+      expect(spoken()).toHaveLength(said);
+      expect(await silent.end("completed", 0)).toBe(204);
+      expect((await view()).calls[0]).toMatchObject({ voice: mine, voiceName: "Me", seconds: 0, charged: 0 });
+      expect((await view()).voices).toEqual(READY);
+      expect((await start(PHARMACY, mine)).error).toBe("NOT_FOUND");
+      return (await cloud.env.DB.prepare("SELECT recording_id AS id FROM calls WHERE account_id = ? AND recording_id IS NOT NULL").bind(ownerId).all<{ readonly id: string }>()).results.map(({ id }) => id);
+    });
+    expect(sounds).toContain(recordingOf(phone.placed.at(-2)?.sid ?? ""));
+    await until(() => (cartesia.deleted.includes(there) ? true : undefined), "The removed copy being deleted at the voice service");
 
     expect((await owner.ask("DELETE /api/cloud/account")).status).toBe(200);
-    expect(phone.dropped).toEqual(["voice_1"]);
+    expect(cartesia.deleted).toEqual([there]);
     expect(phone.unrecorded).toEqual(expect.arrayContaining(sounds));
     expect((await cloud.env.DB.prepare("SELECT COUNT(*) AS kept FROM calls WHERE recording_id IS NOT NULL").first())).toEqual({ kept: 0 });
-    const rows = await cloud.env.DB.prepare("SELECT (SELECT COUNT(*) FROM voice_copies) AS copies, (SELECT COUNT(*) FROM call_turns) AS turns, (SELECT COUNT(*) FROM calls WHERE task <> '' OR number <> '') AS told").first();
-    expect(rows).toEqual({ copies: 0, turns: 0, told: 0 });
+    const rows = await cloud.env.DB.prepare("SELECT (SELECT COUNT(*) FROM voices WHERE removed_at IS NULL) AS voices, (SELECT COUNT(*) FROM call_turns) AS turns, (SELECT COUNT(*) FROM calls WHERE account_id = ? AND (task <> '' OR number <> '' OR voice_name <> '')) AS told").bind(ownerId).first();
+    expect(rows).toEqual({ voices: 0, turns: 0, told: 0 });
 
     const again = new Visitor(cloud, "203.0.113.1", cloud.address);
     await again.enter(mail, OWNER_EMAIL);
@@ -225,27 +265,30 @@ describe("Hosted calls", () => {
       const response = await fetch(`${cloud.address}${path}`, { method: "POST", headers: { ...headers, "cf-connecting-ip": address }, body: form });
       return { status: response.status, body: (await response.json()) as Partial<DemoView & DemoAnswerView> & { readonly error?: string } };
     };
-    const copies = phone.copied.length;
-    const drops = phone.dropped.length;
+    const before = copies();
+    const drops = cartesia.deleted.length;
     phone.clipSays = "Hello, this is my voice.";
     expect((await send("/api/cloud/demo", "198.51.100.1", {})).status).toBe(403);
     expect((await send("/api/cloud/demo", "198.51.100.1")).body.error).toBe("NO_CONSENT");
-    expect(phone.copied).toHaveLength(copies);
+    expect(copies()).toEqual(before);
 
     phone.clipSays = CLOUD_VOICE_CONSENT;
     const made = await send("/api/cloud/demo", "198.51.100.1");
     expect(made.status).toBe(200);
     expect(made.body.secondsLeft).toBe(Plans.demoSeconds);
-    expect(phone.copied).toHaveLength(copies + 1);
+    expect(made.body.said).toBe("Hey, what's up? Does this sound alright?");
+    expect(Buffer.from(made.body.sound ?? "", "base64").subarray(0, 4).toString("latin1")).toBe("RIFF");
+    expect(copies()).toHaveLength(before.length + 1);
     const id = made.body.id ?? "";
-    const trialVoice = `voice_${String(copies + 1)}`;
+    const trialVoice = copies().find((copy) => !before.includes(copy)) ?? "";
 
     phone.clipSays = "Do I really sound like this?";
     phone.copySays.push("You do. This is a copy of your voice.");
     const first = await send(`/api/cloud/demo/${id}/say`, "198.51.100.1");
     expect(first.body).toMatchObject({ heard: "Do I really sound like this?", said: "You do. This is a copy of your voice." });
-    expect(phone.spoken.at(-1)).toEqual({ voice: trialVoice, words: "You do. This is a copy of your voice." });
-    expect(Buffer.from(first.body.sound ?? "", "base64").byteLength).toBe(12_000);
+    expect(spoken().at(-1)).toEqual({ voice: trialVoice, words: "You do. This is a copy of your voice." });
+    const sound = Buffer.from(first.body.sound ?? "", "base64");
+    expect([sound.subarray(0, 4).toString("latin1"), sound.byteLength > CARTESIA_BYTES]).toEqual(["RIFF", true]);
     expect(first.body.secondsLeft).toBeGreaterThan(Plans.demoSeconds - 30);
     phone.clipSays = "Say it again.";
     await send(`/api/cloud/demo/${id}/say`, "198.51.100.1");
@@ -253,13 +296,13 @@ describe("Hosted calls", () => {
     expect((await send("/api/cloud/demo/demo_unknown/say", "198.51.100.1")).body.error).toBe("DEMO_OVER");
     const bea = new Visitor(cloud, "203.0.113.20", cloud.address);
     await bea.enter(mail, "bea@example.com");
-    expect((await start(PHARMACY, trialVoice, bea)).error).toBe("BAD_REQUEST");
-    expect((await view(bea)).voices).toEqual([...CLOUD_VOICES]);
+    expect((await start(PHARMACY, trialVoice, bea)).error).toBe("NOT_FOUND");
+    expect((await view(bea)).voices).toEqual(READY);
 
     await cloud.env.DB.prepare("UPDATE voice_demos SET made_at = made_at - ? WHERE id = ?").bind(Plans.demoSeconds, id).run();
     const late = await send(`/api/cloud/demo/${id}/say`, "198.51.100.1");
     expect([late.status, late.body.error]).toEqual([410, "DEMO_OVER"]);
-    expect(phone.dropped.slice(drops)).toEqual([trialVoice]);
+    expect(cartesia.deleted.slice(drops)).toEqual([trialVoice]);
     expect(await cloud.env.DB.prepare("SELECT COUNT(*) AS held FROM voice_demos").first()).toEqual({ held: 0 });
 
     phone.clipSays = CLOUD_VOICE_CONSENT;

@@ -138,28 +138,6 @@
   margin-left: 1.2em;
 }
 
-.bb-line .bb-form {
-  grid-area: 2 / 3;
-  align-self: center;
-  opacity: var(--come);
-}
-
-.bb-stage[data-form] .bb-get {
-  width: var(--w);
-  flex-direction: column;
-  justify-content: center;
-  gap: calc(var(--k) * 0.045);
-}
-
-.bb-stage[data-form] .bb-get .bb-digit {
-  width: auto;
-}
-
-.bb-stage[data-form] .bb-get .bb-name-of {
-  font: 700 clamp(12px, calc(var(--k) * 0.105), 20px) / 1 var(--bb-say);
-  text-transform: none;
-}
-
 .bb-key {
   position: relative;
   isolation: isolate;
@@ -317,73 +295,9 @@
     line-height: 1.25;
   }
 
-  .bb-stage[data-form] .bb-line {
-    grid-template-columns: minmax(0, 1fr) calc(3 * var(--w) + 2 * var(--g)) minmax(0, 1.4fr);
-  }
-
-  .bb-stage[data-form] .bb-right {
-    padding-bottom: 40px;
-  }
-
-  .bb-line form.bb-form {
-    align-self: end;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 4px 10px;
-    font-size: 13px;
-    line-height: 1.25;
-  }
-
-  .bb-line .bb-form label {
-    grid-column: 1 / -1;
-  }
-
-  .bb-line .bb-field {
-    display: contents;
-  }
-
-  .bb-line .bb-field input {
-    grid-column: 1 / -1;
-    height: 36px;
-    padding: 0 14px;
-    background: var(--bb-cream);
-    font-size: 16px;
-  }
-
-  .bb-line .bb-field button {
-    height: 36px;
-    padding: 0 16px;
-    border: 1px solid var(--bb-cream);
-    font-size: 15px;
-  }
-
-  .bb-line .bb-field input:focus-visible {
-    outline: 3px solid var(--bb-black);
-    outline-offset: 1px;
-  }
-
-  .bb-line .bb-kept {
-    align-self: center;
-  }
-
   .bb-name-of {
     font-size: 11px;
     letter-spacing: -0.02em;
-  }
-}
-
-@media (height <= 520px) and (aspect-ratio >= 11 / 10) and (width <= 790px) {
-  .bb-stage[data-form] .bb-right {
-    padding-bottom: 54px;
-  }
-
-  .bb-line form.bb-form {
-    grid-template-columns: minmax(0, 1fr);
-    font-size: 12px;
-  }
-
-  .bb-line .bb-form label {
-    display: none;
   }
 }
 
@@ -472,38 +386,6 @@
 
   .bb-get small {
     display: none;
-  }
-
-  .bb-line .bb-form {
-    grid-area: 4 / 1;
-    align-self: stretch;
-    max-width: none;
-    gap: 6px;
-    padding-bottom: 14px;
-    font-size: 15px;
-    text-align: center;
-  }
-
-  .bb-stage[data-form] {
-    --k: clamp(40px, min(var(--w) * 0.8, (100svh - 470px) / 4.4, 12svh), 170px);
-  }
-
-  .bb-stage[data-form] .bb-note {
-    min-height: 0;
-    padding: 4px 0 8px;
-    font-size: 15px;
-  }
-
-  .bb-stage[data-form] .bb-pad {
-    grid-area: 5 / 1;
-  }
-
-  .bb-stage[data-form] .bb-line {
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto auto auto;
-  }
-
-  .bb-stage[data-form] .bb-get .bb-name-of {
-    font: 700 13px/1 var(--bb-say);
   }
 
   .bb-digit {

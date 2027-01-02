@@ -25,9 +25,9 @@ export const JOKES: Joke[] = [
     kind: "call",
     label: "cancel the gym",
     call: [
-      { who: "blue", says: "Hi Kyle. I'm an AI, calling for Dave. He'd like to cancel.", file: "/sound/blue-b1.m4a", seconds: 3.02, read: 2.4 },
+      { who: "blue", says: "Hey, it's Dave. I'd like to cancel my gym membership.", file: "/sound/dave-d1.m4a", seconds: 4.8, read: 3.6 },
       { who: "kyle", says: "Can I ask why?", file: "/sound/kyle-k3.m4a", seconds: 0.91, read: 1.1 },
-      { who: "blue", says: "He'll regret asking.", read: 5, door: true },
+      { who: "blue", says: "I'm dead.", file: "/sound/dave-d2.m4a", seconds: 1.2, read: 5, door: true },
     ],
     done: ["To be continued.", "Kyle has questions."],
     glass: [0.93, 0.12, 0.08],
@@ -37,7 +37,7 @@ export const JOKES: Joke[] = [
     id: "dentist",
     kind: "call",
     label: "the dentist, since March",
-    call: [{ who: "blue", says: "Hi. I'm an AI, calling for Dave. He's mostly teeth." }],
+    call: [{ who: "blue", says: "Hey, it's Dave. I'm mostly teeth now.", file: "/sound/dave-j1.m4a", seconds: 5.3 }],
     done: ["Tuesday, 9:40.", "Start lying about flossing."],
     glass: [0.1, 0.62, 0.56],
     mass: 1,
@@ -46,7 +46,7 @@ export const JOKES: Joke[] = [
     id: "fee",
     kind: "call",
     label: "dispute the $14 fee",
-    call: [{ who: "blue", says: "Hi. I'm an AI. I have all day." }],
+    call: [{ who: "blue", says: "Hey, it's Dave. I have all the time in the world.", file: "/sound/dave-j2.m4a", seconds: 4.0 }],
     done: ["$14 back.", "It was never about the $14."],
     glass: [0.16, 0.56, 0.2],
     mass: 1,
@@ -56,7 +56,7 @@ export const JOKES: Joke[] = [
     id: "open",
     kind: "call",
     label: "ask if they are open",
-    call: [{ who: "blue", says: "Hi. I'm an AI. Are you open?" }],
+    call: [{ who: "blue", says: "Hey, it's Dave. Are you open?", file: "/sound/dave-j3.m4a", seconds: 3.4 }],
     done: ["Open till six.", "It's 6:04."],
     glass: [1.0, 0.62, 0.06],
     mass: 1,
@@ -66,7 +66,7 @@ export const JOKES: Joke[] = [
     id: "vet",
     kind: "call",
     label: "the vet, about the smell",
-    call: [{ who: "blue", says: "Hi. I'm an AI. I can't smell it." }],
+    call: [{ who: "blue", says: "Hey, it's Dave. I can't smell it. No nose.", file: "/sound/dave-j4.m4a", seconds: 5.3 }],
     done: ["It's not the dog.", ""],
     glass: [0.62, 0.62, 0.14],
     mass: 1,
@@ -75,7 +75,7 @@ export const JOKES: Joke[] = [
     id: "landlord",
     kind: "call",
     label: "landlord, again",
-    call: [{ who: "blue", says: "Hi. I'm an AI, calling for Dave. The sink. Again." }],
+    call: [{ who: "blue", says: "Hey, it's Dave. The sink. Again.", file: "/sound/dave-j5.m4a", seconds: 4.3 }],
     done: ["He's sending a guy.", "Same guy."],
     glass: [0.98, 0.36, 0.05],
     mass: 1,
@@ -84,7 +84,7 @@ export const JOKES: Joke[] = [
     id: "table",
     kind: "call",
     label: "a table for nine",
-    call: [{ who: "blue", says: "Hi. I'm an AI. Nine chairs. I won't need one." }],
+    call: [{ who: "blue", says: "Hey, it's Dave. Nine chairs. I won't eat much.", file: "/sound/dave-j6.m4a", seconds: 5.3 }],
     done: ["Booked, 7:30.", "Now find eight friends."],
     glass: [0.62, 0.08, 0.26],
     mass: 1,
@@ -94,7 +94,7 @@ export const JOKES: Joke[] = [
     id: "insurance",
     kind: "call",
     label: "the insurance",
-    call: [{ who: "blue", says: "Hi. I'm an AI. Are you sitting down?" }],
+    call: [{ who: "blue", says: "Hey, it's Dave. Are you sitting down?", file: "/sound/dave-j7.m4a", seconds: 4.3 }],
     done: ["Covered.", "They're as shocked as you."],
     glass: [0.5, 0.52, 0.56],
     mass: 1,
@@ -127,8 +127,8 @@ export function answer(text: string, times: number): { says: string[]; back?: bo
   if (has("911", "988", "ambulance", "emergency", "suicide", "police")) return { says: ["Call that one yourself. Now."], back: true };
   if (has("mom", "mum", "mommy", "mama", "mother", "ma")) return { says: [SAY.mom], back: true };
   if (has("ex", "exes", "ex-wife", "ex-husband", "ex-girlfriend", "ex-boyfriend")) return { says: ["No. And you know why."], back: true };
-  if (has("boss", "work", "quit", "job")) return { says: ["Not open yet.", "So you still work there."] };
-  if (has("gym", "kyle")) return { says: ["Not open yet.", "Kyle needs a minute anyway."] };
-  if (has("dave")) return { says: ["Not open yet.", "And he's not picking up."] };
-  return { says: [["Not open yet. You're next.", "So was Dave."], ["Still not open.", "You're very next."], ["Not yet.", "Get in line, down there."]][times % 3] };
+  if (has("boss", "work", "quit", "job")) return { says: ["Sign up first.", "Until then you still work there."] };
+  if (has("gym", "kyle")) return { says: ["Sign up first.", "Kyle needs a minute anyway."] };
+  if (has("dave")) return { says: ["Sign up first.", "And he's not picking up."] };
+  return { says: [["Sign up first. Then I call.", "Dave never did."], ["Still no account.", "It takes an email and a code."], ["Not from here.", "Sign up, down there."]][times % 3] };
 }

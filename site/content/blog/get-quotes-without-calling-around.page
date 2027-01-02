@@ -59,7 +59,7 @@ You: Great. Could you send me that by email? I'm asking two more places and will
 
 ## What has to be on the paper
 
-The FTC wants to see the work, the materials, the day it is finished and the price. For a car also: the parts, the hours, and a line that says they ask you before it costs more than a certain amount.
+The FTC wants to see the work, the materials, the day it is finished and the price{{^ftc-home}}. For a car also: the parts, the hours, and a line that says they ask you before it costs more than a certain amount{{^ftc-auto}}. That is what the FTC tells buyers, and it is not advice from a lawyer.
 
 **Movers in the US have their own rules** when they cross a state line. They must give you the estimate in writing. A price on the phone does not count. If the estimate is *binding*, that is what you pay. If it is not, they can't ask for more than {{movers}} of it on the day your things arrive. The rest comes as a bill later. A move inside one state follows the rules of that state.
 
@@ -84,7 +84,7 @@ The first four are on the FTC's lists. The last two are from life.
 
 ## Can an AI ask around for you?
 
-It is a good errand for one: a short question with a number as the answer. Asking three plumbers for a price is also not rude. They want the job. Ours is not open yet. What it can do, and what it can't, [is on the page with the truth](/truth).
+It is a good errand for one: a short question with a number as the answer. Asking three plumbers for a price is also not rude. They want the job. What ours can do, and what it can't, [is on the page with the truth](/truth).
 
 ## Questions
 

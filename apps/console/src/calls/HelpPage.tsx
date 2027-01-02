@@ -10,7 +10,6 @@ import { factsOf, hasKey, mayHearAndSpeak, type SetUpFacts } from "./steps.ts";
 import { TestCall, WriteToUs } from "./TestCall.tsx";
 import { accountTrouble } from "./words.ts";
 
-const STORY = 'spec/console/calls.md, "Story: Get Bluebox ready to call"';
 
 function checksOf({ home, account, phone }: SetUpFacts): readonly (readonly [fine: boolean, words: string])[] {
   const problem = problemOf(account);
@@ -58,7 +57,7 @@ export function HelpPage() {
   const now = useHome();
   const facts = factsOf(now);
   return (
-    <HomePlace at="/call/help" now={now} story={STORY} name="Help">
+    <HomePlace at="/call/help" now={now} ready name="Help">
       <Title>What to try</Title>
       <Lead>Start at the top. Most of the time it is the first thing.</Lead>
       {facts === undefined ? <Loading /> : <Checks facts={facts} />}

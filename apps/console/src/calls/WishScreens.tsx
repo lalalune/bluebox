@@ -12,7 +12,6 @@ import { BigPress, QuietPress, StopBar, Title } from "./parts.tsx";
 import { SaveThis } from "./Saved.tsx";
 import { LOOK_AT_THE_MAC, goDoes, isNoWholeNumber, linesFor, numberUnder, placeName, type ReadyWish } from "./words.ts";
 
-const CALL_STORY = 'spec/console/calls.md, "Story: Call somebody from my own phone"';
 const MOST_NAME_LETTERS = 40;
 const MOST_ANSWER_LETTERS = 200;
 
@@ -259,7 +258,7 @@ function GoingOut({ wish, now }: { readonly wish: ReadyWish; readonly now: HomeN
           )}
         </ThisCall>
       </div>
-      <StopBar story={CALL_STORY} beside={wish.there} busy={work.busy} problem={<Problem message={work.problem} />} onPress={() => work.attempt(stopBeforeTheCall)}>
+      <StopBar beside={wish.there} busy={work.busy} problem={<Problem message={work.problem} />} onPress={() => work.attempt(stopBeforeTheCall)}>
         {work.busy ? "Stopping…" : "Stop"}
       </StopBar>
     </>

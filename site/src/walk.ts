@@ -1,8 +1,8 @@
 import { atOnce } from "./atonce.ts";
-import { pageOf, pageOfKey, roomOf, type PageInfo } from "./pages.ts";
+import { pageOf, pageOfKey, roomOf, SIGN_UP, type PageInfo } from "./pages.ts";
 import type { PhoneHandle } from "./phone/Phone.tsx";
 import type { World } from "./phone/scenes.ts";
-import { closeMenu, go, openMenu, placeNow } from "./place.ts";
+import { closeMenu, go, href, openMenu, placeNow } from "./place.ts";
 import type { Stand } from "./room.ts";
 import { sound } from "./sound.ts";
 
@@ -238,6 +238,7 @@ export class Walk {
 
 
   readonly dial = (key: string) => {
+    if (key === "#") return location.assign(href(SIGN_UP));
     sound.natural();
     const { path, menu } = placeNow();
     const here = pageOf(path);

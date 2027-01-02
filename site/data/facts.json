@@ -726,6 +726,306 @@
       "about": "The CFPB's guide for representative payees",
       "url": "https://files.consumerfinance.gov/f/documents/cfpb_msem_national_representatives_guide.pdf",
       "checked": "2026-12-31"
+    },
+    "fcc-ai-voice": {
+      "say": "February 8, 2024",
+      "about": "The FCC's news release: AI-generated voices in robocalls are illegal, February 8, 2024",
+      "url": "https://docs.fcc.gov/public/attachments/DOC-400393A1.pdf",
+      "checked": "2026-12-30"
+    },
+    "fcc-ruling": {
+      "say": "the consent of the person called, given before",
+      "about": "The FCC's declaratory ruling 24-17 on AI voices in robocalls and robotexts",
+      "url": "https://docs.fcc.gov/public/attachments/FCC-24-17A1.pdf",
+      "checked": "2026-12-30"
+    },
+    "fcc-rule": {
+      "say": "47 CFR 64.1200",
+      "about": "47 CFR 64.1200, the FCC's rule on delivery restrictions, at Cornell's law library",
+      "url": "https://www.law.cornell.edu/cfr/text/47/64.1200",
+      "checked": "2026-12-30"
+    },
+    "tcpa": {
+      "say": "cell phones and home lines",
+      "about": "47 U.S. Code 227, the Telephone Consumer Protection Act, at Cornell's law library",
+      "url": "https://www.law.cornell.edu/uscode/text/47/227",
+      "checked": "2026-12-30"
+    },
+    "tcpa-damages": {
+      "say": "$500 for each violation",
+      "about": "47 U.S. Code 227, the Telephone Consumer Protection Act, at Cornell's law library",
+      "url": "https://www.law.cornell.edu/uscode/text/47/227",
+      "checked": "2026-12-30"
+    },
+    "orrick": {
+      "say": "did not ban the technology",
+      "about": "Orrick, a law firm: Did the FCC really ban AI-generated voice calls? February 2024",
+      "url": "https://www.orrick.com/en/Insights/2024/02/Did-the-FCC-Really-Ban-AI-Generated-Voice-Calls-No-But-Restrictions-Apply",
+      "checked": "2026-12-30"
+    },
+    "ftc-robocalls": {
+      "say": "your permission in writing",
+      "about": "The FTC's page for consumers about robocalls",
+      "url": "https://consumer.ftc.gov/articles/robocalls",
+      "checked": "2026-12-30"
+    },
+    "ftc-dnc": {
+      "say": "every 31 days",
+      "about": "The FTC's questions and answers for telemarketers and sellers about the Do Not Call rules",
+      "url": "https://www.ftc.gov/business-guidance/resources/qa-telemarketers-sellers-about-dnc-provisions-tsr",
+      "checked": "2026-12-30"
+    },
+    "ftc-dnc-relationship": {
+      "say": "18 months after a purchase and three months after a question",
+      "about": "The FTC's questions and answers for telemarketers and sellers about the Do Not Call rules",
+      "url": "https://www.ftc.gov/business-guidance/resources/qa-telemarketers-sellers-about-dnc-provisions-tsr",
+      "checked": "2026-12-30"
+    },
+    "ftc-tsr": {
+      "say": "between 8 in the morning and 9 at night",
+      "about": "The FTC: Complying with the Telemarketing Sales Rule",
+      "url": "https://www.ftc.gov/business-guidance/resources/complying-telemarketing-sales-rule",
+      "checked": "2026-12-30"
+    },
+    "kelley-drye": {
+      "say": "January 24, 2025",
+      "about": "Kelley Drye, a law firm: the Eleventh Circuit vacates the one-to-one consent rule",
+      "url": "https://www.kelleydrye.com/viewpoints/blogs/ad-law-access/eleventh-circuit-vacates-tcpa-11-consent-rule",
+      "checked": "2026-12-30"
+    },
+    "florida-calls": {
+      "say": "the damage or $500, whichever is more",
+      "about": "Florida Statutes, section 501.059, on telephone solicitation",
+      "url": "http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0500-0599/0501/Sections/0501.059.html",
+      "checked": "2026-12-30"
+    },
+    "ca-bot": {
+      "say": "section 17941 of its Business and Professions Code",
+      "about": "California Business and Professions Code, section 17941, at FindLaw",
+      "url": "https://codes.findlaw.com/ca/business-and-professions-code/bpc-sect-17941/",
+      "checked": "2026-12-30"
+    },
+    "uk-calls": {
+      "say": "500,000 pounds",
+      "about": "GOV.UK: Marketing and advertising, the law. Direct marketing",
+      "url": "https://www.gov.uk/marketing-advertising-law/direct-marketing",
+      "checked": "2026-12-30"
+    },
+    "nar-calls": {
+      "say": "the Do Not Call Registry",
+      "about": "The National Association of Realtors on telemarketing and cold calling",
+      "url": "https://www.nar.realtor/telemarketing-cold-calling",
+      "checked": "2026-12-30"
+    },
+    "nar-tcpa": {
+      "say": "the gold standard",
+      "about": "The National Association of Realtors, Legal Affairs: TCPA best practices, March 2025",
+      "url": "https://www.nar.realtor/sites/default/files/2025-03/TCPA-Best-Practices-NAR-One-Sheet-2025-03-17.pdf",
+      "checked": "2026-12-30"
+    },
+    "nar-lists": {
+      "say": "two lists",
+      "about": "The National Association of Realtors: More telemarketing lawsuits ensnare agents and brokerages, April 9, 2024",
+      "url": "https://www.nar.realtor/magazine/real-estate-news/law-and-ethics/more-telemarketing-lawsuits-ensnare-agents-brokerages",
+      "checked": "2026-12-30"
+    },
+    "hbr-leads": {
+      "say": "An article in the Harvard Business Review from 2011",
+      "about": "Oldroyd, McElheran and Elkington: The Short Life of Online Sales Leads, Harvard Business Review, 2011",
+      "url": "https://scholarsarchive.byu.edu/facpub/9711",
+      "checked": "2026-12-30"
+    },
+    "nyc-aedt": {
+      "say": "a bias audit",
+      "about": "New York City, Department of Consumer and Worker Protection: automated employment decision tools",
+      "url": "https://www.nyc.gov/site/dca/about/automated-employment-decision-tools.page",
+      "checked": "2026-12-30"
+    },
+    "shrm-illinois": {
+      "say": "January 1, 2020",
+      "about": "SHRM: Illinois employers must comply with the Artificial Intelligence Video Interview Act",
+      "url": "https://www.shrm.org/mena/topics-tools/employment-law-compliance/illinois-employers-must-comply-artificial-intelligence-video-interview-act",
+      "checked": "2026-12-30"
+    },
+    "crowell-illinois": {
+      "say": "January 1, 2026",
+      "about": "Crowell and Moring, a law firm: Illinois requires notice and prohibits discriminatory impact in the use of AI",
+      "url": "https://www.crowell.com/en/insights/client-alerts/artificial-intelligence-in-employment-update-illinois-requires-notice-and-prohibits-discriminatory-impact-in-use-of-ai",
+      "checked": "2026-12-30"
+    },
+    "eu-annex": {
+      "say": "high-risk",
+      "about": "The EU's AI Act, Annex III, as shown by the Future of Life Institute",
+      "url": "https://artificialintelligenceact.eu/annex/3/",
+      "checked": "2026-12-30"
+    },
+    "fpf-omnibus": {
+      "say": "December 2, 2027",
+      "about": "Future of Privacy Forum: The AI Act implementation timeline, what changes under the AI Omnibus, July 28, 2026",
+      "url": "https://fpf.org/blog/the-ai-act-implementation-timeline-what-changes-under-the-ai-omnibus",
+      "checked": "2026-12-30"
+    },
+    "rcfp-recording": {
+      "say": "about 11 states",
+      "about": "Reporters Committee for Freedom of the Press: Introduction to the reporter's recording guide",
+      "url": "https://reporterscommittee.org/introduction-to-reporters-recording-guide",
+      "checked": "2026-12-30"
+    },
+    "wiretap": {
+      "say": "one side of the call",
+      "about": "18 U.S. Code 2511, on recording calls, at Cornell's law library",
+      "url": "https://www.law.cornell.edu/uscode/text/18/2511",
+      "checked": "2026-12-30"
+    },
+    "cfpb-collect": {
+      "say": "does not cover business debts",
+      "about": "CFPB: What laws limit what debt collectors can say or do?",
+      "url": "https://www.consumerfinance.gov/ask-cfpb/what-laws-limit-what-debt-collectors-can-say-or-do-en-329/",
+      "checked": "2026-12-30"
+    },
+    "ftc-debt": {
+      "say": "before 8 in the morning or after 9 at night",
+      "about": "The FTC's questions and answers about debt collection",
+      "url": "https://consumer.ftc.gov/articles/debt-collection-faqs",
+      "checked": "2026-12-30"
+    },
+    "timeetc": {
+      "say": "36%",
+      "about": "A Censuswide survey of 251 US business owners for Time etc, a company that sells assistants, September 2023",
+      "url": "https://www.timeetc.com/resources/how-to-achieve-more/the-big-price-of-small-tasks-how-entrepreneurs-may-be-unwittingly-keeping-their-businesses-small",
+      "checked": "2026-12-30"
+    },
+    "cfpb-medical": {
+      "say": "a list of every charge",
+      "about": "CFPB: What should I do if I can't pay a medical bill?",
+      "url": "https://www.consumerfinance.gov/ask-cfpb/what-should-i-do-if-i-cant-pay-a-medical-bill-en-2125/",
+      "checked": "2026-12-30"
+    },
+    "irs-fap": {
+      "say": "a written policy for financial help",
+      "about": "IRS: Financial assistance policy and emergency medical care policy, section 501(r)(4)",
+      "url": "https://www.irs.gov/charities-non-profits/financial-assistance-policy-and-emergency-medical-care-policy-section-501r4",
+      "checked": "2026-12-30"
+    },
+    "irs-collect": {
+      "say": "120 days",
+      "about": "IRS: Billing and collections, section 501(r)(6)",
+      "url": "https://www.irs.gov/charities-non-profits/billing-and-collections-section-501r6",
+      "checked": "2026-12-30"
+    },
+    "irs-apply": {
+      "say": "240 days",
+      "about": "IRS: Billing and collections, section 501(r)(6)",
+      "url": "https://www.irs.gov/charities-non-profits/billing-and-collections-section-501r6",
+      "checked": "2026-12-30"
+    },
+    "cms-rights": {
+      "say": "the No Surprises Act",
+      "about": "CMS, the Centers for Medicare and Medicaid Services: Medical bill rights",
+      "url": "https://www.cms.gov/medical-bill-rights",
+      "checked": "2026-12-30"
+    },
+    "cms-estimate": {
+      "say": "$400",
+      "about": "CMS, the Centers for Medicare and Medicaid Services: the good faith estimate",
+      "url": "https://www.cms.gov/medical-bill-rights/help/guides/good-faith-estimate",
+      "checked": "2026-12-30"
+    },
+    "nclc": {
+      "say": "July 11, 2025",
+      "about": "National Consumer Law Center: The latest on keeping medical debt out of credit reports",
+      "url": "https://library.nclc.org/article/latest-keeping-medical-debt-out-credit-reports",
+      "checked": "2026-12-30"
+    },
+    "nclc-500": {
+      "say": "under $500",
+      "about": "National Consumer Law Center: The latest on keeping medical debt out of credit reports",
+      "url": "https://library.nclc.org/article/latest-keeping-medical-debt-out-credit-reports",
+      "checked": "2026-12-30"
+    },
+    "jia-2018": {
+      "say": "A paper from 2018",
+      "about": "Jia and others: Transfer Learning from Speaker Verification to Multispeaker Text-To-Speech Synthesis, 2018",
+      "url": "https://arxiv.org/abs/1806.04558",
+      "checked": "2026-12-30"
+    },
+    "valle": {
+      "say": "3 seconds",
+      "about": "Wang and others: Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers (VALL-E), 2023",
+      "url": "https://arxiv.org/abs/2301.02111",
+      "checked": "2026-12-30"
+    },
+    "valle-hours": {
+      "say": "60,000 hours",
+      "about": "Wang and others: Neural Codec Language Models are Zero-Shot Text to Speech Synthesizers (VALL-E), 2023",
+      "url": "https://arxiv.org/abs/2301.02111",
+      "checked": "2026-12-30"
+    },
+    "elevenlabs": {
+      "say": "1 to 2 minutes",
+      "about": "ElevenLabs, its manual on instant voice cloning",
+      "url": "https://elevenlabs.io/docs/product-guides/voices/voice-cloning/instant-voice-cloning",
+      "checked": "2026-12-30"
+    },
+    "elevenlabs-pro": {
+      "say": "30 to 180 minutes",
+      "about": "ElevenLabs, its manual on instant voice cloning",
+      "url": "https://elevenlabs.io/docs/product-guides/voices/voice-cloning/instant-voice-cloning",
+      "checked": "2026-12-30"
+    },
+    "ftc-impersonation": {
+      "say": "February 15, 2024",
+      "about": "FTC: New protections proposed against AI impersonation of individuals, February 15, 2024",
+      "url": "https://www.ftc.gov/news-events/news/press-releases/2024/02/ftc-proposes-new-protections-combat-ai-impersonation-individuals",
+      "checked": "2026-12-30"
+    },
+    "ftc-family": {
+      "say": "a short audio clip",
+      "about": "FTC: Scammers use AI to enhance their family emergency schemes, March 2023",
+      "url": "https://consumer.ftc.gov/consumer-alerts/2023/03/scammers-use-ai-enhance-their-family-emergency-schemes",
+      "checked": "2026-12-30"
+    },
+    "elvis-act": {
+      "say": "July 1, 2024",
+      "about": "Holland & Knight, a law firm: First-of-its-kind AI law addresses deep fakes and voice clones",
+      "url": "https://www.hklaw.com/en/insights/publications/2024/04/first-of-its-kind-ai-law-addresses-deep-fakes-and-voice-clones",
+      "checked": "2026-12-30"
+    },
+    "no-fakes": {
+      "say": "June 18, 2026",
+      "about": "The office of Senator Marsha Blackburn: the NO FAKES Act passes the Senate Judiciary Committee",
+      "url": "https://www.blackburn.senate.gov/2026/6/blackburn-coons-bipartisan-bill-to-protect-individuals-and-creators-from-deepfakes-passes-senate-judiciary-committee",
+      "checked": "2026-12-30"
+    },
+    "phreesia": {
+      "say": "65%",
+      "about": "Phreesia, a company for health software: a survey of nearly 14,000 patients about appointments and referrals, 2018",
+      "url": "https://www.phreesia.com/wp-content/uploads/2019/05/AppointmentsReferrals-Survey-WhitePaper.pdf",
+      "checked": "2026-12-30"
+    },
+    "phreesia-online": {
+      "say": "18%",
+      "about": "Phreesia, a company for health software: a survey of nearly 14,000 patients about appointments and referrals, 2018",
+      "url": "https://www.phreesia.com/wp-content/uploads/2019/05/AppointmentsReferrals-Survey-WhitePaper.pdf",
+      "checked": "2026-12-30"
+    },
+    "usagov-complaints": {
+      "say": "USA.gov",
+      "about": "USA.gov: Complaints about a company's products or services",
+      "url": "https://www.usa.gov/company-product-service-complaints",
+      "checked": "2026-12-30"
+    },
+    "doj-lep": {
+      "say": "in 2025",
+      "about": "US Department of Justice, Civil Rights Division: Limited English Proficiency",
+      "url": "https://www.justice.gov/crt/limited-english-proficiency",
+      "checked": "2026-12-30"
+    },
+    "adda": {
+      "say": "phone calls and virtual meetings",
+      "about": "ADDA, the Attention Deficit Disorder Association: ADHD and auditory processing, 2026",
+      "url": "https://add.org/adhd-and-auditory-processing/",
+      "checked": "2026-12-30"
     }
   }
 }

@@ -60,7 +60,7 @@ public final class Switchboard {
 
     static let patienceInACall: TimeInterval = 3
     static let patience: TimeInterval = 15
-    /// The next place is called at most two minutes after the last one, spec/policy/index.md, "One yes can cover one wish".
+    /// The next place is called at most two minutes after the last one, spec/policy/index.md, "Story: Press Go, and Bluebox calls / One Go covers one wish: the places that were shown, each called once, and nothing else".
     static let longestBreak: TimeInterval = 150
 
     /// `dataDir` nil keeps everything in memory, for tests and previews.

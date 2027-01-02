@@ -1,4 +1,4 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted call goes only to an ordinary number in the United States or Canada"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call goes only to an ordinary number in the United States or Canada"
 import type { Plans } from "@bluebox/core"
 
 const ABROAD_AREAS: readonly string[] = [

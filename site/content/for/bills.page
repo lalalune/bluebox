@@ -1,0 +1,65 @@
+---
+path: /for/bills
+search: ai to negotiate medical bills
+title: An AI to negotiate medical bills? What it can ask
+description: Bluebox is made to call a billing office and ask: for the itemized bill, the help form, a payment plan. It can't promise a lower bill. Nobody can.
+h1: It can ask for the itemized bill. It can't promise a discount.
+lead: A bill is a letter that ends with a number. Most of what you can do about it starts with a question, and questions can be asked by somebody else.
+card: What a machine may ask a billing office, and where it has to be you.
+next: /blog/how-to-negotiate-a-medical-bill-by-phone, /blog/get-your-refund-by-phone, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+Bluebox makes the asking calls: please send the itemized bill, please send the form for financial help, is there a payment plan without interest, is there a cheaper plan at my address. It tells you what they offered, and you decide. It can't promise that a bill gets lower. The billing office decides that, and whoever says otherwise is selling something.
+:::
+
+## Good calls to give away
+
+- "Call the hospital's billing office and ask them to mail me an itemized bill for my visit in March."
+- "Ask the clinic if it has a payment plan without interest, and how to apply."
+- "Ask if they have a financial assistance policy, and where the form is."
+- "Call my internet provider and ask if there is a cheaper plan at my address."
+
+All four are requests. None of them agrees to anything. [Why these four come first, and what to do with the answers](/blog/how-to-negotiate-a-medical-bill-by-phone).
+
+## Where it has to be you
+
+A billing office will often check who you are before it says anything about your account. That is correct of them. An AI that calls for you is not you, and it says so in its first sentence: "{{first-words}}"
+
+So keep these:
+
+- **Anything where they ask for a password, a PIN or a card.** It never says those.
+- **The deal itself.** "Yes, 60 dollars a month" is a promise with your name on it. Make it yourself, and get it in writing.
+- **The fight.** If the bill is wrong and they say it is not, you want your own ears on that call.
+
+If they ask something that is not in your errand, it is told to say that it does not know, and that you will call back. Then you read where it got stuck. You know more than before, and you have not sat through anything.
+
+## How to write the errand
+
+::: script
+You type: Call the billing office of Lakeside Hospital. Ask them to mail an itemized bill for the visit on March 3 to Ann Miller. Ask if they have a financial assistance policy and how to get the form. Don't agree to any payment.
+:::
+
+The last sentence matters. Say what it may not do, and it does not do it.
+
+::: unless holdTestPassed
+## The music
+
+Billing offices have a menu and hold music, and no real call of ours has got through those yet. So we don't promise it. [What helps against the music today](/blog/stop-waiting-on-hold).
+:::
+
+## Questions
+
+::: faq
+Q: Can it get my bill lowered?
+A: It can ask. If they say yes is up to them. Nobody honest promises more than that.
+Q: What can it ask for?
+A: The itemized bill, the form for financial help, a lower amount, a payment plan. You choose what, and you choose what it may not agree to.
+Q: Whose number do they see?
+A: Yours. It calls over your iPhone, so the callback reaches you.
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

@@ -30,11 +30,11 @@ import {
 } from "./call-rig.ts";
 import { knock, pause, withServe } from "./harness.ts";
 
-const notMac = process.platform !== "darwin";
+const onMac = describe.skipIf(process.platform !== "darwin");
 const VIRTUAL = "BlackHole 2ch";
 const killAll = (mac: FakeMac) => cli(["call", "kill-all", "--data-dir", mac.dir]);
 
-describe.skipIf(notMac)('a Mac call is over only when its End button was seen and is gone (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', () => {
+onMac('a Mac call is over only when its End button was seen and is gone (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', () => {
   for (const [name, autoUi, clickAfterMs, endAfterMs] of [
     ["the person presses Call, End shows 3 s later", false, 700, 3000],
     ["the person presses Call, End shows 4.5 s later", false, 700, 4500],
@@ -132,7 +132,7 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
     return turns.filter(({ speaker }) => speaker === "TurnAgent").map(({ text }) => text);
   };
 
-  describe.skipIf(notMac)("on the Mac", () => {
+  onMac("on the Mac", () => {
     test('a Mac call goes on for its whole time, then says why it ends and hangs up (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
       await withClock((sinceStart) =>
         withFakeMac(async (mac) => {
@@ -157,7 +157,7 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
       );
     }, 60_000);
 
-    test('a Mac call that is too long counts as over only once End was pressed, and somebody who heard only the opening hears why it ends (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
+    test('a Mac call that is too long counts as over only once End was pressed, and somebody who never spoke hears no goodbye (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
       await withClock((sinceStart) =>
         withFakeMac(async (mac) => {
           mac.set("end-fails", "yes");
@@ -178,21 +178,6 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
           expect(mac.onCall()).toBe(false);
           expect(spokenOn(mac)).toEqual([OPENING]);
           expect(mac.steps().slice(-2)).toEqual(["end pressed", "mic Room Mic"]);
-        }),
-      );
-    }, 60_000);
-
-    test('a Mac call that is too long before anybody spoke ends without a word (spec/call/index.md, "Story: Gate recording persistence on consent and terminate or kill calls safely")', async () => {
-      await withClock((sinceStart) =>
-        withFakeMac(async (mac) => {
-          mac.set("banner", "yes");
-          const call = mac.startCall(person(true).ask);
-          await until(mac.bannerShown, 8000);
-          await pause(2500);
-          sinceStart(30 * 60 + 20);
-          expect(await call).toMatchObject({ code: 0, out: expect.stringContaining("This call has lasted 30 minutes") as string });
-          expect(spokenOn(mac)).toEqual([]);
-          expect(mac.steps()).toEqual([`mic ${VIRTUAL}`, `dial tel:${NUMBER}`, "banner closed", "mic Room Mic"]);
         }),
       );
     }, 60_000);
@@ -245,7 +230,7 @@ describe('no call on a real line lasts longer than 30 minutes, whichever way it 
   }, 60_000);
 });
 
-describe.skipIf(notMac)('the microphone that comes back is a real one (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
+onMac('the microphone that comes back is a real one (spec/call/index.md, "Story: Prepare calls idempotently and enforce an exclusive CoreAudio route lease")', () => {
   for (const [gone, back, code] of [
     ["Room Mic", "Laptop Mic", 0],
     ["Speakers", "Room Mic", 0],

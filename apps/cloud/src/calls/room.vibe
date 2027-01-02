@@ -1,14 +1,16 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted call opens by saying that an AI is calling"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call opens by saying that an AI is calling"
 import { DurableObject } from "cloudflare:workers"
-import { CLOUD_CALL_OPENING, CLOUD_LIMITS, CLOUD_OWN_VOICE, Plans, base64Decode, base64Encode } from "@bluebox/core"
+import { CLOUD_CALL_OPENING, CLOUD_LIMITS, Plans, base64Decode, base64Encode } from "@bluebox/core"
 import { one, sql, together } from "../db.vibe"
 import type { Env } from "../env.vibe"
 import { Refused } from "../http.vibe"
 import { brainOf, endCall } from "./carrier.vibe"
 import { LISTENING, PHONE_RATE, hear, plainSound, type Ear } from "./hearing.vibe"
 import { closeSocket, nextMove, openRoom, sameText, tellSocket, whenTold, type RoomSocket, type Turn } from "./outside.ts"
-import { writeWav } from "../speech/wav.vibe"
-import { phoneSound, whatWasSaid } from "./voice.vibe"
+import type { Copy } from "../speech/speak.vibe"
+import { readyVoices } from "../voices/ready.ts"
+import { ownVoice } from "../voices/voices.vibe"
+import { heardOnThePhone, phoneSound } from "./voice.vibe"
 
 const GOODBYE = "Thank you for your time. Goodbye."
 const BROKE = "The call ended early because something went wrong on our side."
@@ -18,7 +20,7 @@ const LAST_MARK = "bye"
 interface Live {
   readonly id: string
   readonly task: string
-  readonly voice: { readonly preset: string } | { readonly copy: string }
+  readonly voice: Copy
   readonly carrierId: string
 }
 
@@ -87,29 +89,29 @@ export class CallRoom extends DurableObject<Env> {
   }
 
   effect #listen(said: Uint8Array): void!! {
-    const words = whatWasSaid(this.env, writeWav({ rate: PHONE_RATE, channels: 1, samples: plainSound(said) })) catch () => ""
+    const words = heardOnThePhone(this.env, { rate: PHONE_RATE, channels: 1, samples: plainSound(said) }) catch () => ""
     if (words !== "") {
       try this.#turn(words)
     }
   }
 
   effect #begin(id: string, secret: string): void!! {
-    const row = try one<{ readonly secret: string; readonly task: string; readonly voice: string; readonly voiceRef: string | null; readonly carrierId: string | null }>(
+    const row = try one<{ readonly secret: string; readonly accountId: string; readonly task: string; readonly voice: string; readonly carrierId: string | null }>(
       this.env.DB,
-      `SELECT secret, task, voice, voice_ref AS voiceRef, carrier_id AS carrierId FROM calls WHERE id = ? AND status IN ('starting', 'ringing')`,
+      `SELECT secret, account_id AS accountId, task, voice, carrier_id AS carrierId FROM calls WHERE id = ? AND status IN ('starting', 'ringing')`,
       id,
     )
     if (row === null || !sameText(row.secret, secret)) {
       this.#leave()
       return
     }
-    // spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted copy of a voice needs its owner's recorded yes, and speaks only for its owner"
-    const own = row.voice === CLOUD_OWN_VOICE && row.voiceRef !== null
-    if (!Plans.maySpeakAs(own, own)) {
+    // spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call speaks with one of the account's voices, and a voice is copied in one way only"
+    const voice: Copy | null = readyVoices(this.env).find((ready) => ready.id === row.voice) ?? (try ownVoice(this.env.DB, row.accountId, row.voice))
+    if (voice === null) {
       this.#leave()
       return
     }
-    this.#live = { id, task: row.task, carrierId: row.carrierId ?? "", voice: row.voiceRef === null ? { preset: row.voice } : { copy: row.voiceRef } }
+    this.#live = { id, task: row.task, carrierId: row.carrierId ?? "", voice }
     try together(this.env.DB, [sql(this.env.DB, `UPDATE calls SET status = 'talking' WHERE id = ? AND status IN ('starting', 'ringing')`, id)])
     try this.#turn("")
   }

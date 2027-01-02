@@ -101,6 +101,7 @@ const METER_WORDS: Readonly<Record<NonNullable<WalletLine["meter"]>, readonly [w
   SpokenLetters: ["Speaking", "letter"],
   HeardSeconds: ["Listening", "second"],
   ThoughtTokens: ["Thinking", "token"],
+  CallSeconds: ["A call", "second"],
 };
 
 function unitWords(line: WalletLine): string {

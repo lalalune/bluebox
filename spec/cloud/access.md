@@ -8,7 +8,7 @@ An account is one person, known by an email address. Signing in needs no account
 
 ### A code works once, for ten minutes and at most five tries, and new accounts open only while sign-ups are open
 
-While sign-ups are closed only people who already have an account, people whom the owner let in, and the owner of the service can sign in. The page says the same thing in every case, so nobody can learn who has an account. The code goes only to the address that asked. It has eight letters and digits, so nobody can guess it. There is a limit on codes for each mailbox, however its address is written, for each visitor, for new people together and for everybody together, and the owner is told when one of the last two is reached.
+One page signs a person up and in. It is called "Sign up or sign in" while new accounts open, and "Sign in" while they are closed. From there a person arrives at their calls, unless one of our own pages sent them and waits for them. While sign-ups are closed only people who already have an account, people whom the owner let in, and the owner of the service can sign in. The page says the same thing in every case, so nobody can learn who has an account. The code goes only to the address that asked. It has eight letters and digits, so nobody can guess it. There is a limit on codes for each mailbox, however its address is written, for each visitor, for new people together and for everybody together, and the owner is told when one of the last two is reached.
 
 ```quint
 type CodeStatus = CodeOpen | CodeUsed | CodeDead

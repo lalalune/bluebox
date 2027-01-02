@@ -1,6 +1,6 @@
 # Hosted Voice, Local Engines & Synthesis Registry
 
-The voice, the ears and the brain of Bluebox are hosted and work with the person's own key. For developers who ask for them by name, Bluebox can also manage a warm local voice daemon (`Paradee-8M`, `Kokoro-82M`, `Qwen3-TTS` cloning, `FluidAudio` CoreML, and optional `Cartesia` cloud fallback) alongside local and cloud STT engines (`Phonon-2`, `Faster-Whisper`, `FluidAudio`, and `Cartesia`). Every registered voice has a unique ID, cloned voices require explicit speaker consent, voices cannot be deleted while active synthesis jobs reference them, and completed or failed synthesis jobs remain terminal forever.
+The voice, the ears and the brain of Bluebox are hosted and work with the person's own key. As a small choice on the person's own computer, asked for by name each time, Bluebox can also manage a warm local voice daemon (`Paradee-8M`, `Kokoro-82M`, `Qwen3-TTS` cloning, `FluidAudio` CoreML, and optional `Cartesia` cloud fallback) alongside local and cloud STT engines (`Phonon-2`, `Faster-Whisper`, `FluidAudio`, and `Cartesia`). Every registered voice has a unique ID, cloned voices require explicit speaker consent, voices cannot be deleted while active synthesis jobs reference them, and completed or failed synthesis jobs remain terminal forever.
 
 ## Story: Track daemon readiness and register or clone voices with consent
 
@@ -302,7 +302,7 @@ pure val eval_witness_sometimesFailedSynthesisAllowsVoiceDeletion = (
 
 ### Everything that speaks, listens or thinks is hosted, and nothing local steps in for it
 
-A person gets a key on the account page and enters it once at a prompt that does not show it, or sets `BLUEBOX_KEY`. Bluebox keeps the key in the data folder, in a file that only this person can read, and sends it only to the address it was saved with. It never appears in an argument list, a log or a message. Without a key nothing speaks, listens, practices or calls, and one sentence says where to get one. A missing key, an empty wallet or a hosted service that does not answer never starts a local engine instead. The local engines stay for developers, who name them with `--local` each time.
+A person gets a key on the account page and enters it once at a prompt that does not show it, or sets `BLUEBOX_KEY`. Bluebox keeps the key in the data folder, in a file that only this person can read, and sends it only to the address it was saved with. It never appears in an argument list, a log or a message. Without a key nothing speaks, listens, practices or calls, and one sentence says where to get one. A missing key, an empty wallet or a hosted service that does not answer never starts a local engine instead. The local engines stay as a small choice on the person's own computer: a separate large download that the person names with `--local` each time, and never a setting that stays. The Control Panel of the person's own Bluebox shows that choice in one folded line below the hosted voices, and the website never offers it. Copying a voice is hosted, too, in the way of [Copied Voices](../cloud/voices.md), unless the person asked for the local engines.
 
 ```quint
 type EngineSource = HostedEngines | LocalEngines | NoEngines

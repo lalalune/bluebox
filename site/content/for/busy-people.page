@@ -1,0 +1,62 @@
+---
+path: /for/busy-people
+search: ai that makes phone calls for you
+title: An AI that makes phone calls for you, from your number
+description: Type who to call and what you want. Bluebox calls from your own iPhone, says that it is an AI, and brings back the answer in writing.
+h1: Type the errand. Skip the phone call.
+lead: "Call the dentist" has been on your list for three weeks. It is not a hard call. It just has to happen between 9 and 5, which is when everything else happens.
+card: One sentence from you, one call from it, one answer back.
+next: /blog/how-to-make-a-phone-call-with-ai, /blog/whose-number, /for/your-first-call
+updated: 2026-12-31
+---
+
+::: short
+Bluebox does one thing: you type who to call and what you want, and it makes the call over your own iPhone, from your own number. It says first that it is an AI. You read what they said. If you have no Mac, [other programs make calls, too](/blog/how-to-make-a-phone-call-with-ai).
+:::
+
+## What goes on the list
+
+- "Ask the pharmacy on Main Street until when they are open on Sunday."
+- "Call the dentist and move my cleaning on Tuesday to any afternoon next week."
+- "Ask the bike shop what a tune-up costs and how long it takes."
+- "Ask the restaurant if they have a table for four on Friday at 7."
+
+They have one thing in common. You know exactly what you want, and it would take you ninety seconds. You just never have the ninety seconds while the shop is open.
+
+## How it goes
+
+You write who: a number, a name, or a shop and its town. You write what, in one sentence. You press Go. It shows you who it will call and gives you three seconds to stop it. Then your iPhone calls.
+
+The other side hears "{{first-words}}" first. Then your errand. You can read along, or you can go back to what you were doing, which was the idea. The answer stands on top when it is over. [The same, a little longer](/how).
+
+## What it is not
+
+- **It is not a secretary.** It does not pick up when somebody calls you. It calls out.
+- **It is not for every phone.** You need an iPhone and a Mac with an Apple chip.
+- **It is not everywhere.** It starts in the US only, and in English only.
+- **It does not record.** The call stays as text on your Mac until you delete it.
+
+::: unless holdTestPassed
+- **It has not proved that it can wait.** Hold music, phone menus and voicemail are not proven in a real call yet.
+:::
+
+And a few calls you should make yourself even when you have no time: the bank, anything with a password, bad news. [The list](/blog/calls-to-make-yourself).
+
+## Why your own number
+
+Because the plumber does not pick up. He calls back from a roof, twenty minutes later. If the call came from your number, your phone rings. [Who else shows your number, and who does not](/blog/whose-number).
+
+## Questions
+
+::: faq
+Q: Which calls can it make?
+A: Errands. Opening hours, a price, moving an appointment, a table. If it fits into one sentence, it fits.
+Q: Will it sound like me?
+A: If you want. You can [copy your own voice](/for/your-own-voice) or take a ready one. With both, the first sentence says that it is an AI.
+Q: How long can a call be?
+A: It ends after 30 minutes at the latest.
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

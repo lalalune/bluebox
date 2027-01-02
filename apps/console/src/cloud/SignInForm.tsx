@@ -3,7 +3,6 @@ import { CLOUD_LIMITS, CLOUD_WORDS_VERSION, isRecord, type AccountView, type Mai
 import { Alert, Checkbox, Input } from "@repo/ui";
 import { useState } from "react";
 import { keepHere, keptHere } from "../keep.ts";
-import { takesNewPeople } from "../place.ts";
 import { callCloud, type Reply } from "./client.ts";
 import { fieldText } from "./forms.ts";
 import { LinkButton, NewTabLink, PressButton, Problem } from "./parts.tsx";
@@ -144,11 +143,7 @@ export function SignInForm({ offer, onIn }: { readonly offer: OfferView; readonl
             Your email
           </label>
           <Input id="email" name="email" type="email" required maxLength={254} autoComplete="email" inputMode="email" />
-          <p className="text-muted-foreground">
-            {offer.signupsOpen
-              ? `No password. We send you a code to type in.${takesNewPeople({ offer }) ? " If you are new, the code opens your account." : ""}`
-              : "New accounts are closed for now. If you already have one, or we let you in, we send you a code by email."}
-          </p>
+          {offer.signupsOpen ? null : <p className="text-muted-foreground">New accounts are closed for now. If you already have one, or we let you in, we send you a code by email.</p>}
           <PressButton submit strong size="lg" busy={work.busy}>
             Send code
           </PressButton>
@@ -218,7 +213,6 @@ export function SignInForm({ offer, onIn }: { readonly offer: OfferView; readonl
           <PressButton off={work.busy} onPress={() => work.attempt(() => enter(signInWithPasskey))}>
             Use my face or fingerprint
           </PressButton>
-          <p className="text-center text-sm text-muted-foreground">Only if you switched this on in your account before.</p>
         </div>
       ) : null}
 

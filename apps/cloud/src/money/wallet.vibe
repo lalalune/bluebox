@@ -19,7 +19,7 @@ import { Refused } from "../http.vibe"
 export interface Job {
   readonly accountId: string
   readonly projectId: string | null
-  readonly service: "Speaking" | "Listening"
+  readonly service: "Speaking" | "Listening" | "Calls"
   readonly meter: Plans.Meter
   readonly mostUnits: number
   readonly free?: string

@@ -8,7 +8,7 @@ import { HostedLink, Lead, LinkButton, Page, PageTitle } from "./cloud/parts.tsx
 import { PlayButton } from "./cloud/PlayButton.tsx";
 import { account } from "./cloud/state.ts";
 import { aboutMinutes, firstCallWords, priceOf } from "./cloud/words.ts";
-import { Panel } from "./components/shared.tsx";
+import { BlueboxMark, Panel } from "./components/shared.tsx";
 import { hostedAddress, surroundings, takesNewPeople } from "./place.ts";
 import { useResource } from "./resource.ts";
 import { playSound } from "./voice/speaker.ts";
@@ -66,7 +66,28 @@ function Examples() {
 
 function Begin({ open }: { readonly open: boolean }) {
   const person = useResource(account);
-  if (open || person?.ok === true) return <MakeMyVoice />;
+  if (person?.ok === true) {
+    return (
+      <div className="flex flex-wrap gap-3">
+        <LinkButton href="/dashboard" strong size="lg">
+          Make a call
+        </LinkButton>
+        <LinkButton href="/voice" size="lg">
+          Make my voice
+        </LinkButton>
+      </div>
+    );
+  }
+  if (open) {
+    return (
+      <div className="flex flex-wrap gap-3">
+        <MakeMyVoice />
+        <LinkButton href="/sign-in" size="lg">
+          Sign up and call
+        </LinkButton>
+      </div>
+    );
+  }
   return (
     <>
       <p className="text-lg font-medium">We are not open for new people right now.</p>
@@ -86,16 +107,29 @@ function MakeMyVoice() {
   );
 }
 
+function BrandOnly() {
+  return (
+    <header className="w-full border-b border-border bg-background">
+      <div className="mx-auto flex min-h-16 max-w-5xl items-center px-[min(1rem,5vw)] sm:px-6">
+        <a href="/" aria-label="bluebox Home" className="flex h-11 items-center gap-x-2 rounded-md text-lg font-semibold tracking-tight text-foreground no-underline">
+          <BlueboxMark className="h-11 w-7 shrink-0" />
+          <span>bluebox</span>
+        </a>
+      </div>
+    </header>
+  );
+}
+
 export function HomePage() {
   const here = useResource(surroundings);
   if (here.live) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<BrandOnly />}>
         <CallHome />
       </Suspense>
     );
   }
-  if (!here.settled && isLoopbackUrl(window.location.href)) return null;
+  if (!here.settled && isLoopbackUrl(window.location.href)) return <BrandOnly />;
   if (here.settled && here.place === "OwnComputer") return <OwnHome />;
   const closed = here.place === "PublicSite";
   return (

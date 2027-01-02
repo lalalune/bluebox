@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
-import { APP_ONLY, HOUSE_ONLY, NEVER_CLOSED, build, curly, holds, pictureOf, plan, readJson, redirects, slug, truths, withoutLostSentences } from "./build.mjs";
+import { APP_ONLY, HOUSE_ONLY, NEVER_CLOSED, SIGN_UP, build, curly, holds, pictureOf, plan, readJson, redirects, slug, truths, withoutLostSentences } from "./build.mjs";
 
 const HERE = import.meta.dirname;
 const say = (line) => process.stdout.write(`${line}\n`);
@@ -83,10 +83,11 @@ class Reader {
     if (name === "tool") return [];
     if (name === "scripts") return [{ kind: "tool" }];
     if (name === "bluebox") {
+      const words = `**Bluebox makes your phone calls, from your own number.** ${facts.ours["first-call"]}`;
       return [
         truth.open
-          ? { kind: "bluebox", words: this.words("**Bluebox makes your phone calls, from your own number.** It needs an iPhone and a Mac with an Apple chip."), button: { words: "Get Bluebox", to: "/get" } }
-          : { kind: "bluebox", words: this.words(`**Bluebox makes your phone calls, from your own number.** ${facts.ours["first-call"]} It is not open yet. Leave your email, and you get one mail when it is your turn.`), button: { words: "Get in line", to: "/get" } },
+          ? { kind: "bluebox", words: this.words(`${words} It needs an iPhone and a Mac with an Apple chip.`), button: { words: "Sign up", to: SIGN_UP } }
+          : { kind: "bluebox", words: this.words(`${words} It is not open yet.`), button: { words: "Who, what, go", to: "/how" } },
       ];
     }
     if (name === "screens") {

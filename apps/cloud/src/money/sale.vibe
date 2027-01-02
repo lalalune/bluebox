@@ -17,7 +17,7 @@ import { hasEnded, listPriceInStripe, priceOnSale } from "./payments.vibe"
 import { pathPart } from "./platform.ts"
 import { CheckoutSession, Named, PortalPage, Subscription, askStripe, listStripe, paymentsAreTests, stripeReady } from "./stripe.vibe"
 import { readWallet } from "./wallet.vibe"
-import { callsReady } from "../calls/carrier.vibe"
+import { callsOpen } from "../calls/carrier.vibe"
 import { lookAgain } from "./webhook.vibe"
 
 const MOST_ORDERS = 10
@@ -45,6 +45,7 @@ export effect function offer(env: Env, now: number): OfferView!! {
     SpokenLetters: speakingWorks(env, desk),
     HeardSeconds: desk.listeningOpen && !desk.stopped,
     ThoughtTokens: thinkingIsOpen(speakingWorks(env, desk), hasBrain(env)),
+    CallSeconds: callsOpen(env, desk),
   }
   return {
     signupsOpen: newPeopleMayEnter(deskState(desk)) && !paymentsAreTests(env),

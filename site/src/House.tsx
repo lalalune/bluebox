@@ -3,7 +3,7 @@ import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type C
 import { fetched } from "./fetched.ts";
 import { Go } from "./Go.tsx";
 import { Blue } from "./Handset.tsx";
-import { isOfTheApp, KEYS, pageOf, pageOfKey, roomOf } from "./pages.ts";
+import { isOfTheApp, KEYS, pageOf, roomOf, wayOfKey } from "./pages.ts";
 import type { World } from "./phone/scenes.ts";
 import { Plain } from "./Plain.tsx";
 import { go, goBack, href, pathOf, placeNow, usePlace } from "./place.ts";
@@ -166,12 +166,12 @@ export default function House() {
             <p key={words}>{words}</p>
           ))}
           <noscript>
-            <p>{page.path === "/get" ? "The field for your email needs JavaScript, and so does the phone. These can be read without it:" : "The phone needs JavaScript. These can be read without it:"}</p>
+            <p>The phone needs JavaScript. These can be read without it:</p>
             <nav aria-label="Menu">
               {KEYS.map(({ key, name }) => {
-                const to = pageOfKey(key);
-                return to && to.path !== page.path ? (
-                  <a key={key} href={href(to.path)}>
+                const to = wayOfKey(key);
+                return to && to !== page.path ? (
+                  <a key={key} href={href(to)}>
                     {name}
                   </a>
                 ) : null;

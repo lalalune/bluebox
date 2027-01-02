@@ -1,0 +1,69 @@
+---
+path: /for/customer-service
+search: ai to wait on hold for me
+title: An AI to wait on hold for me: what works today
+description: Your iPhone or your Pixel can listen to the music for you today. What our own program is made to do, what no real call has shown yet, and which calls to keep.
+h1: The hold music is not for you. Give it to a machine.
+lead: "Your call is important to us" is the one sentence in the English language that means its own opposite. You should not have to hear it forty times.
+card: What waits for you today, and what we can't promise yet.
+next: /blog/stop-waiting-on-hold, /blog/get-your-refund-by-phone, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+Today your own phone can do the waiting. An iPhone has {{apple-hold}}, and a Pixel has a button for it, too. They wait, and you talk when a person comes. Bluebox makes the whole call for you.
+:::
+
+::: unless holdTestPassed
+## The honest part first
+
+You searched for a machine that sits in the line for you. We have built that, and no real call has shown it. So it is not proven yet, and we don't promise it. The same goes for phone menus and for voicemail. When a real call has done it, this paragraph goes away, and not before.
+:::
+
+::: when holdTestPassed
+## It waits
+
+Our own calls have shown it now: the program stays in the line and presses the keys of the menu. [How long it stays](/blog/stop-waiting-on-hold).
+:::
+
+## What waits for you today
+
+- **On an iPhone:** Hold Assist. It listens to the music and tells you when a person is there{{^apple-hold}}.
+- **On a Pixel:** "Hold for Me", on the {{pixel-hold}}.
+- **The callback.** If the company offers to call you back when it is your turn, say yes. Then keep the ringer on.
+
+[All of it, with the best hours to call](/blog/stop-waiting-on-hold).
+
+## What Bluebox is made for
+
+The call where a person picks up and you only need to ask something:
+
+- "Ask the DMV office in Oakland which papers I need to renew in person."
+- "Ask my internet provider's shop on Pine Street until when they are open."
+- "Ask the airline's desk at the airport if it handles lost bags, and until what time."
+
+You type it, it calls from your own number, and it says first that it is an AI. You read the answer.
+
+## Keep these
+
+- **Your bank.** Always. [Why](/blog/calls-to-make-yourself).
+- **Anything where they check who you are.** The account, the refund, the contract. An AI that calls for you is not you, and it says so.
+- **The cancellation.** Some companies take it by phone. Many want you, a password, or a letter. We don't claim that it can cancel for you everywhere.
+- **The complaint.** You are better at being disappointed than a machine is.
+
+For these you want words more than a machine. Here is [what to say when you want your money back](/blog/get-your-refund-by-phone).
+
+## Questions
+
+::: faq
+Q: Who can it call?
+A: Any ordinary number in the US that you give it. It speaks English only, and a call ends after 30 minutes at the latest.
+Q: Can it talk to the machine on the other side?
+A: You mean the menu that wants keys or words. [The page about hold music](/blog/stop-waiting-on-hold) says what a real call of ours has shown there, and what not.
+Q: Whose number do they see?
+A: Yours. It calls over your iPhone. If the company calls back, it reaches you.
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

@@ -2,6 +2,8 @@
 import type { ReactNode } from "react";
 import { CONSOLE_LINE, INSTALL_LINE, KEY_LINE, START_LINE } from "../commands.ts";
 import { Panel } from "../components/shared.tsx";
+import { surroundings } from "../place.ts";
+import { useResource } from "../resource.ts";
 import { Command, Lead, Page, PageTitle } from "./parts.tsx";
 
 const SCRIPT_TO_READ = "https://github.com/NubsCarson/bluebox/blob/main/scripts/install.sh";
@@ -13,6 +15,7 @@ function Way({ title, children }: { readonly title: string; readonly children: R
 }
 
 export default function RunPage() {
+  const { place } = useResource(surroundings);
   return (
     <Page at="/run">
       <PageTitle>Run it yourself</PageTitle>
@@ -20,6 +23,12 @@ export default function RunPage() {
         This is the open Bluebox program for your own computer. It is the bridge to your own phone line. The voice, the listening and the answers come from our
         hosted service, so it needs your Bluebox key.
       </Lead>
+      {place === "HostedService" ? (
+        <p>
+          You don&apos;t need this to make a call. Bluebox calls for you from its own number on the page <a href="/dashboard">Calls</a>. Run it yourself when you want
+          calls from your own number.
+        </p>
+      ) : null}
 
       <Way title="On your Mac">
         <p>Real calls need a Mac and an iPhone with the same Apple account. On a Linux computer you get practice calls only.</p>
@@ -43,7 +52,7 @@ export default function RunPage() {
         <p>In a second window, open the Control Panel to see your safety settings and your calls:</p>
         <Command name="Open the Control Panel" text={CONSOLE_LINE} />
         <p>To update, run the first line again. Then stop Bluebox and start it again.</p>
-        <p>Without a key Bluebox calls nobody. Your first call is free. After it, what is spoken, heard and answered is paid from your plan.</p>
+        <p>Without a key the program on your Mac calls nobody. Your first call is free. After it, what is spoken, heard and answered is paid from your plan.</p>
         <p className="break-words">
           To remove it, delete ~/.local/share/bluebox and ~/.local/bin/bluebox. Your calls, your settings and your key are in ~/.bluebox. Delete that too if you
           want to keep nothing.

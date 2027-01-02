@@ -46,7 +46,7 @@ pure def lawNothingIsDeletedWhileALineMayBeOpen(someCallIsRunning: bool, aWishIs
 
 ### The picked voice speaks while it is there, and there is always one that speaks if there is any
 
-The person picks a ready voice or an own one, and that choice stays on this Mac. When the picked voice is gone, the newest own voice speaks, and without one the first ready voice. A new own voice is picked at once. The first time a voice is heard it comes from the service, and after that from this Mac. Deleting an own voice also deletes every sound of it on this Mac.
+The person picks a ready voice or an own one, and that choice stays on this Mac. The Control Panel shows the same voices in its Voice tab and in the list of a call. A call that names one of them speaks with that one, and a call that names none speaks with the picked one. When the picked voice is gone, the newest own voice speaks, and without one the first ready voice. A new own voice is picked at once. The first time a voice is heard it comes from the service, and after that from this Mac. Deleting an own voice also deletes every sound of it on this Mac.
 
 ```quint
 type Speaker = ThePickedVoice | TheNewestOwnVoice | TheFirstReadyVoice | NoVoiceYet

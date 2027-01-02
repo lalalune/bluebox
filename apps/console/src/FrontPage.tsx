@@ -13,7 +13,6 @@ import { firstCallWords, priceOf } from "./cloud/words.ts";
 import { hostedAddress, surroundings, type Surroundings } from "./place.ts";
 import { useResource } from "./resource.ts";
 
-const STORY = 'spec/console/calls.md, "Story: See at once what Bluebox does for me"';
 
 export const HOLD_MINUTES = 19;
 
@@ -252,7 +251,7 @@ export function FrontPage() {
   const here = useResource(surroundings);
   return (
     <Page at="/" wide>
-      <div data-story={STORY} className="flex flex-col gap-16 sm:gap-24">
+      <div data-story='spec/console/calls.md, "Story: See at once what Bluebox does for me"' className="flex flex-col gap-16 sm:gap-24">
         <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
           <div className="flex flex-col gap-6 lg:pt-20">
             <h1 className="text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl">

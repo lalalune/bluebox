@@ -1,0 +1,65 @@
+---
+path: /for/recruiters
+search: ai phone calls for recruiters
+title: AI phone calls for recruiters, one at a time
+description: Bluebox is made for the scheduling calls: offer interview times, confirm a start day, ask a referee for fifteen minutes. It does not screen.
+h1: It books the interview. You hold it.
+lead: You found the right person in two days. Finding thirty minutes in which she, the manager and a meeting room exist at once is taking the rest of the month.
+card: Interview times, start days, reminders. Nothing that judges anybody.
+next: /blog/ai-phone-calls-for-recruiters, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+Bluebox is made for the calls that move a date: offer two interview times, confirm a start day, remind somebody, ask a referee when they have fifteen minutes. You choose every number. It says first that it is an AI, and you read what was said. It does not screen and it does not rate anybody, and you should not ask it to.
+:::
+
+## Good calls to give away
+
+- "Call Sam Ortiz and offer Tuesday at 10 or Wednesday at 2 for the interview."
+- "Call Maria Chen and confirm that she starts on Monday at 9 at the Dock Street site."
+- "Call Dr. Patel's office and ask when he can take a reference call of 15 minutes."
+
+Each one ends with a time, a yes or a no. That is all that comes back, and that is the point.
+
+## Keep these
+
+- The phone screen.
+- Anything about money.
+- The reference call itself.
+- The rejection, and the offer.
+
+A test: if the notes from the call could change who gets the job, you make it. There are laws behind this line, in New York City, in Illinois and in the EU, and they are aimed at software that judges people for jobs. [What they say](/blog/ai-phone-calls-for-recruiters).
+
+## What the candidate hears
+
+"{{first-words}}" With your name, and then the errand. There is no switch for it.
+
+Write the way out into the errand:
+
+::: script
+You type: Call Sam Ortiz about the interview for the warehouse lead job. Offer Tuesday at 10 or Wednesday at 2. If he would rather talk to me, say that I will call him today.
+:::
+
+And ask before the first call, on the application form: may we call you at this number, also with an AI voice? In the US an AI voice counts as an artificial voice since a ruling the FCC announced on {{fcc-ai-voice}}, and the law behind it wants consent before such a call goes to a cell phone. Getting it is your job. This is not advice from a lawyer.
+
+## No recording
+
+Bluebox keeps no recording of the call. What was said stands as text on your Mac until you delete it. What you may keep about candidates, and for how long, is a question for your own rules and your lawyer.
+
+## Questions
+
+::: faq
+Q: Which calls can I hand over?
+A: Interview times, start days, reminders, and booking a reference call.
+Q: Can it work through a list of candidates?
+A: No. One name, one errand, one press on Go.
+Q: Whose number do they see?
+A: Yours. It calls over your iPhone. When the candidate calls back, it is you who picks up.
+Q: What do I need?
+A: An iPhone and a Mac with an Apple chip. It starts in the US only, and in English only.
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

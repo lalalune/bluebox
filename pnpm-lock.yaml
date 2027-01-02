@@ -69,6 +69,9 @@ catalogs:
     '@vitest/browser-playwright':
       specifier: 5.1.0
       version: 5.1.0
+    agent-deeplinks:
+      specifier: ^0.1.80
+      version: 0.1.97
     ajv:
       specifier: ^8.20.0
       version: 8.20.0
@@ -321,7 +324,7 @@ importers:
         version: link:../../packages/ui
       agent-deeplinks:
         specifier: 'catalog:'
-        version: 0.1.80(react@19.3.1)
+        version: 0.1.97(react@19.3.1)
       effect:
         specifier: 'catalog:'
         version: 4.1.6
@@ -3014,6 +3017,14 @@ packages:
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
+
+  agent-deeplinks@0.1.97:
+    resolution: {integrity: sha512-HMQvQ91Z8gODystZAxkVSxGFRZFDv0gUKnrkKJmu1lh8uN+cF0L3jj54ehqbjQtD8H7kefMMCJcKtC4or/y7kg==}
+    peerDependencies:
+      react: '>=18 <21'
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   ajv-formats@3.0.1:
     resolution: {integrity: sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==}
@@ -7285,6 +7296,10 @@ snapshots:
       picocolors: 1.1.1
 
   agent-base@7.1.4: {}
+
+  agent-deeplinks@0.1.97(react@19.3.1):
+    optionalDependencies:
+      react: 19.3.1
 
   ajv-formats@3.0.1(ajv@8.20.0):
     optionalDependencies:

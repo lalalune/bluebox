@@ -1,6 +1,6 @@
 # Calls From Your Own Phone
 
-The pages for calls that Bluebox makes over a person's own phone line. The page for a call, the address book, the help and the set-up work only on the person's own Mac, where the phone line is, in the app Bluebox or in a browser. The first page of the website and the page about calls explain it to everybody else.
+The pages for calls that Bluebox makes over a person's own phone line. The page for a call, the address book, the help and the set-up work only on the person's own Mac, where the phone line is, in the app Bluebox or in a browser. The first page of the website and the page about calls explain it to everybody else. This is the second way to call: the first is the call that [the hosted service places itself](../core/plans.md#story-call-as-myself-with-three-minutes-free), and its page, Calls, leads here with one quiet link.
 
 One page does it all: who, what, go. Everything a person does not need for a call is behind the word "More". No page asks a person to use the Terminal. The lines for it stand only under "For developers".
 
@@ -294,7 +294,7 @@ pure def lawAPhoneThatCannotHangUpIsNotReady(mayHearAndSpeak: bool, iPhoneIsSet:
 
 ### What a call needs is said before anybody pays
 
-The pages say first that [the first call is free](../core/plans.md#the-first-call-is-free-and-after-it-a-plan-pays), and then what a plan costs. Calls need an iPhone and a Mac with an Apple chip. The first page and the price page say it before the first button that takes money, and say as well what works without them: typed words speak in any browser. The page about calls adds the version of macOS.
+The pages say first that [the first call is free](../core/plans.md#the-first-call-is-free-and-after-it-a-plan-pays), and then what a plan costs. A call that [the hosted service places itself](../core/plans.md#story-call-as-myself-with-three-minutes-free), from its own number, needs only a browser. A call from the person's own number needs an iPhone and a Mac with an Apple chip. The first page and the price page say both before the first button that takes money, and say as well that typed words speak in any browser. No page says that Bluebox cannot call without a Mac. The page about calls from one's own phone adds the version of macOS, and on the hosted service it leads back to the calls placed there.
 
 ### A call minute is hearing, thinking and speaking for one minute, and is never shown for less than it can cost
 

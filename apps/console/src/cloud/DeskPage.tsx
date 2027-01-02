@@ -1,6 +1,6 @@
 // spec/cloud/desk.md, "Story: Stop everything with one switch"
 import type { DeskSwitch, DeskView } from "@bluebox/core";
-import { Alert, Field, Input } from "@repo/ui";
+import { Alert, Input } from "@repo/ui";
 import { useState } from "react";
 import { Panel } from "../components/shared.tsx";
 import { callCloud } from "./client.ts";
@@ -17,6 +17,7 @@ const DOORS: readonly { readonly name: Exclude<DeskSwitch, "stopped">; readonly 
   { name: "speakingOpen", what: "Speaking", means: "People can copy their voice, type and buy plans" },
   { name: "listeningOpen", what: "Listening", means: "Keys can turn sound into text" },
   { name: "freeOpen", what: "Free calls", means: "Everybody can try one call before paying" },
+  { name: "callsOpen", what: "Hosted calls", means: "Bluebox places calls itself, from its own number" },
 ];
 
 function SwitchesWindow({ view }: { readonly view: DeskView }) {
@@ -155,12 +156,12 @@ function FreeWindow({ view: { free } }: { readonly view: DeskView }) {
 function HoldWindow({ view }: { readonly view: DeskView }) {
   const [done, setDone] = useState("");
   const work = useWork();
-  const hold = (email: string, frozen: boolean, form?: HTMLFormElement) => {
+  const hold = (email: string, frozen: boolean) => {
     setDone("");
     work.run("POST /api/cloud/desk/freeze", { asks: { email, frozen } }, (gives) => {
       setDone(frozen ? `${email} is on hold now.` : `${email} is not on hold now.`);
       showDesk(gives);
-    }, form);
+    });
   };
   return (
     <Panel title="Accounts on hold">

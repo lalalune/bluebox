@@ -1,4 +1,4 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted call opens by saying that an AI is calling"
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call opens by saying that an AI is calling"
 export const PHONE_RATE = 8_000
 const FRAME_BYTES = 160
 const LOUD = 700
@@ -70,3 +70,24 @@ export function plainSound(coded: Uint8Array): Uint8Array<ArrayBuffer> {
   coded.forEach((byte, at) => view.setInt16(at * 2, sampleOf(byte), true))
   return samples
 }
+
+const BIAS = 0x84
+const LOUDEST = 32_635
+const SAMPLE_BYTES = 2
+
+function codedOf(sample: number): number {
+  const size = Math.min(LOUDEST, Math.abs(sample)) + BIAS
+  const exponent = Math.max(0, 24 - Math.clz32(size))
+  return ~((sample < 0 ? 0x80 : 0) | (exponent << 4) | ((size >> (exponent + 3)) & 0x0f)) & 0xff
+}
+
+export function codedSound(sound: { readonly rate: number; readonly samples: Uint8Array }): Uint8Array<ArrayBuffer> {
+  const each = Math.max(1, Math.round(sound.rate / PHONE_RATE))
+  const view = new DataView(sound.samples.buffer, sound.samples.byteOffset, sound.samples.byteLength)
+  const coded = new Uint8Array(Math.floor(sound.samples.byteLength / SAMPLE_BYTES / each))
+  return coded.map((_, at) => {
+    const group = Array.from({ length: each }, (_unused, more) => view.getInt16((at * each + more) * SAMPLE_BYTES, true))
+    return codedOf(Math.round(group.reduce((sum, sample) => sum + sample, 0) / each))
+  })
+}
+

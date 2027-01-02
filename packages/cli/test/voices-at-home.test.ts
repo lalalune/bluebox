@@ -1,7 +1,7 @@
 // spec/cloud/voices.md, "Story: Speak with my own copied voice / Only the person and their own Mac look after the voices, and no agent ever makes one"; spec/core/home.md, "Story: Pick who speaks for me and see what I have left"
 import fs from "node:fs";
 import path from "node:path";
-import { CLOUD_LIMITS, READY_VOICE_PREVIEW, VOICE_PREVIEW, VOICE_SCRIPT } from "@bluebox/core";
+import { CLOUD_LIMITS, DEFAULT_VOICE_ID, READY_VOICE_PREVIEW, VOICE_PREVIEW, VOICE_SCRIPT, type ConsoleSnapshot } from "@bluebox/core";
 import { encodePcm16ToWav } from "@bluebox/voice";
 import { describe, expect, test } from "vitest";
 import { createCliVoiceClient } from "../src/index.ts";
@@ -22,6 +22,8 @@ function recording(seconds: number, loud = 9_000): string {
 }
 
 const GOOD = recording(9);
+const asHostedVoices = async (page: OwnPage) =>
+  (await view(page)).voices.map(({ voiceId, name, kind, line }) => ({ id: voiceId, name, kind, line, language: "en", createdAt: 0 }));
 const view = async (page: OwnPage) => (await page.ask("GET", "voices")).body as unknown as VoicesAtHome;
 const chosenIn = ({ voices }: VoicesAtHome) => voices.filter(({ isChosen }) => isChosen).map(({ voiceId }) => voiceId);
 const recordings = (cloud: FakeCloud) => cloud.of("/api/cloud/voices").filter(({ method }) => method === "POST");
@@ -84,6 +86,24 @@ describe("Picking who speaks", () => {
     expect([pickVoice(voices, "a", "b").id, pickVoice(voices, "", "a").id, pickVoice(voices, "alloy", "gone").id, pickVoice([voices[0]], "").id]).toEqual(["a", "a", "c", "a"]);
     expect(() => pickVoice(voices, "boss", "a")).toThrow('no voice with the id "boss"');
   });
+
+  test("a call that the Control Panel prepares keeps the voice of the account that it names, and any other name leaves the picked voice to speak", async () => {
+    await atHome(true, async (page) => {
+      const voiceOfCall = async (voiceId: string) => {
+        const { status, body } = await page.act("prepareCall", { destination: "", voiceId, mode: "Rehearsal", objective: "" });
+        expect(status).toBe(200);
+        return (body as unknown as ConsoleSnapshot).call.calls.at(-1)?.voiceId;
+      };
+      expect([await voiceOfCall(DANIEL), await voiceOfCall("voice_older")]).toEqual([DANIEL, "voice_older"]);
+      const voices = await asHostedVoices(page);
+      for (const other of ["", "voice_of_somebody", DEFAULT_VOICE_ID]) {
+        const kept = await voiceOfCall(other);
+        expect(kept).toBe(DEFAULT_VOICE_ID);
+        expect(pickVoice(voices, kept ?? "", SKYLAR).id).toBe(SKYLAR);
+      }
+      expect(pickVoice(voices, DANIEL, SKYLAR).id).toBe(DANIEL);
+    });
+  }, 60_000);
 
   test("a voice is heard from the service once and then from this Mac, and every sound of a deleted voice is gone", async () => {
     await atHome(true, async (page, cloud, _asked, dir) => {

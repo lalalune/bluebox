@@ -1,27 +1,19 @@
-// spec/core/plans.md, "Story: Call as myself with fifteen minutes free / A hosted copy of a voice needs its owner's recorded yes, and speaks only for its owner"
-import { CLOUD_VOICE_CONSENT, base64Encode, utf8Decode } from "@bluebox/core"
-import { standInAddress, type Env } from "../env.vibe"
+// spec/core/plans.md, "Story: Talk to a copy of my own voice before I sign up / A visitor's copy needs a recorded yes, and there are only so many a day"
+import { CLOUD_VOICE_CONSENT, base64Encode } from "@bluebox/core"
+import type { Env } from "../env.vibe"
 import { Refused, readBytes } from "../http.vibe"
-import { LISTENING_MODEL, SPEAKING_MODEL, askModel, bytesOf, readForm } from "../speech/model.ts"
-import { ask } from "./outside.ts"
+import { hearPiece } from "../speech/ears.ts"
+import { LISTENING_MODEL, askModel, readForm } from "../speech/model.ts"
+import { whenThereIsRoom } from "../speech/room.vibe"
+import { sayFree, type Copy } from "../speech/speak.vibe"
+import { deleteCopy, hasVoiceService, makeCopy, planCopy } from "../speech/voice-service.ts"
+import { readWav, type Sound } from "../speech/wav.vibe"
+import { codedSound } from "./hearing.vibe"
 
-const VOICE_VERSION = "2026-08-14"
-const VOICE_MODEL = "sonic-3.6"
-const PHONE_SOUND = { container: "raw", encoding: "pcm_mulaw", sample_rate: 8_000 } as const
-const WEB_SOUND = { container: "wav", encoding: "pcm_s16le", sample_rate: 24_000 } as const
+const COPY_SECONDS = 20
+const HEAR_SECONDS = 20
 const FORM_EXTRA_BYTES = 100_000
-
-function voiceShop(env: Env): { readonly address: string; readonly headers: Readonly<Record<string, string>> } | undefined {
-  const standIn = standInAddress(env.CLOUD_VOICE_API)
-  const key = env.CARTESIA_API_KEY ?? (standIn === undefined ? "" : "stand-in")
-  return key === ""
-    ? undefined
-    : { address: standIn ?? "https://api.cartesia.ai", headers: { authorization: `Bearer ${key}`, "cartesia-version": VOICE_VERSION } }
-}
-
-export function copiesReady(env: Env): boolean {
-  return voiceShop(env) !== undefined
-}
+const CALL_LANGUAGE = "en"
 
 function plain(words: string): string {
   return words.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim()
@@ -53,69 +45,43 @@ export effect function whatWasSaid(env: Env, clip: Uint8Array): string!Refused {
   return heard.text.trim()
 }
 
+// spec/cloud/ears.md, "Story: Be heard right and at once / Whisper writes down the pieces, and makes up no words in silence"
+export effect function heardOnThePhone(env: Env, sound: Sound): string!Refused {
+  return (tryPromise((signal) => hearPiece(env, sound, CALL_LANGUAGE, signal)) |> timeout(%, `${HEAR_SECONDS} seconds`)) catch effect () => {
+    throw new Refused({ code: "PROVIDER_FAILED" })
+  }
+}
+
 export function saysYes(said: string): boolean {
   return plain(said).includes(plain(CLOUD_VOICE_CONSENT))
 }
 
 export effect function copyVoice(env: Env, clip: Uint8Array<ArrayBuffer>, name: string): string!Refused {
-  const shop = voiceShop(env)
-  if (shop === undefined) {
+  if (!hasVoiceService(env)) {
     throw new Refused({ code: "NOT_OPEN" })
   }
-  const answer = try failed(() =>
-    ask({ url: `${shop.address}/voices/clone`, method: "POST", headers: shop.headers, file: { fields: { name, language: "en" }, name: "clip", bytes: clip } }),
-  )
-  const made = Effect.try(() => JSON.parse(utf8Decode(answer.bytes)) as { readonly id?: unknown } | null) catch () => null
-  if (answer.status >= 300 || typeof made?.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(made.id)) {
-    throw new Refused({ code: "PROVIDER_FAILED" })
+  return (whenThereIsRoom((signal) => makeCopy(env, { planned: planCopy(env, name), clip, name, language: CALL_LANGUAGE }, signal)) |> timeout(%, `${COPY_SECONDS} seconds`)) catch effect (failure) => {
+    throw failure._tag === "Refused" ? failure : new Refused({ code: "PROVIDER_FAILED" })
   }
-  return made.id
 }
 
 export effect function dropVoice(env: Env, providerId: string): void!Refused {
-  const shop = voiceShop(env)
-  if (shop === undefined) {
+  if (!hasVoiceService(env)) {
     throw new Refused({ code: "NOT_OPEN" })
   }
-  const answer = try failed(() => ask({ url: `${shop.address}/voices/${providerId}`, method: "DELETE", headers: shop.headers }))
-  if (answer.status >= 300 && answer.status !== 404) {
-    throw new Refused({ code: "PROVIDER_FAILED" })
-  }
+  try failed(() => deleteCopy(env, providerId))
 }
 
-export effect function phoneSound(env: Env, voice: { readonly preset: string } | { readonly copy: string }, words: string): Uint8Array!Refused {
-  if ("preset" in voice) {
-    const sound = try failed(async () =>
-      bytesOf(await askModel(env, SPEAKING_MODEL, { text: words, speaker: voice.preset, encoding: "mulaw", container: "none", sample_rate: PHONE_SOUND.sample_rate })),
-    )
-    if (sound.byteLength === 0) {
-      throw new Refused({ code: "PROVIDER_FAILED" })
-    }
-    return sound
-  }
-  return try copySound(env, voice.copy, words, PHONE_SOUND)
-}
-
-effect function copySound(env: Env, copy: string, words: string, format: typeof PHONE_SOUND | typeof WEB_SOUND): Uint8Array<ArrayBuffer>!Refused {
-  const shop = voiceShop(env)
-  if (shop === undefined) {
-    throw new Refused({ code: "NOT_OPEN" })
-  }
-  const answer = try failed(() =>
-    ask({
-      url: `${shop.address}/tts/bytes`,
-      method: "POST",
-      headers: shop.headers,
-      json: { model_id: VOICE_MODEL, transcript: words, voice: { id: copy }, language: "en", output_format: format },
-    }),
-  )
-  if (answer.status >= 300 || answer.bytes.byteLength === 0) {
+// spec/core/plans.md, "Story: Call as myself with three minutes free / A hosted call speaks with one of the account's voices, and a voice is copied in one way only"
+export effect function phoneSound(env: Env, voice: Copy, words: string): Uint8Array!Refused {
+  const sound = readWav(try sayFree(env, voice, words))
+  if (sound === undefined || sound.samples.byteLength === 0) {
     throw new Refused({ code: "PROVIDER_FAILED" })
   }
-  return answer.bytes
+  return codedSound(sound)
 }
 
 // spec/core/plans.md, "Story: Talk to a copy of my own voice before I sign up / A trial copy talks for two minutes, and is then deleted"
 export effect function webSound(env: Env, copy: string, words: string): Uint8Array<ArrayBuffer>!Refused {
-  return try copySound(env, copy, words, WEB_SOUND)
+  return try sayFree(env, { providerId: copy, language: CALL_LANGUAGE }, words)
 }

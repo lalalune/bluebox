@@ -13,7 +13,7 @@ updated: 2026-12-31
 ---
 
 ::: short
-Several AI callers show your own number. Google does it on its newer Pixel phones. Vita, Genspark, OpenCall and DialMCP do it after you prove the number is yours. Mitra and Dropcall say they do. CALL-E normally calls from a shared pool. Bluebox is made to call over your own iPhone, so it is your number, because it is your phone. It is not open yet.
+Several AI callers show your own number. Google does it on its newer Pixel phones. Vita, Genspark, OpenCall and DialMCP do it after you prove the number is yours. Mitra and Dropcall say they do. CALL-E normally calls from a shared pool. Bluebox calls over your own iPhone, so it is your number, because it is your phone.
 :::
 
 ## What the other side sees
@@ -47,7 +47,7 @@ And then there are the apps that say "your number" and leave the how to your ima
 | DialMCP | Your number, after a code by text message{{^dialmcp}} | An assistant such as Claude or Codex | {{=dialmcp}} |
 | CALL-E | One from {{calle-pool}}. Or your own phone line, if you can connect one | An AI assistant, or its website | {{calle-minute}} for one minute |
 | Telebee, called ClawCall until December | A US or Canadian number that comes with the plan{{^telebee}} | An assistant such as ChatGPT or Claude | {{telebee-price}}, after a free trial |
-| Bluebox | Your number, over your own iPhone | An iPhone and a Mac with an Apple chip | Not open yet. Planned: the first call is free, up to 3 minutes. Then {{minute}} a minute, in plans from {{starter}} a month |
+| Bluebox | Your number, over your own iPhone | An iPhone and a Mac with an Apple chip | Planned: the first call is free, up to 3 minutes. Then {{minute}} a minute, in plans from {{starter}} a month |
 
 "Not stated" means we did not find it on the page we link. It does not mean no. ChatGPT, Gemini, Grok, Muse and Claude have [a table of their own](/blog/can-chatgpt-call-a-shop).
 
@@ -63,9 +63,9 @@ It runs only on the {{=pixel}}. Google's page says nothing about the iPhone. Wha
 
 ## If you are looking at Mitra
 
-It has {{mitra}} in the App Store. We have none, because nobody can use us yet. Take it if you miss calls all day, have no Mac, or need something this week. It also picks up when people call you, which Bluebox does not do.
+It has {{mitra}} in the App Store. We have none yet. Take it if you miss calls all day or have no Mac. It also picks up when people call you, which Bluebox does not do.
 
-Wait for us if you have a newer Mac anyway, dread two or three calls a month, and don't mind paying later. {{first-call}} You can [get in line](/get).
+Take ours if you have a newer Mac anyway and dread two or three calls a month. {{first-call}} You can [sign up](/sign-in).
 
 ## If you are looking at CALL-E
 

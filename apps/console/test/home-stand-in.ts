@@ -11,6 +11,16 @@ type Outcome = Pick<ErrandView, "ending" | "answer" | "proof">;
 type Asked = { readonly who: string; readonly what: string };
 
 export const GOOD_KEY = "bbx_key_stand_in_9f27";
+export const READ_ALOUD = "My name is my own, this is my voice, and I agree that Bluebox makes a copy of it. My words are apple, river, garden.";
+export const READ_AFTER = "The kettle sang on the stove while the lantern burned low.\n\nA pancake is a fine thing on a slow morning by the river.";
+export const SKYLAR = "ready_skylar";
+export const DANIEL = "ready_daniel";
+export const OWN_VOICE = "voice_me";
+export const NOT_HEARD = "We could not hear the sentence. Read it again, a little slower.";
+export const NO_YES = "No voice was made. Stop was pressed.";
+
+type VoiceKept = { readonly voiceId: string; readonly name: string; readonly line: string; readonly kind: "ready" | "own" };
+const OWN_LINE = "Your own voice";
 export const ROSE = "Rose";
 export const MOM = "+14155550123";
 export const DENTIST = "+14155550188";
@@ -71,6 +81,17 @@ export class HomeStandIn {
   isSigningIn = false;
   iphoneIsReady = false;
   personSays: () => boolean | Promise<boolean> = () => true;
+  voices: readonly VoiceKept[] = [
+    { voiceId: SKYLAR, name: "Skylar", line: "Warm and friendly, an American woman", kind: "ready" },
+    { voiceId: DANIEL, name: "Daniel", line: "Calm and steady, an American man", kind: "ready" },
+    { voiceId: OWN_VOICE, name: "Me", line: OWN_LINE, kind: "own" },
+  ];
+  pickedVoice = OWN_VOICE;
+  ownVoicesAllowed = 3;
+  hearsTheSentence = true;
+  readonly recordings: { readonly sentenceId: string; readonly name: string; readonly replaces: string; readonly seconds: number }[] = [];
+  #sentence = "";
+  #sentences = 0;
   names: Readonly<Record<string, string>> = {};
   policy: Policy.PolicyState = Policy.initial;
   calls: readonly Row[] = [];
@@ -358,6 +379,71 @@ export class HomeStandIn {
     };
   }
 
+  #voicesView(): Response {
+    if (this.key !== GOOD_KEY) return refuse(409, "NO_KEY", "Connect this Mac with your account first.");
+    const own = this.voices.filter(({ kind }) => kind === "own");
+    const speaks = this.voices.find(({ voiceId }) => voiceId === this.pickedVoice) ?? own.at(-1) ?? this.voices[0];
+    const isFull = own.length >= this.ownVoicesAllowed;
+    return Response.json({
+      voices: this.voices.map((voice) => ({ ...voice, isChosen: voice === speaks })),
+      ownAllowed: this.ownVoicesAllowed,
+      ownUsed: own.length,
+      whyNoOwn: isFull ? `You have room for ${String(this.ownVoicesAllowed)} voices of your own. Record one again or delete one.` : null,
+    });
+  }
+
+  async #answerVoices(name: string, body: Fields): Promise<Response | undefined> {
+    const voiceId = name.startsWith("DELETE /api/console/voices/") ? decodeURIComponent(name.slice("DELETE /api/console/voices/".length)) : text(body, "voiceId");
+    const voice = this.voices.find((each) => each.voiceId === voiceId);
+    const gone = () => refuse(404, "not_found", "This voice is not there any more.");
+    const stays = () => refuse(409, "not_yours", "This voice belongs to Bluebox and stays as it is. You can pick another one.");
+    switch (name.startsWith("DELETE /api/console/voices/") ? "DELETE" : name) {
+      case "GET /api/console/voices":
+        return this.#voicesView();
+      case "POST /api/console/voices/sentence":
+        if (this.key !== GOOD_KEY) return refuse(409, "NO_KEY", "Connect this Mac with your account first.");
+        this.#sentences += 1;
+        this.#sentence = `sen_${String(this.#sentences)}`;
+        return Response.json({ sentenceId: this.#sentence, words: READ_ALOUD, page: READ_AFTER });
+      case "POST /api/console/voices/try": {
+        if (voice === undefined) return gone();
+        const sound = new Uint8Array(await testRecording(1).arrayBuffer());
+        return Response.json({ said: `Hi, this is ${voice.name}.`, sound: btoa(Array.from(sound, (byte) => String.fromCharCode(byte)).join("")) });
+      }
+      case "POST /api/console/voices/choose":
+        if (voice === undefined) return gone();
+        this.pickedVoice = voiceId;
+        return this.#voicesView();
+      case "POST /api/console/voices/rename":
+        if (voice === undefined) return gone();
+        if (voice.kind === "ready") return stays();
+        this.voices = this.voices.map((each) => (each === voice ? { ...each, name: text(body, "name").trim() } : each));
+        return this.#voicesView();
+      case "DELETE":
+        if (voice === undefined) return gone();
+        if (voice.kind === "ready") return stays();
+        this.voices = this.voices.filter((each) => each !== voice);
+        return this.#voicesView();
+      case "POST /api/console/voices": {
+        const sound = Uint8Array.from(atob(text(body, "sound")), (letter) => letter.charCodeAt(0));
+        const replaces = typeof body.replaces === "string" ? body.replaces : "";
+        const made = { sentenceId: text(body, "sentenceId"), name: text(body, "name").trim(), replaces, seconds: Math.round((sound.length - 44) / 48_000) };
+        if (String.fromCharCode(...sound.subarray(0, 4)) !== "RIFF") return refuse(409, "invalid_sound", "This is not a recording that Bluebox can use. Record it again.");
+        if (made.sentenceId !== this.#sentence) return refuse(409, "NOT_FOUND", "This sentence is too old. Ask for a new one.");
+        if (!(await this.personSays())) return refuse(409, "person_required", NO_YES);
+        this.recordings.push(made);
+        if (!this.hearsTheSentence) return refuse(409, "VOICE_CHECK", NOT_HEARD);
+        this.#sentence = "";
+        const kept: VoiceKept = { voiceId: `voice_made_${String(this.recordings.length)}`, name: made.name, line: OWN_LINE, kind: "own" };
+        this.voices = [...this.voices.filter((each) => each.voiceId !== replaces), kept];
+        this.pickedVoice = kept.voiceId;
+        return Response.json({ ...kept, isChosen: true });
+      }
+      default:
+        return undefined;
+    }
+  }
+
   #account(): Fields {
     if (this.key === null) return { lastFour: null, voice: null, left: null, problem: null, freeCall: null };
     const problem = this.key === GOOD_KEY ? (this.problem ?? (this.voice === null ? "NO_VOICE" : this.left > 0 || this.freeCall?.answer === "ItIsThere" ? null : "NO_MONEY")) : "SIGN_IN";
@@ -406,6 +492,10 @@ export class HomeStandIn {
         this.callerName = name;
         return undefined;
       }
+      case "prepareCall":
+        this.#count += 1;
+        this.calls = [...this.calls, { ...Call.emptyCall, callId: `call-${String(this.#count)}`, destination: number, voiceId: text(payload, "voiceId"), mode: "Rehearsal", status: "CallPrepared", task: text(payload, "objective"), startedAt: this.timeNow }];
+        return undefined;
       case "stopEverything":
         this.#stops += 1;
         if (this.live() !== undefined) this.end("YouHungUp");
@@ -424,7 +514,9 @@ export class HomeStandIn {
   }
 
   async #home(name: string, request: Request): Promise<Response> {
-    const body = request.method === "GET" || name === "DELETE /api/console/key" ? {} : fieldsOf(await request.json());
+    const body = request.method === "GET" || name === "DELETE /api/console/key" || name.startsWith("DELETE /api/console/voices/") ? {} : fieldsOf(await request.json());
+    const ofVoices = name.includes("/api/console/voices") ? await this.#answerVoices(name, body) : undefined;
+    if (ofVoices !== undefined) return ofVoices;
     if (this.isTooOld && ["/key", "/key/start", "/test-call", "/wish", "/go", "/saved"].some((end) => name.endsWith(end))) return refuse(404, "not_found");
     switch (name) {
       case "GET /api/console/snapshot":

@@ -9,7 +9,7 @@ import { App } from "../src/App.tsx";
 import { DAY_LIMITS } from "../src/cloud/words.ts";
 
 const HOSTED = "https://cloud.blueboxphone.com";
-const PAGES = ["/", "/voice", "/create", "/calls", "/call", "/set-up", "/plans", "/prices", "/developers", "/keys", "/run", "/sign-in", "/account", "/billing", "/approve/ask_1", "/desk", "/terms", "/privacy"];
+const PAGES = ["/", "/voice", "/create", "/dashboard", "/calls", "/call", "/set-up", "/plans", "/prices", "/developers", "/keys", "/run", "/sign-in", "/account", "/billing", "/approve/ask_1", "/desk", "/terms", "/privacy"];
 
 interface AddressBar {
   readonly happyDOM: { readonly setURL: (address: string) => void };

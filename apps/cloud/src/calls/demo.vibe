@@ -6,9 +6,9 @@ import type { Env } from "../env.vibe"
 import { Refused, json, type Asked, type PlainRoute } from "../http.vibe"
 import { readDesk } from "../money/gate.vibe"
 import { cameFromOurPages } from "../session.vibe"
-import { brainOf } from "./carrier.vibe"
-import { demoTalk, newCallId } from "./outside.ts"
-import { clipOf, copiesReady, copyVoice, dropVoice, saysYes, webSound, whatWasSaid } from "./voice.vibe"
+import { brainOf, callsOpen } from "./carrier.vibe"
+import { DEMO_HELLO, demoTalk, newCallId } from "./outside.ts"
+import { clipOf, copyVoice, dropVoice, saysYes, webSound, whatWasSaid } from "./voice.vibe"
 
 const CLIP_BYTES = 5_000_000
 const TURN_BYTES = 2_000_000
@@ -28,14 +28,14 @@ effect function endDemo(env: Env, id: string, providerId: string): void!! {
   }
 }
 
-// spec/core/plans.md, "Story: Talk to a copy of my own voice before I sign up / A visitor's copy needs the same recorded yes, and there are only so many a day"
+// spec/core/plans.md, "Story: Talk to a copy of my own voice before I sign up / A visitor's copy needs a recorded yes, and there are only so many a day"
 effect function startDemo(asked: Asked): Response!Refused {
   const { env, now, request } = asked
   if (!cameFromOurPages(asked)) {
     throw new Refused({ code: "NOT_ALLOWED" })
   }
   const desk = try readDesk(env.DB)
-  if (desk.stopped || !desk.callsOpen || !copiesReady(env) || brainOf(env) === undefined) {
+  if (!callsOpen(env, desk)) {
     throw new Refused({ code: desk.stopped ? "STOPPED" : "NOT_OPEN" })
   }
   try countTry(asked, "try-visitor")
@@ -46,12 +46,13 @@ effect function startDemo(asked: Asked): Response!Refused {
   const mine = try hasRoom(env.DB, "demo-visitor", visitor(asked), now)
   const ours = mine && (try hasRoom(env.DB, "demo-day", "everybody", now))
   if (!Plans.mayStartDemo(true, mine ? 0 : Plans.demosPerVisitorEachDay, ours ? 0 : Plans.demosPerDay)) {
-    throw new Refused({ code: "TOO_OFTEN", why: "That was the last try for today. Sign up to keep your voice and call with it." })
+    throw new Refused({ code: "TOO_OFTEN", why: "That was the last try for today. Sign up to make a voice that stays, and call with it." })
   }
   const id = `demo_${newCallId()}`
   const providerId = try copyVoice(env, clip, `bluebox-trial-${id.slice(-12)}`)
   try together(env.DB, [sql(env.DB, "INSERT INTO voice_demos (id, provider_id, made_at) VALUES (?, ?, ?)", id, providerId, now)])
-  const view: DemoView = { id, secondsLeft: Plans.demoSecondsLeft(0) }
+  const sound = try webSound(env, providerId, DEMO_HELLO)
+  const view: DemoView = { id, said: DEMO_HELLO, sound: base64Encode(sound), secondsLeft: Plans.demoSecondsLeft(0) }
   return json(200, view)
 }
 

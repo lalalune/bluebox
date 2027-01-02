@@ -10,8 +10,8 @@ import { useConsole, type ConsoleActions, type ConsoleConnectionState } from "./
 const LazyCallStagePanel = lazy(() =>
   import("./components/CallStagePanel.tsx").then((module) => ({ default: module.CallStagePanel })),
 );
-const LazyVoiceLabPanel = lazy(() =>
-  import("./components/VoiceLabPanel.tsx").then((module) => ({ default: module.VoiceLabPanel })),
+const LazyVoicePanel = lazy(() =>
+  import("./components/VoicePanel.tsx").then((module) => ({ default: module.VoicePanel })),
 );
 const LazyPairingPanel = lazy(() =>
   import("./components/PairingPanel.tsx").then((module) => ({ default: module.PairingPanel })),
@@ -182,14 +182,10 @@ export default function ConsolePage() {
     );
   }
 
-  if (connectionState === "disconnected") {
-    return <WithoutDaemon statusBadge={statusBadge} />;
-  }
   if (connectionState !== "live" || snapshot === undefined) {
     return <ConsoleOfflineView nav={nav} locked={connectionState === "locked"} />;
   }
 
-  const activeVoiceCount = snapshot.voice.voices.filter((v) => v.active).length;
   const liveCallCount = snapshot.call.calls.filter((c) => c.status === "CallLive").length;
   const pendingPairCount = snapshot.pairing.sessions.filter((s) => s.status === "PairPending").length;
   const activeTokenCount = snapshot.pairing.tokens.filter((t) => t.status === "TokenActive").length;
@@ -197,7 +193,7 @@ export default function ConsolePage() {
   const tabs: readonly { readonly id: DeckTab; readonly label: string; readonly count: number }[] = [
     { id: "safety", label: "Calls & Address Book", count: snapshot.policy.addressBook.length },
     { id: "calls", label: "Call Stage & Relay", count: liveCallCount },
-    { id: "voice", label: "Local Voice Lab", count: activeVoiceCount },
+    { id: "voice", label: "Voice", count: 0 },
     { id: "pairing", label: "Agent Pairing", count: pendingPairCount },
     { id: "setup", label: "Setup", count: 0 },
   ];
@@ -241,7 +237,7 @@ export default function ConsolePage() {
             <Suspense fallback={<PanelLoadingFallback />}>
               {activeTab === "calls" ? <LazyCallStagePanel snapshot={snapshot} actions={actions} /> : null}
               {activeTab === "voice" ? (
-                <LazyVoiceLabPanel
+                <LazyVoicePanel
                   snapshot={snapshot}
                   audition={audition}
                   actions={actions}

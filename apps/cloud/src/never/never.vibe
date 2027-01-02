@@ -53,6 +53,16 @@ export effect function setNever(env: Env, raw: string, on: boolean, now: number)
   }
 }
 
+export effect function saidNever(env: Env, raw: string): boolean!! {
+  const secret = secretOf(env)
+  const number = normalizePhoneNumber(raw)
+  if (secret === undefined || number === undefined) {
+    return false
+  }
+  const print = try orDie(tryPromise(() => keyedPrint(secret, number)))
+  return (try one(env.DB, "SELECT 1 FROM never_call WHERE number_hash = ?", print)) !== null
+}
+
 export effect function neverView(env: Env): DeskView["neverCalled"]!! {
   const counted = try one<{ readonly numbers: number }>(env.DB, "SELECT COUNT(*) AS numbers FROM never_call")
   return { works: secretOf(env) !== undefined, numbers: counted?.numbers ?? 0 }

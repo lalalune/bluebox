@@ -10,11 +10,19 @@ import {
   normalizePhoneNumber,
   type ConsoleSnapshot,
 } from "@bluebox/core";
-import { Button, Card, CardTitle, Field, Input, Select, Textarea, cn, focusRing } from "@repo/ui";
+import { Button, Card, CardTitle, Input, Label, Textarea, cn, focusRing } from "@repo/ui";
 import { useState, type FormEvent } from "react";
+import { useResource } from "../resource.ts";
 import type { ConsoleActions } from "../useConsole.ts";
 import { CopyButton } from "./CopyButton.tsx";
-import { phoneHint } from "./phone-hint.ts";
+import { accountVoices, noAccountVoices, runsLocalEngines } from "./accountVoices.ts";
+
+interface VoiceChoice {
+  readonly voiceId: string;
+  readonly label: string;
+}
+
+const USUAL_VOICE: VoiceChoice = { voiceId: "", label: "Your usual voice" };
 
 const CALL_MODES: readonly { readonly mode: Call.CallMode; readonly label: string }[] = [
   { mode: "Rehearsal", label: "Rehearsal" },
@@ -64,12 +72,14 @@ function callStatusLabel(status: Call.CallStatus): string {
 function CallSessionItem({
   call,
   snapshot,
+  voiceName,
   isSelected,
   onSelect,
   actions,
 }: {
   readonly call: Call.CallSession;
   readonly snapshot: ConsoleSnapshot;
+  readonly voiceName: string;
   readonly isSelected: boolean;
   readonly onSelect: (callId: string) => void;
   readonly actions: ConsoleActions;
@@ -130,7 +140,7 @@ function CallSessionItem({
 
       {prepared ? (
         <p className="text-xs break-words whitespace-pre-wrap text-foreground">
-          Task: {prepared.task} <span className="text-muted-foreground">(voice {call.voiceId})</span>
+          Task: {prepared.task} <span className="text-muted-foreground">({voiceName})</span>
         </p>
       ) : null}
 
@@ -276,40 +286,34 @@ function ChatRelayCard({
       {activeCall && activeCall.status === "CallLive" ? (
         <div className="flex flex-col gap-3 border-t border-border pt-3">
           <form onSubmit={handleSendReply} className="flex flex-col gap-2">
-            <Field label="Speak Agent Reply">
-              {(control) => (
-                <Textarea
-                  {...control}
-                  placeholder="Type what Bluebox should speak to the caller…"
-                  value={relayDraft}
-                  onChange={(event) => setRelayDraft(event.target.value)}
-                  className="min-h-16"
-                />
-              )}
-            </Field>
+            <Label htmlFor="bluebox-relay-reply" className="text-xs text-muted-foreground">
+              Speak Agent Reply
+            </Label>
+            <Textarea
+              id="bluebox-relay-reply"
+              aria-label="Agent relay reply"
+              placeholder="Type what Bluebox should speak to the caller…"
+              value={relayDraft}
+              onChange={(event) => setRelayDraft(event.target.value)}
+              rows={2}
+            />
             <Button type="submit" size="sm" disabled={relayDraft.trim() === ""}>
               Send Agent Reply
             </Button>
           </form>
 
           {activeCall.mode === "Rehearsal" ? (
-            <form onSubmit={handleSimulateCaller}>
-              <Field label="Simulate Caller">
-                {(control) => (
-                  <div className="flex items-center gap-2">
-                    <Input
-                      {...control}
-                      autoComplete="off"
-                      placeholder="Can I book a table for two?"
-                      value={callerDraft}
-                      onChange={(event) => setCallerDraft(event.target.value)}
-                    />
-                    <Button type="submit" size="sm" variant="secondary" disabled={callerDraft.trim() === ""}>
-                      Caller Says
-                    </Button>
-                  </div>
-                )}
-              </Field>
+            <form onSubmit={handleSimulateCaller} className="flex items-center gap-2">
+              <Input
+                aria-label="Simulate caller utterance"
+                placeholder="Simulate caller utterance…"
+                value={callerDraft}
+                onChange={(event) => setCallerDraft(event.target.value)}
+                className="text-xs"
+              />
+              <Button type="submit" size="sm" variant="secondary" disabled={callerDraft.trim() === ""}>
+                Caller Says
+              </Button>
             </form>
           ) : null}
         </div>
@@ -325,17 +329,27 @@ export function CallStagePanel({
   readonly snapshot: ConsoleSnapshot;
   readonly actions: ConsoleActions;
 }) {
+  const isLocal = runsLocalEngines(snapshot);
+  const theirs = useResource(isLocal ? noAccountVoices : accountVoices);
   const activeVoices = snapshot.voice.voices.filter((v) => v.active);
-  const voiceChoices = activeVoices.length > 0 ? activeVoices : DEFAULT_LOCAL_VOICES;
+  const ofAccount = theirs?.ok === true ? theirs.gives.voices : [];
+  const voiceChoices: readonly VoiceChoice[] = isLocal
+    ? (activeVoices.length > 0 ? activeVoices : DEFAULT_LOCAL_VOICES).map(({ voiceId, name }) => ({ voiceId, label: `${name} (${voiceId})` }))
+    : ofAccount.length > 0
+      ? ofAccount.map(({ voiceId, name, isChosen }) => ({ voiceId, label: isChosen ? `${name} (speaks in your calls)` : name }))
+      : [USUAL_VOICE];
+  const usualVoiceId = isLocal
+    ? (voiceChoices[0]?.voiceId ?? DEFAULT_VOICE_ID)
+    : (ofAccount.find(({ isChosen }) => isChosen)?.voiceId ?? voiceChoices[0]?.voiceId ?? USUAL_VOICE.voiceId);
+  const named = (voiceId: string) => (isLocal ? voiceId : ofAccount.find((voice) => voice.voiceId === voiceId)?.name);
+  const voiceNameOf = (voiceId: string) => `voice ${named(voiceId) ?? "that speaks in your calls"}`;
   const [destinationInput, setDestinationInput] = useState("");
   const [taskInput, setTaskInput] = useState("");
-  const [selectedVoiceId, setSelectedVoiceId] = useState(voiceChoices[0]?.voiceId ?? DEFAULT_VOICE_ID);
+  const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<Call.CallMode>("Rehearsal");
   const [selectedCallId, setSelectedCallId] = useState("");
 
-  const effectiveVoiceId = voiceChoices.some((voice) => voice.voiceId === selectedVoiceId)
-    ? selectedVoiceId
-    : (voiceChoices[0]?.voiceId ?? DEFAULT_VOICE_ID);
+  const effectiveVoiceId = voiceChoices.some((voice) => voice.voiceId === selectedVoiceId) && selectedVoiceId !== null ? selectedVoiceId : usualVoiceId;
 
   const orderedCalls = snapshot.call.calls.slice().reverse();
   const activeCall =
@@ -396,43 +410,18 @@ export function CallStagePanel({
 
           <form onSubmit={handlePrepare} className="flex flex-col gap-3">
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <Field label="Destination" hint={phoneHint(destinationInput)}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="tel"
-                    autoComplete="off"
-                    placeholder="+1 (555) 010-0199"
-                    value={destinationInput}
-                    invalid={destinationInput.trim() !== "" && normalizedDestination === undefined}
-                    onChange={(event) => setDestinationInput(event.target.value)}
-                    className="font-mono"
-                  />
-                )}
-              </Field>
-
-              <Field label="Voice">
-                {(control) => (
-                  <Select {...control} value={effectiveVoiceId} onChange={(event) => setSelectedVoiceId(event.target.value)}>
-                    {voiceChoices.map((voice) => (
-                      <option key={voice.voiceId} value={voice.voiceId}>
-                        {voice.name} ({voice.voiceId})
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-            </div>
-
-            <Field label="Task">
-              {(control) => (
-                <Textarea
-                  {...control}
-                  placeholder="What should the agent do on this call?"
-                  value={taskInput}
-                  maxLength={300}
-                  onChange={(event) => setTaskInput(event.target.value)}
-                  className="min-h-16"
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="bluebox-call-dest" className="text-xs text-muted-foreground">
+                  Destination
+                </Label>
+                <Input
+                  id="bluebox-call-dest"
+                  aria-label="Call destination"
+                  placeholder="+1 (555) 010-0199"
+                  value={destinationInput}
+                  invalid={destinationInput.trim() !== "" && normalizedDestination === undefined}
+                  onChange={(event) => setDestinationInput(event.target.value)}
+                  className="font-mono text-xs"
                 />
               </div>
 
@@ -443,6 +432,8 @@ export function CallStagePanel({
                 <select
                   id="bluebox-call-voice"
                   aria-label="Call voice"
+                  data-story='spec/core/home.md, "Story: Pick who speaks for me and see what I have left"'
+                  data-quint="whoSpeaks"
                   value={effectiveVoiceId}
                   onChange={(event) => setSelectedVoiceId(event.target.value)}
                   className={cn(
@@ -452,7 +443,7 @@ export function CallStagePanel({
                 >
                   {voiceChoices.map((voice) => (
                     <option key={voice.voiceId} value={voice.voiceId}>
-                      {voice.name} ({voice.voiceId})
+                      {voice.label}
                     </option>
                   ))}
                 </select>
@@ -517,7 +508,7 @@ export function CallStagePanel({
 
           {orderedCalls.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border bg-background px-4 py-6 text-center text-xs text-muted-foreground">
-              No calls prepared yet. Use Prepare Rehearsal to test locally without touching the phone line.
+              No calls prepared yet. Use Prepare Rehearsal to practise without touching the phone line.
             </div>
           ) : (
             <ul className="flex flex-col gap-2.5">
@@ -526,6 +517,7 @@ export function CallStagePanel({
                   key={call.callId}
                   call={call}
                   snapshot={snapshot}
+                  voiceName={voiceNameOf(call.voiceId)}
                   isSelected={activeCall?.callId === call.callId}
                   onSelect={setSelectedCallId}
                   actions={actions}

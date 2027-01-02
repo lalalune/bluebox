@@ -60,7 +60,7 @@ export async function wasted(cloud: RunningCloud, accountId: string): Promise<nu
   return row?.today ?? 0;
 }
 
-export async function makeVoice(who: Visitor, speech: FakeSpeech, name = "Me"): Promise<string> {
+export async function makeVoice(who: Visitor, speech: Pick<FakeSpeech, "hear">, name = "Me"): Promise<string> {
   const { sentenceId, sentence, page } = (await who.ask("POST /api/cloud/voices/sentence")).body;
   speech.hear([sentence, ...page].join(" "));
   const { view, refused } = await sendCopy(who, { sentenceId, name });

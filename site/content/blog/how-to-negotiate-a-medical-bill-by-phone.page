@@ -1,0 +1,107 @@
+---
+path: /blog/how-to-negotiate-a-medical-bill-by-phone
+week: 4
+search: how to negotiate a medical bill
+title: How to negotiate a medical bill by phone, step by step
+description: Ask for every line of the bill, check it, ask for the hospital's help program, then ask for less or for a payment plan. With the words for the call.
+h1: The hospital sent a number. You may ask about it.
+lead: A hospital bill looks final. It has a logo, a barcode and a due date. It can still be wrong, and the people who sent it have a form for that.
+card: Four things to ask for before you pay, and the words for each.
+next: /blog/get-your-refund-by-phone, /blog/what-to-say, /blog/stop-waiting-on-hold, /for/bills
+updated: 2026-12-31
+---
+
+::: short
+Don't pay yet. Ask for the bill with every line on it, and check it. Ask if the hospital has a program for people who can't pay all of it. Then ask for a lower amount, or for a payment plan without interest. Get what they agree to in writing. Nobody can promise you a yes, the billing office decides. This page is about the US, and it is not advice from a lawyer.
+:::
+
+## First, every line
+
+The consumer agency CFPB says it plainly: before you pay, make sure that the bill is right and that you owe it. Ask for {{cfpb-medical}} and look for mistakes, for example the same thing charged twice. It also notes that you may have paid already, or that they may have mixed you up with somebody who has a similar name. Somewhere there is a second Ann Miller, and the knee was hers.
+
+Go through it with a pen:
+
+- Your name, your insurance number and the days are right.
+- Every line is care that you really got.
+- Nothing stands there twice.
+- The amounts are the same as on the paper from your insurance.
+- The insurance was billed at all, and what it paid is on the bill.
+
+If your insurance said no to something it should pay, you can appeal there first and then ask for a second look from outside{{^cfpb-medical}}. Call the billing office quickly either way, so that no late fees grow while everybody is still reading.
+
+## Then, the help program
+
+Many US hospitals pay no tax. In return they must have {{irs-fap}}. The tax office IRS says what has to be in it: who gets help, whether the care is then cheaper or costs nothing, and how to apply. The hospital has to put the policy, the form and a short version in plain words on its website. And the bill itself has to carry a notice with a phone number. Look at the back. It is in the small print, next to the barcode.
+
+The time you have is longer than the bill suggests. A hospital of this kind has to wait at least {{irs-collect}} after the first bill before it does the hard things. The hard things are selling your debt, reporting it to the credit agencies, and taking it out of your wages. And you have {{irs-apply}} from that first bill to apply for help. So ask, also when the bill is months old.
+
+These rules are for hospitals that pay no tax, not for every doctor. Some states have their own laws on top{{^cfpb-medical}}. Ask any billing office if it has a program. The worst answer is no, and you had that one already.
+
+## Was it a surprise bill?
+
+A law called {{cms-rights}} protects you from some bills you could not see coming: from a doctor outside your plan in the emergency room, in some other cases, and in an air ambulance. The ambulance on wheels is not protected{{^cfpb-medical}}. The helicopter is in, the van is out. We did not write it.
+
+If you pay without insurance, you can ask for an estimate before the care. You get one anyway when you book at least three business days ahead. If the bill is later at least {{cms-estimate}} more than the estimate, you may be able to dispute it. The health agency CMS has a help desk for questions and complaints, at 1-800-985-3059.
+
+## The call
+
+Call the number on the bill and ask for billing, or for "patient financial services". Have the bill in front of you.
+
+::: script
+You: Hi, this is Ann Miller. I'm calling about account number 4471. Please send me an itemized bill that lists every charge.
+They: I can mail that to you.
+You: Thank you. I also see the blood test twice, on March 3. Can you check that and correct the bill?
+They: I'll put in a request.
+You: Do you have a financial assistance policy? Please send me the application, and tell me the deadline.
+They: It comes with the bill.
+You: I can't pay this amount. Is there a lower amount you can accept, or a discount I qualify for?
+They: I'd have to ask my supervisor.
+You: Please do. And if not, can you set up a payment plan without interest, for 60 dollars a month?
+They: That might work.
+You: Good. Please keep the account out of collections while you look at it, and send me what we agreed in writing. What's your name?
+:::
+
+Offer a sum you can really pay every month. Write down the day and the name of everybody you talk to. [Put in your own words here](/blog/what-to-say).
+
+Stay friendly. The person on the phone did not make the prices. She can often do more for a caller who knows what to ask for than for one who shouts the total at her.
+
+## Not on the credit card
+
+The CFPB names both ways as real ones: a lower amount that you can afford, and a plan without interest. It warns against putting the bill on a credit card, or on a special card for medical bills. The interest can be high, and once the card has paid, there may be nothing left to negotiate{{^cfpb-medical}}.
+
+And don't pay before the agreement is on paper. "Soon" and "we'll note it" are not paper. [How to turn "soon" into a date](/blog/get-your-refund-by-phone).
+
+## Will it show up on my credit report?
+
+It can. The CFPB made a rule in January 2025 that would have taken medical bills off credit reports. A federal court in Texas struck it down on {{nclc}}, says the National Consumer Law Center, a group of lawyers for consumers. There is no ban for the whole country.
+
+What is left is smaller. The three big credit agencies have rules of their own, and they chose them themselves: a medical debt is not reported until it is more than a year late, a paid one is taken off, and debts {{nclc-500}} are not reported. The same group counts fifteen states and the District of Columbia with laws on top. Those laws are being fought over in court, and the courts have gone both ways{{^nclc}}. What is true for you depends on your state, and it may change.
+
+## Other bills
+
+The same habits work for the internet, the phone and the insurance. Ask what each fee is for. Ask if a cheaper plan fits what you really use. Ask if the offer for new people is also there for people who have paid for nine years. Then write down the name, the day and what they said.
+
+## Where an AI fits
+
+Some of these calls are only a request: please send me the itemized bill, please send me the form. A friend can make them, and a program can. But a billing office will often want to check who you are first, and then it has to be you. [Those calls you keep](/blog/calls-to-make-yourself).
+
+::: unless holdTestPassed
+Billing offices also have hold music, and a menu before it. No real call of our own program has got through either of them yet. So we don't promise that.
+:::
+
+## Questions
+
+::: faq
+Q: Can you really negotiate a medical bill?
+A: You can ask. The CFPB lists a lower amount and a plan without interest as two of your options{{^cfpb-medical}}. If they say yes is up to them.
+Q: What is charity care?
+A: Care that costs less or nothing, for people who can't pay. Hospitals that pay no tax must have a written policy for it, and must show it on their website and on the bill{{^irs-fap}}.
+Q: How long do I have to apply for help?
+A: At a hospital that pays no tax, {{=irs-apply}} from the first bill after you left{{^irs-collect}}. It may take your form later than that. Other places make their own rules.
+Q: What is a good faith estimate?
+A: What the care will probably cost, in writing, for people who pay without insurance. You get it when you book at least three business days ahead, or when you ask{{^cms-estimate}}.
+Q: Do I need a company that negotiates for me?
+A: Not to start. The five questions on this page cost you one call and a stamp. Try them first.
+:::
+
+::: bluebox

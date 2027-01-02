@@ -12,6 +12,10 @@ const KEPT: readonly { readonly what: string; readonly why: string }[] = [
   },
   { what: "Your email address", why: "To send sign-in codes and to know which account is yours." },
   {
+    what: "The calls Bluebox places for you from its own number: the number called, what you asked for, what was said as text, the report, and a recording of the sound",
+    why: "So you can read and hear what happened. Every such call says at the start that it is recorded. Only you can play a recording. They are removed when you delete your account.",
+  },
+  {
     what: "The day on which you said that you are 18 or older and agree to the terms and to this page, and the version of the words",
     why: "To show that you agreed, and to ask you again when the words change.",
   },
@@ -32,16 +36,8 @@ const KEPT: readonly { readonly what: string; readonly why: string }[] = [
     why: "To stop people from guessing codes.",
   },
   {
-    what: "A fingerprint (hash) of your email after you delete an account that ever paid, was on hold or used free call time, for 180 days",
-    why: "So that a hold or a debt does not go away with the account, and free minutes are given once. If there is a hold or a debt, we keep it until that is settled.",
-  },
-  {
-    what: "Your calls: the number, what you asked for, what was said as text, the report, and a recording of the sound",
-    why: "So you can read and hear what happened. Only you can play a recording. They are removed when you delete your account.",
-  },
-  {
-    what: "That you have a copy of your voice, and when it was made",
-    why: "To use it in your calls only. Deleting the copy or the account removes it.",
+    what: "A fingerprint (hash) of your email after you delete an account that ever paid or was on hold, for 180 days",
+    why: "So that a hold or a debt does not go away with the account. If there is one, we keep it until that is settled.",
   },
   {
     what: "Two keyed fingerprints for the free call: one of your email address, one of a number that Bluebox made up by chance on your Mac",
@@ -91,7 +87,9 @@ export default function PrivacyPage() {
 
       <h2>What we do not keep</h2>
       <p>
-        We do not store your recording, the text you type, the sound made from it, or what is said in a call. We do not store what an agent says to your Bluebox
+        We do not store your recording, the text you type, the sound made from it, or what is said in a call from your own phone. A call that Bluebox
+        places from its own number is different: see the list above. If you try your voice without an account, the copy and what you said are deleted when the
+        trial ends. We do not store what an agent says to your Bluebox
         over a link. They pass through us. When you copy your voice we compare how the parts of your recording sound, and keep nothing of that. Before each call your
         Bluebox asks us if this number must never be called. We answer and do not write the number down. [What the companies below keep, and for how long: to be filled in from the contracts.]
       </p>
@@ -115,6 +113,13 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Cerebras or Cloudflare</strong> writes the answers in a call. It gets what you want from the call and the words said so far.
+        </li>
+        <li>
+          <strong>Twilio</strong> carries the calls that Bluebox places from its own number. It sees the number called, carries the sound of the call and keeps
+          its recording until you delete your account.
+        </li>
+        <li>
+          <strong>Anthropic</strong> reads what you asked for and what was said in such a call, to choose what Bluebox says next.
         </li>
         <li>
           <strong>Stripe</strong> takes payments. It keeps your card, your invoices and the address you give it. We never see your card number.

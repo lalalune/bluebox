@@ -1,0 +1,66 @@
+---
+path: /for/sales
+search: ai cold calling
+title: AI cold calling? Make the calls you owe instead
+description: Bluebox is no dialer and takes no lists. It is made for the callback somebody asked for, the confirmation and the question to a vendor, one call at a time.
+h1: No cold calls. The ones you owe.
+lead: Somewhere in your inbox is a person who wrote "call me". That was on Thursday. You were going to. You are reading a website about robots instead.
+card: Callbacks, confirmations, vendors. One at a time, and never from a list.
+next: /blog/is-ai-cold-calling-legal, /blog/will-they-hang-up, /blog/calls-to-make-yourself
+updated: 2026-12-31
+---
+
+::: short
+If you look for a machine that works through a list of strangers: this is not it, and in the US that is mostly against the rules anyway{{^fcc-ai-voice}}. Bluebox takes one name and one errand, and you press Go for each call. It is made for the calls you owe: the callback somebody asked for, the confirmation, the question to a vendor.
+:::
+
+## Why no lists
+
+Two reasons. The first one is the law. On {{fcc-ai-voice}} the phone regulator FCC announced that AI voices count as artificial voices under the Telephone Consumer Protection Act. That law wants the consent of the person called before such a voice calls a cell phone or a home line. A person can sue for {{tcpa-damages}}. Now count the rows in your list.
+
+The second reason is that nobody has ever been glad about such a call. Not even from a human.
+
+This is the short version, for the US, and it is not advice from a lawyer. [The long one](/blog/is-ai-cold-calling-legal).
+
+## The calls you owe
+
+- "Call Dana at Brightline, who asked for a callback, and offer Thursday at 2."
+- "Call the venue and confirm that our booth has power and two chairs on Friday."
+- "Call our print vendor and ask when the 500 brochures ship."
+
+In the first one, a person asked to hear from you. In the other two, you are the customer. These are the calls that get lost, because they are nobody's target and everybody's Thursday.
+
+## What Dana hears
+
+The first sentence is "{{first-words}}" With your name in it. There is no switch for it.
+
+That is honest. It is not consent. If Dana is a customer and the call sells something, you need her yes to AI calls before, in writing, and getting it is your job. A line on the form where she asked for the callback does it.
+
+If she says "don't call me again", it doesn't. Not with a better offer next week, either.
+
+## Keep these
+
+- **The pitch.** Somebody who gives you ten minutes wants you in them.
+- **The price.** Anything where you would say "let me see what I can do".
+- **The apology.** A machine that says sorry for your company makes it worse.
+
+::: unless holdTestPassed
+And one thing it has not shown yet: voicemail. Many of these calls end on one. No real call of ours has left a message, so we don't promise it.
+:::
+
+## Questions
+
+::: faq
+Q: Can I give it a list of numbers?
+A: No. One name, one errand, one press on Go. That is on purpose.
+Q: Whose number do they see?
+A: Yours. It calls over your iPhone. When Dana calls back, she reaches you.
+Q: Will it sound like me?
+A: If you want. You can [copy your own voice](/for/your-own-voice) or take a ready one. With both, the first sentence says that it is an AI.
+Q: What do I need?
+A: An iPhone and a Mac with an Apple chip. It starts in the US only, and in English only.
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

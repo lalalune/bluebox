@@ -27,12 +27,12 @@ type Talk = string | ((input: Fields) => string) | readonly FakeWord[];
 const WORD_SECONDS = 0.3;
 const SMALL_MODEL = "@cf/openai/whisper";
 
-function secondsOf(audio: unknown): number {
+export function secondsOf(audio: unknown): number {
   const wav = typeof audio === "string" ? Buffer.from(audio, "base64") : Buffer.from(audio as readonly number[]);
   return (wav.length - 44) / wav.readUInt32LE(28);
 }
 
-function spread(text: string, seconds: number): readonly FakeWord[] {
+export function spread(text: string, seconds: number): readonly FakeWord[] {
   const words = text.split(/\s+/).filter((word) => word !== "");
   const each = Math.min(WORD_SECONDS, seconds / Math.max(1, words.length));
   return words.map((word, at) => ({ word, start: at * each, end: (at + 0.9) * each }));

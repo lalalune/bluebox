@@ -1,0 +1,63 @@
+---
+path: /for/phone-anxiety
+search: phone anxiety ai that makes the call for me
+title: Phone anxiety: let an AI make the call for you
+description: You type what you want and read what they said. Nothing rings in your hand. What Bluebox is made to do for people who dread the phone, and what to keep.
+h1: The call gets made. You never dial.
+lead: You know what to say. You have known it since Tuesday. The problem is the part where a stranger says "hello?" and waits.
+card: You type it, it says it, you read the answer.
+next: /blog/i-hate-phone-calls, /blog/what-to-say, /for/your-first-call
+updated: 2026-12-31
+---
+
+::: short
+Bluebox is made for this: you type who to call and what you want. It calls from your own number, says first that it is an AI, and does the talking. You read every word. It takes a call off your list. It does not treat the fear, so keep an easy call for yourself now and then.
+:::
+
+## What you don't have to do
+
+- Dial, and listen to it ring.
+- Say hello to somebody you can't see.
+- Fill the silence after your first sentence.
+- Remember what they said. It stands there as text.
+
+You write the errand the way you would text a friend. You can delete "sorry to bother you" four times before anybody hears it. On the phone there is no draft. Here there is only a draft.
+
+## Good calls to give away
+
+- "Call the dentist and book a cleaning, any weekday after 4."
+- "Ask my landlord's office when the heating will be fixed."
+- "Ask the bike shop what a tune-up costs and how long it takes."
+
+One sentence is enough. Add what they will ask for, like your name. Leave out what they don't need.
+
+## You can watch, or make tea
+
+When you press Go, it shows you who it will call and the first sentence it will say. You have three seconds to stop it. Then you can read along, both sides, while they talk. You can hang up at any time.
+
+Or you leave the room. The answer stands on top when it is over. Some people watch every word of their first call and none of their fifth.
+
+If they ask something that is not in your errand, it is told to say that it does not know, and that you will call back.
+
+## Keep a few calls
+
+This comes from people who would earn money if you ignored it. If you want the fear to get smaller, don't give away every call. Keep the easy ones, they are your training. [How to start one, and the sentence for it](/blog/i-hate-phone-calls).
+
+And some calls are not for a machine at all: the bank, a result from the doctor, bad news. [Those stay with you](/blog/calls-to-make-yourself). We are sorry. We checked if there was a way around it.
+
+## Questions
+
+::: faq
+Q: Will it sound like me?
+A: If you want. You can [copy your own voice](/for/your-own-voice) or take a ready one. With both, the first sentence says that it is an AI: "{{first-words}}"
+Q: What do I have to type?
+A: Who to call and what you want. A number, a name, or a shop and its town. Then one sentence.
+Q: Who can it call?
+A: It starts in the US only, and in English only. A call ends after 30 minutes at the latest.
+Q: Do they hang up when they hear that it is an AI?
+A: Some do. [We have numbers, and they are not flattering](/blog/will-they-hang-up).
+Q: What does it cost?
+A: {{first-call}} The first one is [at most 3 minutes long and needs no card](/for/your-first-call). After that a call minute is {{minute}}. [All prices](/prices).
+:::
+
+::: bluebox

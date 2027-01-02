@@ -1,6 +1,5 @@
 // spec/cloud/free.md, "Story: Try one real call before I pay"
 import type { Driver, Options } from "../../gen/cloud__free.conformance.ts";
-import { readySeconds } from "../../gen/cloud__free.ts";
 import { endIt, freeCallIn, getReady, hearWords, openTheLine, readFree, tidyFree } from "../../src/free/free.vibe";
 import { addAccount, codeOf, run, startCloud } from "../cloud.ts";
 
@@ -9,6 +8,7 @@ const db = cloud.env.DB;
 await addAccount(cloud.env, "acc_free", "free@example.com");
 const WHO = { accountId: "acc_free", mailMark: "a mailbox", macMark: "a Mac" } as const;
 const NOON = 1_800_000_000;
+const AN_HOUR = 3600;
 
 const stageNow = async () => freeCallIn(await run(readFree(db, WHO))).stage;
 const callId = async () => (await run(readFree(db, WHO))).running?.id ?? "";
@@ -37,7 +37,7 @@ export const driver: Driver = {
       case "endIt":
         return (await run(endIt(db, WHO, event.reachedSomebody, NOON))) ? "accepted" : "refused";
       case "letItGo":
-        return only("GettingReady", () => run(tidyFree(cloud.env, NOON + readySeconds)));
+        return only("GettingReady", () => run(tidyFree(cloud.env, NOON + AN_HOUR)));
     }
   },
   async observe() {

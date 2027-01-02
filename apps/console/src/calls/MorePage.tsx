@@ -12,7 +12,6 @@ import { Title } from "./parts.tsx";
 import { hasKey } from "./steps.ts";
 import { LOOK_AT_THE_MAC, MORE_MINUTES, whyNotSaved } from "./words.ts";
 
-const STORY = 'spec/console/calls.md, "Story: Call somebody from my own phone"';
 const MOST_NAME_LETTERS = 40;
 const ROW = "flex items-center justify-between gap-4 border-t border-border px-6 py-5 first:border-t-0 sm:px-8";
 
@@ -113,7 +112,7 @@ export function MorePage() {
   const now = useHome();
   const { home, account } = now;
   return (
-    <HomePlace at="/call/more" now={now} story={STORY} name="More">
+    <HomePlace at="/call/more" now={now} name="More">
       <Title>More</Title>
       {home === null ? (
         <Loading />
