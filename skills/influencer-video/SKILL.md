@@ -97,11 +97,14 @@ link on the sentence it supports, and a post's video sits at the end.
   questions. Say that volumes are judged, not measured, unless a paid tool ran.
 - **Thumbnails.** `FAL_KEY=... python3 yt_thumbs.py scenes.json likeness.png
   out` draws the host reacting in front of an over-the-top scene and sets two
-  lines of text on it; the same image is the link preview. Look at every one.
+  lines of text on it; the same image is the link preview. A fourth argument
+  describes a host other than the default one. Look at every one.
 - **Metadata.** `python3 seo.py site https://domain "Site name" Author` stamps
   canonical links, Open Graph and card tags, article, FAQ and breadcrumb data,
   and writes the sitemap, robots file, feed and favicon. Run it after any
-  change to a title, and again with the new address when the site moves.
+  change to a title, and again with the new address when the site moves. A
+  `dates.json` in the site folder (slug to `YYYY-MM-DD`), or a date at the end
+  of a slug, dates a post and sorts the home page newest first.
 - **Publish.** `wrangler deploy` from the persona's folder; the domain is two
   `custom_domain` routes in `wrangler.jsonc`. Fetch the home page, a post, the
   sitemap and a thumbnail from the live address before saying it is up.
