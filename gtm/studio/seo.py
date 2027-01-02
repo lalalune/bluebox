@@ -2,10 +2,13 @@
 
   python3 seo.py <site_dir> <base_url> <site name> <author>
 
+A post's day comes from <site_dir>/dates.json (slug to YYYY-MM-DD) or from a slug that ends in a date.
+The home page's list is put in that order, newest first, and the day goes into the article data, sitemap and feed.
+
 Safe to run again: everything it adds to a page sits between <!-- seo --> and <!-- /seo -->.
 Change the base URL when the site moves to its own domain and run it again.
 """
-import glob, html, json, os, re, sys
+import email.utils, datetime, glob, html, json, os, re, sys
 
 
 
@@ -24,6 +27,17 @@ def ld(obj):
 
 def main():
     site, base, NAME, author = sys.argv[1], sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4]
+    dp = os.path.join(site, "dates.json")
+    dates = json.load(open(dp)) if os.path.exists(dp) else {}
+    day = lambda s: dates.get(s) or (re.search(r"(\d{4}-\d{2}-\d{2})$", s) or [None, ""])[1]
+    ip = os.path.join(site, "index.html")
+    ih = open(ip).read()
+    lis = re.findall(r'<li><a href="posts/[^"]+\.html">.*?</li>\n?', ih, re.S)
+    if lis and dates:
+        start, end = ih.index(lis[0]), ih.index(lis[-1]) + len(lis[-1])
+        key = lambda li: day(re.search(r'posts/([^"]+)\.html', li).group(1))
+        ih = ih[:start] + "".join(li.rstrip("\n") + "\n" for li in sorted(lis, key=key, reverse=True)) + ih[end:]
+        open(ip, "w").write(ih)
     order = re.findall(r'<li><a href="posts/([^"]+)\.html">', open(os.path.join(site, "index.html")).read())
     pages = []
     for path in sorted(glob.glob(os.path.join(site, "*.html")) + glob.glob(os.path.join(site, "posts", "*.html"))):
@@ -52,6 +66,7 @@ def main():
         if post:
             tags.append(ld({"@context": "https://schema.org", "@type": "BlogPosting", "headline": head, "description": desc,
                             "image": image, "mainEntityOfPage": url,
+                            **({"datePublished": day(slug), "dateModified": day(slug)} if day(slug) else {}),
                             "author": {"@type": "Person", "name": author, "url": about}, "publisher": publisher}))
             faq = re.search(r'<section class="faq">(.*?)</section>', h, re.S)
             qa = re.findall(r"<h3[^>]*>(.*?)</h3>\s*<p>(.*?)</p>", faq.group(1), re.S) if faq else []
@@ -74,10 +89,11 @@ def main():
     urls = [p[3] for p in pages if not p[2]] + [p[3] for p in posts]
     open(os.path.join(site, "sitemap.xml"), "w").write(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        + "".join(f"<url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+        + "".join(f"<url><loc>{u}</loc>" + (f"<lastmod>{day(u.rsplit('/', 1)[-1])}</lastmod>" if day(u.rsplit('/', 1)[-1]) else "") + "</url>\n" for u in urls) + "</urlset>\n")
     open(os.path.join(site, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\n\nSitemap: {base}/sitemap.xml\n")
     items = "".join(f"<item><title>{html.escape(p[4])}</title><link>{p[3]}</link><guid>{p[3]}</guid>"
-                    f"<description>{html.escape(p[5])}</description></item>\n" for p in posts)
+                    + (f"<pubDate>{email.utils.format_datetime(datetime.datetime.fromisoformat(day(p[1]) + 'T15:00:00+00:00'))}</pubDate>" if day(p[1]) else "")
+                    + f"<description>{html.escape(p[5])}</description></item>\n" for p in posts)
     open(os.path.join(site, "feed.xml"), "w").write(
         f'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>{html.escape(NAME)}</title>'
         f"<link>{base}/</link><description>AI tech for normal people.</description>\n{items}</channel></rss>\n")

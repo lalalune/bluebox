@@ -13,13 +13,15 @@ AV = "/System/Library/Fonts/Avenir Next.ttc"
 EDIT = "https://fal.run/fal-ai/nano-banana-pro/edit"
 HEAVY = next((i for i in range(12) if ImageFont.truetype(AV, 20, index=i).getname()[1] == "Heavy"), 0)
 
+WHO = sys.argv[4] if len(sys.argv) > 4 else ("woman from the reference image (same face, chestnut hair with curtain bangs, "
+                                              "round tortoiseshell glasses)")
+
 
 def art(out, slug, sc, ref):
     path = os.path.join(out, "art", slug + ".png")
     if not os.path.exists(path):
-        prompt = ("A loud, high-contrast YouTube thumbnail photo, 16:9. The same woman from the reference image (same face, "
-                  "chestnut hair with curtain bangs, round tortoiseshell glasses) is large in the foreground on the RIGHT third, "
-                  f"shoulders up, {sc['face']}, lit with a bright rim light, razor sharp. Behind her, filling the frame: {sc['scene']} "
+        prompt = ("A loud, high-contrast YouTube thumbnail photo, 16:9. The same " + WHO + " is large in the foreground on the RIGHT third, "
+                  f"shoulders up, {sc['face']}, lit with a bright rim light, razor sharp. Behind them, filling the frame: {sc['scene']} "
                   "Saturated colour, dramatic lighting, exaggerated and funny, cinematic depth. Leave the LEFT half clear of faces. "
                   "No text, no letters, no logos, no watermarks, no borders.")
         url = record.call(EDIT, {"prompt": prompt, "image_urls": [ref], "aspect_ratio": "16:9", "num_images": 1})["images"][0]["url"]
